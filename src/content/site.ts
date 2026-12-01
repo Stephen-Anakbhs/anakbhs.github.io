@@ -364,7 +364,7 @@ export const site = {
       links: [
         { label: "Website", href: "https://bba.renjun.one/" },
         { label: "Paper", href: "https://arxiv.org/abs/2611.39594" },
-        { label: "Video", href: "https://www.youtube.com/watch?v=dNt7NTkvZL4" }
+        { label: "Video", href: "https://www.youtube.com/watch?v=5xISI4edtag" }
       ]
     },
     {
