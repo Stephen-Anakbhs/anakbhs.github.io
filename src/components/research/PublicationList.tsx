@@ -1,5 +1,5 @@
 import { memo, useCallback, useState } from "react";
-import { Code2, ExternalLink, FileText, Globe } from "lucide-react";
+import { CirclePlay, Code2, ExternalLink, FileText, Globe } from "lucide-react";
 import { authorHomepages, emoji, type Publication, type PublicationAuthor } from "../../content/site";
 import { GlassSurface } from "../ui/GlassSurface";
 import { Emoji } from "../ui/InlineText";
@@ -53,7 +53,7 @@ type HeadingTag = "h2" | "h3";
 type OpenPreview = (preview: PreviewImage) => void;
 
 // Every entry lists its links in the same order.
-const LINK_ORDER = ["Website", "Paper", "Code"];
+const LINK_ORDER = ["Website", "Paper", "Code", "Video"];
 const linkRank = (label: string) => { const rank = LINK_ORDER.indexOf(label); return rank < 0 ? LINK_ORDER.length : rank; };
 
 // Memoised so opening or closing the lightbox does not re-render every glass surface.
@@ -109,7 +109,7 @@ const PublicationItem = memo(function PublicationItem({ publication, Heading, on
         )}
         {!!publication.links?.length && <div className="publication-links">
           {[...publication.links].sort((a, b) => linkRank(a.label) - linkRank(b.label)).map((link) => {
-            const Icon = link.label === "Paper" ? FileText : link.label === "Code" ? Code2 : link.label === "Website" ? Globe : ExternalLink;
+            const Icon = link.label === "Paper" ? FileText : link.label === "Code" ? Code2 : link.label === "Website" ? Globe : link.label === "Video" ? CirclePlay : ExternalLink;
             return (
               <GlassSurface tone="light" key={link.label}>
                 <a className="glass-action" href={link.href} target="_blank" rel="noopener noreferrer">

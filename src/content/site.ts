@@ -360,7 +360,12 @@ export const site = {
         avifThumb: "/media/derived/pub-brick-but-agile-anim.thumb.avif",
         avifFull: "/media/derived/pub-brick-but-agile-anim.full.avif"
       },
-      selected: true
+      selected: true,
+      links: [
+        { label: "Website", href: "https://bba.renjun.one/" },
+        { label: "Paper", href: "https://arxiv.org/abs/2611.39594" },
+        { label: "Video", href: "https://www.youtube.com/watch?v=dNt7NTkvZL4" }
+      ]
     },
     {
       id: "GF",
