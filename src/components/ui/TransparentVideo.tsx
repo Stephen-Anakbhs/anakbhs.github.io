@@ -4,6 +4,7 @@ import { giveWay } from "../../lib/pictures";
 import { reducedMotion } from "../../lib/reducedMotion";
 import { getView, onViewChange } from "../../lib/siteView";
 import { playDecodedFrames } from "../home/canvasHeroPlayback";
+import { apart } from "./Boundary";
 import { Picture } from "./Picture";
 import "../../styles/transparent-video.css";
 
@@ -95,7 +96,7 @@ function createPainter(canvas: HTMLCanvasElement, onLost: () => void) {
   };
 }
 
-export function TransparentVideo({ src, light = src, poster, alt, className = "", active = true }: {
+type FilmProps = {
   src: string;
   /** The same film for slow lines. */
   light?: string;
@@ -104,7 +105,9 @@ export function TransparentVideo({ src, light = src, poster, alt, className = ""
   className?: string;
   /** False while something else (an open detail sheet) has taken over. */
   active?: boolean;
-}) {
+};
+
+function Film({ src, light = src, poster, alt, className = "", active = true }: FilmProps) {
   const host = useRef<HTMLSpanElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const activeNow = useRef(active);
@@ -321,3 +324,7 @@ export function TransparentVideo({ src, light = src, poster, alt, className = ""
     </span>
   );
 }
+
+export const TransparentVideo = apart<FilmProps>(Film, ({ poster, alt, className = "" }) => (
+  <span className={`transparent-video ${className}`}><Picture className="transparent-video-poster" files={[poster]} alt={alt} draggable={false} data-shown /></span>
+));

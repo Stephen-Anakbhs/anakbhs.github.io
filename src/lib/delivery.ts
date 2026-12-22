@@ -9,6 +9,7 @@
 // Browsers keep requests with and without credentials on connections of their own, so a second try goes the other
 // way (there are no cookies on either server).
 import { backup } from "virtual:site-media";
+import { report } from "./trouble";
 
 /** `version` is the beginning of its SHA-256, `bytes` the size of the whole file ("" and 0: not known). */
 export type Wanted = { path: string; version: string; bytes: number };
@@ -157,13 +158,17 @@ export async function deliver(file: Wanted, waiting?: () => void): Promise<Deliv
   let held = nothing;
   let odd = 0; // rounds that ended with a whole file of another size
   const type = typeOf(file.path);
+  const asked = performance.now();
+  const took = (tries: number) => `${Math.round((performance.now() - asked) / 1000)} s, ${tries} round${tries > 1 ? "s" : ""}`;
   for (let tries = 0; ; tries++) {
+    if (tries === 3) report(file.path, `not here yet: ${took(tries)}`);
     if (tries) {
       waiting?.();
       await pause(WAITS[Math.min(tries, WAITS.length - 1)]);
     }
     try {
       const got = await round(file, held, tries, (part) => { if (!part) held = nothing; else if (part.size > held.size && part.size < file.bytes) held = part; }, waiting);
+      if (tries || performance.now() - asked > 20_000) report(file.path, `slow to arrive: ${took(tries + 1)}`);
       return { blob: new Blob(got.parts, { type }), exact: file.bytes > 0 };
     } catch (reason) {
       const other = reason as Held;

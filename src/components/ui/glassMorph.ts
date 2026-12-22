@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { reducedMotion } from "../../lib/reducedMotion";
+import { fault } from "../../lib/trouble";
 
 // Shared motion for glass sheets that grow out of the element that opened them.
 // Everything animates transform/opacity through Web Animations with a sampled
@@ -15,6 +16,9 @@ export { reducedMotion };
 
 /** The box drawn in by 4% on each side: where a sheet starts when its card is off screen. */
 export const shrink = (box: Box): Box => ({ x: box.x + box.width * 0.04, y: box.y + box.height * 0.04, width: box.width * 0.92, height: box.height * 0.92 });
+
+// A browser that does not know linear() (Safari before 17.2: an iPhone 8 or X for good) refuses the whole animation.
+const sampled = typeof CSS !== "undefined" && CSS.supports("animation-timing-function", "linear(0, 1)");
 
 /** Samples a damped spring (unit mass) into a CSS linear() easing and its settle time. */
 export function springTiming(stiffness: number, damping: number) {
@@ -32,7 +36,7 @@ export function springTiming(stiffness: number, damping: number) {
       : 1 - decay * (1 + omega * t);
     points.push(`${i === steps ? 1 : value.toFixed(4)} ${((100 * i) / steps).toFixed(1)}%`);
   }
-  return { easing: `linear(${points.join(", ")})`, duration: Math.round(settle * 1000) };
+  return { easing: sampled ? `linear(${points.join(", ")})` : zeta < 0.9 ? "cubic-bezier(0.25, 1.15, 0.35, 1)" : "cubic-bezier(0.2, 0.8, 0.25, 1)", duration: Math.round(settle * 1000) };
 }
 
 // Open springs past its target a little; close lands firmly (Liquid DOM's menu morph).
@@ -60,7 +64,11 @@ export function veils(own: HTMLElement): HTMLElement[] {
   return page && getComputedStyle(page).display !== "none" ? [own, page] : [own];
 }
 
-const finished = (animations: Animation[]) => Promise.all(animations.map(a => a.finished.catch(() => undefined)));
+// The longest takes a good second. A browser that never says that they are over must not leave the page behind a dialog.
+const finished = (animations: Animation[]) => Promise.race([
+  Promise.all(animations.map(a => a.finished.catch(() => undefined))),
+  new Promise(resolve => { window.setTimeout(resolve, 2500); }),
+]);
 
 const openDialogs = new Set<HTMLDialogElement>();
 // Whether the last input was a keyboard: focus handed back after a pointer-driven close gets
@@ -129,7 +137,8 @@ export function useMorphDialog(onClosed: () => void) {
     if (!dialog?.open || current.closing) return;
     current.closing = true;
     if (animateOut && !reducedMotion()) {
-      const animations = animateOut();
+      let animations: Animation[] = [];
+      try { animations = animateOut(); } catch (error) { fault(error); } // closed without them
       current.running.forEach(a => a.cancel());
       if (!await run(animations)) return;
     }

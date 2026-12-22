@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ImgHTMLAttributes } from "react";
 import { pictureAt, pictureOf, screensAway, seek, standIn } from "../../lib/pictures";
+import { apart } from "./Boundary";
 
 type PictureProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "srcSet" | "sizes" | "loading"> & {
   /** The same picture in one or more sizes: the smallest that is sharp in its box is the one fetched. */
@@ -33,9 +34,7 @@ function choose(files: string[], element: HTMLImageElement) {
   return (sized.find((size) => stretch(size) * density <= 1.08) ?? sized[sized.length - 1]).file;
 }
 
-/** An `<img>` that always has something to show (lib/pictures.ts). `data-file` names the picture in it and
- * `data-arrived` says that it is the real one. Its box must not depend on the picture's own size. */
-export function Picture({ files, later = 0, alt, ...rest }: PictureProps) {
+function LivePicture({ files, later = 0, alt, ...rest }: PictureProps) {
   const image = useRef<HTMLImageElement>(null);
   const [shown, setShown] = useState(() => best(files));
   const wait = useRef(later);
@@ -73,3 +72,7 @@ export function Picture({ files, later = 0, alt, ...rest }: PictureProps) {
 
   return <img decoding="sync" {...rest} ref={image} src={shown.url} alt={alt} data-file={shown.file} data-arrived={shown.whole ? "" : undefined} />;
 }
+
+/** An `<img>` that always has something to show (lib/pictures.ts). `data-file` names the picture in it and
+ * `data-arrived` says that it is the real one. Its box must not depend on the picture's own size. */
+export const Picture = apart(LivePicture, ({ files, later, alt, ...rest }) => <img {...rest} src={files[0]} alt={alt} />);

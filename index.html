@@ -44,6 +44,7 @@
       html[data-view="cover"] { background: #05080a; }
       #boot-note { position: fixed; left: 50%; bottom: 96px; z-index: 5; margin: 0; padding: 8px 16px; border-radius: 18px; background: rgba(20, 24, 28, 0.55); color: #fff; font-size: 15px; white-space: nowrap; transform: translateX(-50%); }
       #boot-note[hidden] { display: none; }
+      #boot-note button { padding: 0 0 0 6px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
     </style>
     <title>Renjun Gao</title>
     <meta name="description" content="I'm Renjun (Stephen) Gao (高仁俊). I'm passionate about robotics, and I'm a professional LEGO Technic MOC (My Own Creation) designer in China." />
@@ -89,7 +90,27 @@
       </div>
       <a class="scroll-cue" href="#about" aria-label="Scroll to about" data-early><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></a>
     </section>
-    <p id="boot-note" role="status" hidden>Still loading. The connection seems slow.</p>
+    <p id="boot-note" role="status" hidden>Still loading. The connection seems slow.<button type="button" onclick="rgPlain()">Read as text</button></p>
+    <noscript id="plain"><style>#home { display: none; }</style><main class="plain-page">
+%PLAIN_PAGE%
+</main></noscript>
+    <script>
+      // The page as text, in place of a program that does not arrive, does not run in this browser, or has broken.
+      window.rgPlain = () => {
+        if (document.querySelector(".plain-page")) return;
+        const place = document.createElement("div");
+        place.innerHTML = document.getElementById("plain").textContent;
+        place.querySelector("h1").insertAdjacentHTML("beforebegin", '<p>This is the text version. <a href="">Load the full page</a></p>');
+        document.body.append(place);
+        document.getElementById("boot-note")?.remove();
+        document.documentElement.dataset.view = "content";
+        document.dispatchEvent(new CustomEvent("rg-view-change", { detail: "content" }));
+        scrollTo(0, 0);
+      };
+      addEventListener("error", ({ filename, message }) => {
+        if (/\/assets\//.test(filename) && !/has its program/.test(message) && !document.getElementById("root").firstChild) rgPlain();
+      });
+    </script>
     <script data-cover></script>
     <script>
       // The program is asked for here first (data-app). Should it fail, or not come although the line is there for it,
@@ -98,10 +119,11 @@
       (() => {
         const backup = "%MEDIA_BACKUP%/a", note = document.getElementById("boot-note");
         let asked = 1, lost = 0, timer = setTimeout(watch, 2500);
-        setTimeout(() => { note.hidden = Boolean(window.rgApp); }, 5000);
+        setTimeout(() => { note.hidden = Boolean(over()); }, 5000);
         // On a slow line everything takes long, and asking twice would only make it longer: a trickle is waited for.
+        const over = () => window.rgApp || document.querySelector(".plain-page");
         function watch() {
-          if (window.rgApp) return;
+          if (over()) return;
           const now = performance.now(), files = ["navigation", "resource"].flatMap((type) => performance.getEntriesByType(type));
           const [film, ago] = window.rgCover?.arrived() ?? [0, Infinity];
           const bytes = files.reduce((sum, file) => sum + file.transferSize, film);
@@ -110,16 +132,18 @@
           if (bytes > 1.5e6 || now - last > Math.max(2500, 3e5 / pace) || now > 40000) return next();
           timer = setTimeout(watch, 500);
         }
-        const reloadable = () => {
+        // Loads the page anew, unless that has just been done.
+        window.rgAnew = () => {
           try {
             if (Date.now() - Number(sessionStorage.getItem("rg-reloaded")) < 30000) return false;
             sessionStorage.setItem("rg-reloaded", String(Date.now()));
-            return true;
           } catch { return false; }
+          location.reload();
+          return true;
         };
         function ask() {
           const path = document.querySelector("script[data-app]")?.getAttribute("src");
-          if (!path || window.rgApp) return;
+          if (!path || over()) return;
           asked += 1;
           const script = document.createElement("script");
           Object.assign(script, { type: "module", crossOrigin: "anonymous", src: (asked % 2 ? "" : backup) + path + (asked > 2 ? "?r=" + asked : ""), onerror: window.rgBoot });
@@ -128,10 +152,10 @@
         }
         function next() {
           clearTimeout(timer);
-          if (window.rgApp) return;
+          if (over()) return;
           if (asked < 2 || lost < asked) return ask();
           if (!navigator.onLine) return addEventListener("online", ask, { once: true });
-          if (asked === 2 && reloadable()) return location.reload();
+          if (asked === 2 && window.rgAnew()) return;
           timer = setTimeout(ask, Math.min(30, 2 ** (asked - 1)) * 1000);
         }
         window.rgBoot = () => { lost += 1; next(); };

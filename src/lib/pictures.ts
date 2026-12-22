@@ -10,6 +10,7 @@ import { pictures, type PictureEntry } from "virtual:site-media";
 import { cover } from "./cover";
 import { deliver, forget, here, keep, kept, tidy, type Wanted } from "./delivery";
 import { getView, onViewChange } from "./siteView";
+import { fault } from "./trouble";
 
 /** The distance of a picture the visitor has just asked for: it waits for nothing. */
 export const ASKED_FOR = -2;
@@ -146,8 +147,8 @@ function run(errand: Errand) {
   void bring(errand.path, letGo).then((url) => {
     arrived.set(errand.path, url);
     errands.delete(errand.path);
-    errand.places.forEach((place) => place.tell(url));
     letGo();
+    errand.places.forEach((place) => { try { place.tell(url); } catch (error) { fault(error); } });
   });
 }
 

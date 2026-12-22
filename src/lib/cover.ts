@@ -3,8 +3,16 @@
 // with it: the film's first frame, the page itself, the film's movement, the navigation's lens (LiquidNavigation.tsx).
 import type { Cover } from "../cover/start";
 import { onViewChange } from "./siteView";
+import { report } from "./trouble";
 
 export const { rgCover: cover } = window as unknown as Window & { rgCover: Cover };
+
+let told: string | null = null;
+const tellFallback = () => {
+  if (cover.fallback && cover.fallback !== told) report("the cover's film", `not played by the browser: ${told = cover.fallback}`);
+};
+cover.onChange(tellFallback);
+tellFallback();
 
 /** Calls `work` in `pause` ms; while the film's first frame is still to be decoded, `pause` ms after that, and in
  * `latest` ms at the latest. Returns a way to stop it. */

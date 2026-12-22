@@ -3,13 +3,15 @@
 //     a whole file from a cut-off or outdated one ("virtual:site-media"). Of a film the page also learns how much
 //     of it has to be there by which second.
 //   - The small icons travel inside the page's script.
-//   - index.html carries the page's styles and the cover's player (src/cover/start.ts) itself, and knows where the
-//     second server is.
+//   - index.html carries the page's styles, the cover's player (src/cover/start.ts) and the whole page as plain
+//     text (plain-page.ts) itself, and knows where the second server is.
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { BlobSource, EncodedPacketSink, Input, MP4 } from "mediabunny";
 import { build, type Plugin } from "vite";
+import { site } from "../src/content/site";
+import { plainPage } from "./plain-page";
 
 /** A second server with the same files (cloudflare/media-backup): /<version>/<path>, or /a/<path> for the build's own files. */
 export const BACKUP = process.env.MEDIA_BACKUP || "https://renjun-media.pages.dev";
@@ -90,20 +92,15 @@ export function siteMedia(): Plugin[] {
     return code.trim().replaceAll("</script", "<\\/script");
   };
 
-  /** The cover's words, so that the page and the program (content/site.ts) cannot disagree. */
-  const coverWords = () => {
-    const [, title, prefix, word] = /hero: \{[\s\S]*?title: "([^"]+)",\s*prefix: "([^"]+)",\s*words: \[\s*"([^"]+)"/.exec(readFileSync(join(root, "src/content/site.ts"), "utf8")) ?? [];
-    if (!word) throw new Error("the cover's words are not where they used to be in content/site.ts");
-    return { title, prefix, word };
-  };
-
   const page: Plugin = {
     name: "site-page",
     transformIndexHtml: {
       order: "post",
       async handler(html, { bundle }) {
-        const { title, prefix, word } = coverWords();
+        // The words come from the program's own content, so that the two cannot disagree.
+        const { title, prefix, words: [word] } = site.hero;
         const whole = html
+          .replace("%PLAIN_PAGE%", plainPage)
           .replaceAll("%MEDIA_BACKUP%", () => BACKUP)
           .replaceAll("%COVER_STAND_IN%", () => listed()[POSTER]?.mini ?? "").replaceAll("%COVER_POSTER_VERSION%", () => stamp(POSTER)[0])
           .replaceAll("%COVER_TITLE%", () => title).replaceAll("%COVER_PREFIX%", () => prefix).replaceAll("%COVER_WORD%", () => word);

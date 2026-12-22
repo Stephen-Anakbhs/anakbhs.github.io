@@ -1556,3 +1556,23 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
   .typing-cursor { animation: none; }
 }
 
+
+/* The page as text (scripts/plain-page.ts, index.html). */
+.plain-page {
+  position: relative;
+  z-index: 1;
+  max-width: 760px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 40px 24px;
+  background: #f4f5f5;
+  color: #1d2126;
+  font-size: 17px;
+  line-height: 1.55;
+}
+.plain-page h1 { font-size: 34px; }
+.plain-page h2 { margin-top: 40px; font-size: 24px; }
+.plain-page ul { padding-left: 20px; list-style: disc; }
+.plain-page li { margin-bottom: 14px; }
+.plain-page a { color: #1c5dab; text-decoration: underline; }
+.plain-page span > a { margin-right: 12px; }

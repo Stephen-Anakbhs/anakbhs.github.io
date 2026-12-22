@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { X } from "lucide-react";
 import { ASKED_FOR, fetchNow, pictureAt, seek, standIn } from "../../lib/pictures";
+import { apart } from "./Boundary";
 import { boxOf, closeMotion, containBox, currentTransform, flip, openMotion, reducedMotion, shrink, useMorphDialog, veils, type Box } from "./glassMorph";
 import { fullGlass } from "./glassQuality";
 import { lensMap } from "./lensMap";
@@ -89,7 +90,7 @@ const place = (element: HTMLElement, box: Box) => {
 
 // Without a visible source, grow from a slightly smaller copy of the final frame.
 
-export function ImageLightbox({ image, onClose }: { image: PreviewImage | null; onClose: () => void }) {
+function Lightbox({ image, onClose }: { image: PreviewImage | null; onClose: () => void }) {
   const { dialogRef, state, show, run, close, handleClose } = useMorphDialog(onClose);
   const veilRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -141,7 +142,7 @@ export function ImageLightbox({ image, onClose }: { image: PreviewImage | null; 
   const load = (path: string, thumbnail: string | undefined) => {
     const picture = figureRef.current!, full = fullRef.current!;
     loading.current.stop();
-    let over = false, ready = false;
+    let over = false, ready = false, placed = false;
     const reveal = () => {
       if (over || !ready || !settled.current || state.current.closing || !dialogRef.current?.open || full.style.opacity === "1") return;
       full.style.opacity = "1";
@@ -157,15 +158,19 @@ export function ImageLightbox({ image, onClose }: { image: PreviewImage | null; 
     full.removeAttribute("src");
     full.dataset.file = path;
     delete full.dataset.arrived;
+    // A picture the browser has already decoded is complete the moment its address is set; any other one is waited for.
+    const look = () => { ready = full.complete && full.naturalWidth > 0; if (placed) reveal(); };
+    full.onload = null;
     const leave = seek(path, () => ASKED_FOR, (url) => {
       full.src = url;
       full.dataset.arrived = "";
-      ready = full.complete && full.naturalWidth > 0;
-      if (!ready) void full.decode().catch(() => undefined).then(() => { ready = true; reveal(); });
+      look();
+      if (!ready) void full.decode().then(look, () => { full.onload = look; look(); });
     });
     loading.current = { reveal, stop: () => { over = true; leave(); revealRef.current?.cancel(); revealRef.current = null; } };
     full.style.opacity = ready ? "1" : "0";
     picture.style.backgroundImage = ready ? "none" : background(thumbnail);
+    placed = true;
   };
 
   useLayoutEffect(() => {
@@ -346,3 +351,5 @@ export function ImageLightbox({ image, onClose }: { image: PreviewImage | null; 
     </dialog>
   );
 }
+
+export const ImageLightbox = apart(Lightbox);

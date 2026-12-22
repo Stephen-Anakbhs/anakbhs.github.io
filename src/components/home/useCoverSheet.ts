@@ -3,6 +3,7 @@ import liquidGL from "liquid-gl";
 import { afterFirstFrame, cover } from "../../lib/cover";
 import { closeMotion, openMotion, reducedMotion } from "../ui/glassMorph";
 import { getView, isCoverHash, onViewChange, pageTop, setView } from "../../lib/siteView";
+import { fault } from "../../lib/trouble";
 import { coverBox, createCoverRenderer, releaseCoverRenderer, type CoverRenderer, type CoverSource } from "./coverSheetRenderer";
 
 // The way between the homepage's two pages, the cover and the content (siteView.ts). The hero
@@ -79,6 +80,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       document.body.append(element);
     }
     let disposed = false;
+    let broken = false;
     let renderer: CoverRenderer | null = null;
     let returnRenderer: CoverRenderer | null = null;
     let returnLive = false;
@@ -228,11 +230,15 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       offset = 0;
       velocity = 0;
       samples = [];
+      returnLive = false;
+      height = Math.max(1, mode === "return" ? window.innerHeight : hero.getBoundingClientRect().height);
+      anchorY = window.scrollY;
+      try { prepareGlass(); } catch (error) { fault(error); } // the page turns over without it
+    };
+    const prepareGlass = () => {
       const width = window.innerWidth;
       if (mode === "return") {
         cover.prepare();
-        height = window.innerHeight;
-        anchorY = window.scrollY;
         const shot = takeSnapshot();
         if (shot) {
           if (returnRenderer?.lost) returnRenderer = null;
@@ -243,7 +249,6 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
         return;
       }
       const box = hero.getBoundingClientRect();
-      height = Math.max(1, box.height);
       if (renderer?.lost) renderer = null;
       renderer ??= createCoverRenderer(canvas);
       const style = overlay ? getComputedStyle(overlay) : null;
@@ -448,8 +453,12 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       }
       // Touch momentum can carry the page on under a returning sheet; hold it where the sheet started.
       if (mode === "return" && phase !== "idle") hold(anchorY);
-      render();
-      if (phase === "commit" && offset >= height) { finish(); return; }
+      // Whatever becomes of the picture, the page never stays half turned over.
+      try { render(); } catch (error) { if (!broken) fault(error); broken = true; }
+      if (phase === "commit" && offset >= height) {
+        try { finish(); } catch (error) { fault(error); finished(); }
+        return;
+      }
       if (phase !== "idle") frame = requestAnimationFrame(tick);
       else followAddress(currentHash); // Back or Forward while the sheet was held or springing back
     };

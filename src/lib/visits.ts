@@ -8,6 +8,7 @@
 // Open https://renjun.one/?me once in a browser to mark it as the owner's (hidden in the log by default).
 import { inLookEditor } from "./lookEditor";
 import { pageTail } from "./siteView";
+import { takeReports } from "./trouble";
 
 const LOCAL_ENDPOINT = import.meta.env.VITE_VISITS_ENDPOINT as string | undefined;
 const ENDPOINT = LOCAL_ENDPOINT || "https://stats.renjun.one/v";
@@ -26,7 +27,7 @@ type Seg = { place: string; t: number; ms: number; activeMs: number };
 type View = {
   pid: string; vid: string; start: number; visibleSince: number | null; visibleMs: number; activeMs: number;
   unsent: string; // the note of this view, until it has arrived
-  scroll: number; events: Ev[]; logged: number; errors: number; dwell: Map<string, Dwell>; seg: Seg | null; lastSent: string;
+  scroll: number; events: Ev[]; logged: number; errors: number; troubles: number; dwell: Map<string, Dwell>; seg: Seg | null; lastSent: string;
 };
 
 type First = { pid: string; vid: string; urls: string[]; send: (body: string) => Promise<string>; sent: Promise<string> };
@@ -336,6 +337,11 @@ function start() {
       push({ type: "error", target: clip(`${event.filename}:${event.lineno}`, 300), label: clip(event.message, 200) });
     }
   }, true);
+  takeReports(({ target, label }) => {
+    if (!current || current.troubles >= MAX_ERRORS) return;
+    current.troubles++;
+    push({ type: "error", target: clip(target, 300), label: clip(label, 200) });
+  });
   addEventListener("unhandledrejection", (event) => {
     if (!current || current.errors >= MAX_ERRORS) return;
     current.errors++;
@@ -375,7 +381,7 @@ export async function trackPageView(path: string) {
     }
     const now = Date.now();
     current = { pid: (firstView && first?.pid) || randomId(), vid, unsent: "", start: now, visibleSince: document.visibilityState === "visible" ? now : null, visibleMs: 0,
-      activeMs: 0, scroll: 0, events: [], logged: 0, errors: 0, dwell: new Map(), seg: null, lastSent: "" };
+      activeMs: 0, scroll: 0, events: [], logged: 0, errors: 0, troubles: 0, dwell: new Map(), seg: null, lastSent: "" };
     lastTick = now;
     lastInteraction = now;
     start();
