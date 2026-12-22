@@ -5,6 +5,17 @@ declare module "liquid-gl" {
       canvas: HTMLCanvasElement;
       _videoNodes: (HTMLVideoElement | HTMLImageElement | HTMLCanvasElement)[];
       suspended: boolean;
+      /** Snapshot pixels per CSS px. */
+      scaleFactor: number;
+      /** What lies behind the page's content. With one, the snapshot holds the content alone and the part a
+       * lens can reach is put together from both each time `version()` changes or the page has scrolled.
+       * `paint` draws in viewport CSS px, clipped to `area`. */
+      ground?: {
+        version(): number;
+        paint(ctx: CanvasRenderingContext2D, area: { left: number; top: number; width: number; height: number }): void;
+      };
+      /** The output canvas ends a little below the lowest lens instead of covering the viewport. */
+      outputBand?: boolean;
       invalidate(duration?: number): void;
       setSuspended(value: boolean): void;
       render(): void;

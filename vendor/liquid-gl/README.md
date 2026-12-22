@@ -371,7 +371,8 @@ MIT © NaughtyDuk
 # Local integration notes
 
 This directory retains liquid-gl 3.0.0 and its MIT license. The local changes
-only add render scheduling; the upstream refraction and media shaders remain.
+add render scheduling and let the host supply what lies behind the page; the
+upstream refraction and media shaders remain, except for the tint blend below.
 
 - `frameloop: "demand"` opts out of the perpetual render loop; the default is
   still `"always"` for upstream compatibility.
@@ -380,6 +381,21 @@ only add render scheduling; the upstream refraction and media shaders remain.
 - `renderer.setSuspended(boolean)` parks a hidden navigation renderer without
   destroying its snapshot or lenses, and refreshes on resume.
 - Scroll detection uses a passive event listener instead of its own RAF poll.
+- `renderer.ground = { version(), paint(ctx, area) }` (optional): the snapshot
+  then holds the page's content alone, and the part a lens can reach is put
+  together from the ground and the content whenever `version()` changes or the
+  page has scrolled. `paint` draws in viewport CSS px, clipped to `area`. Mark
+  what the ground paints with `data-liquid-skip` so it stays out of the snapshot.
+  A wallpaper fixed to the screen stays right under a lens this way at any
+  scroll position, without a new snapshot.
+- `renderer.outputBand = true` (optional): the output canvas ends a little
+  below the lowest lens instead of covering the viewport.
+- A video's frame is placed as `object-fit` and `object-position` place it on
+  the page (the upstream mapping stretched the frame to the element's box).
+- `captureSnapshot()` called during a capture is served after it, not dropped.
+- `tint` differs from the text above: it lies over the glass as a veil of its
+  color (`mix(glass, tint.rgb, tint.a)`, as the CSS fallback draws it), where
+  upstream multiplies. A white tint now lightens the pane; a dark one shades it.
 
 The site's integration wakes this renderer from scroll, motion values, pointer
 interaction, transition changes and actual video-frame callbacks. Both the

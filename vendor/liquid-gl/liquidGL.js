@@ -196,6 +196,26 @@ const liquidGL = (() => {
     if (previous?.heldSource) previous.heldSource.close();
     return image;
   };
+  // Where the whole picture of a video, image or canvas lies on the screen: its box, or what object-fit
+  // and object-position make of it (a "cover" picture reaches beyond the box, which cuts it).
+  const mediaBox = (el, rect, width, height, style = getComputedStyle(el)) => {
+    if (!(width > 0 && height > 0 && rect.width > 0 && rect.height > 0)) return rect;
+    const fit = style.objectFit;
+    let scale;
+    if (fit === "cover") scale = Math.max(rect.width / width, rect.height / height);
+    else if (fit === "contain") scale = Math.min(rect.width / width, rect.height / height);
+    else if (fit === "none") scale = 1;
+    else if (fit === "scale-down") scale = Math.min(1, rect.width / width, rect.height / height);
+    else return rect;
+    const w = width * scale;
+    const h = height * scale;
+    const [px = "50%", py = "50%"] = (style.objectPosition || "").split(" ");
+    const at = (value, free) =>
+      value.endsWith("%") ? (free * parseFloat(value)) / 100 : parseFloat(value) || 0;
+    const left = rect.left + at(px, rect.width - w);
+    const top = rect.top + at(py, rect.height - h);
+    return { left, top, width: w, height: h, right: left + w, bottom: top + h };
+  };
   const orderedRenderers = () =>
     Array.from(renderers).sort(
       (a, b) =>
@@ -3153,7 +3173,9 @@ const liquidGL = (() => {
 
           vec4 final    = refrCol;
 
-          final.rgb = mix(final.rgb, final.rgb * u_tint.rgb, u_tint.a);
+          // The tint lies over the glass as a veil of its color (as the CSS fallback draws it): white
+          // lifts what shows through, a dark color shades it.
+          final.rgb = mix(final.rgb, u_tint.rgb, u_tint.a);
 
           if (u_specular) {
             vec2 lp1 = vec2(sin(u_time*0.2), cos(u_time*0.3))*0.6 + 0.5;
@@ -3930,7 +3952,7 @@ fn fs(in: VSOut) -> @location(0) vec4<f32> {
 
   var finalCol = refrCol;
 
-  finalCol = vec4<f32>(mix(finalCol.rgb, finalCol.rgb * u.tint.rgb, u.tint.a), finalCol.a);
+  finalCol = vec4<f32>(mix(finalCol.rgb, u.tint.rgb, u.tint.a), finalCol.a);
 
   if (u.specular > 0.5) {
     let lp1 = vec2<f32>(sin(u.time * 0.2), cos(u.time * 0.3)) * 0.6 + vec2<f32>(0.5);
@@ -5535,7 +5557,11 @@ fn fs() -> @location(0) vec4<f32> {
       listen(this, document, "visibilitychange", () => this.invalidate());
 
       const onResize = debounce(() => {
-        if (this._destroyed || this._capturing) return;
+        if (this._destroyed) return;
+        if (this._capturing) {
+          this._captureAgain = true;
+          return;
+        }
         if (this._isScrolling) {
           this._pendingViewportResize = true;
           return;
@@ -5712,30 +5738,95 @@ fn fs() -> @location(0) vec4<f32> {
     }
 
     /* ----------------------------- */
-    _resizeCanvas() {
+    /* The output canvas starts at the top of the viewport and spans its width. It is as tall as the
+       viewport, unless the host sets `outputBand`: then it ends a little below the lowest lens (its
+       shadow and fluid stretch included), which for lenses in a navigation bar leaves a small strip to
+       clear, copy and composite each frame instead of the whole screen. It grows at once and shrinks
+       only after the lenses have needed less for a while, so a moving lens does not keep resizing it.
+       Setting `outputBand` sizes the canvas right away: a suspended renderer draws no frame to do it. */
+    get outputBand() {
+      return !!this._outputBand;
+    }
+
+    set outputBand(value) {
+      this._outputBand = !!value;
+      if (this.canvas && !this._destroyed) this._resizeCanvas();
+    }
+
+    _canvasSize() {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const viewportWidth = document.documentElement.clientWidth || innerWidth;
-      const viewportHeight = Math.max(
+      const cssWidth = document.documentElement.clientWidth || innerWidth;
+      let cssHeight = Math.max(
         document.documentElement.clientHeight,
         innerHeight,
       );
-      const width = Math.trunc(viewportWidth * dpr);
-      const height = Math.trunc(viewportHeight * dpr);
+      if (this.outputBand && this.lenses.length) {
+        let bottom = 0;
+        for (const lens of this.lenses) {
+          // A lens not measured yet (no frame drawn so far) counts where its element stands.
+          const rect = lens.rectPx || lens.el?.getBoundingClientRect?.();
+          if (!rect) {
+            bottom = Infinity;
+            break;
+          }
+          const reach =
+            (lens.options.shadow ? 70 : 0) +
+            (lens.options.interaction === "fluid"
+              ? Math.min(rect.width, rect.height) *
+                0.12 *
+                unitOption(lens.options.interactionStrength, 0.5, 5)
+              : 0) +
+            16;
+          bottom = Math.max(bottom, rect.top + rect.height + reach);
+        }
+        const needed = Math.min(cssHeight, Math.max(64, Math.ceil(bottom / 32) * 32));
+        const now = performance.now();
+        if (!(this._bandHeight <= cssHeight) || needed > this._bandHeight) {
+          this._bandHeight = needed;
+          this._bandLowSince = 0;
+        } else if (needed < this._bandHeight - 96) {
+          this._bandLowSince ||= now;
+          if (now - this._bandLowSince > 600) {
+            this._bandHeight = needed;
+            this._bandLowSince = 0;
+          }
+        } else {
+          this._bandLowSince = 0;
+        }
+        cssHeight = this._bandHeight;
+      }
+      return {
+        cssWidth,
+        cssHeight,
+        width: Math.trunc(cssWidth * dpr),
+        height: Math.trunc(cssHeight * dpr),
+      };
+    }
+
+    _resizeCanvas() {
+      const { cssWidth, cssHeight, width, height } = this._canvasSize();
       if (this.canvas.width !== width) this.canvas.width = width;
       if (this.canvas.height !== height) this.canvas.height = height;
-      this.canvas.style.width = `${viewportWidth}px`;
-      this.canvas.style.height = `${viewportHeight}px`;
+      this.canvas.style.width = `${cssWidth}px`;
+      this.canvas.style.height = `${cssHeight}px`;
       if (this.backend) this.backend.resize();
     }
 
     /* ----------------------------- */
     async captureSnapshot() {
-      if (this._destroyed || this._capturing) return;
+      if (this._destroyed) return;
+      // A request made while a snapshot is being taken is kept and served right after it: the page it
+      // asks about may have changed since that snapshot measured it.
+      if (this._capturing) {
+        this._captureAgain = true;
+        return;
+      }
       this._capturing = true;
 
       const ready = await this._backendReady;
       if (!ready || this._destroyed) {
         this._capturing = false;
+        this._captureAgain = false;
         return false;
       }
 
@@ -5795,10 +5886,13 @@ fn fs() -> @location(0) vec4<f32> {
           const naughtyIgnore = (el) =>
             ignoreElementsFunc(el) || lensElements.has(el);
 
+          // With a ground (set by the host) the snapshot holds the page's content alone, on a clear
+          // ground; what lies behind it is painted in where a lens can look (_refreshGround).
           let backgroundColor = null;
           if (
-            this.snapshotTarget === document.body ||
-            this.snapshotTarget === document.documentElement
+            !this.ground &&
+            (this.snapshotTarget === document.body ||
+              this.snapshotTarget === document.documentElement)
           ) {
             const rootStyle = window.getComputedStyle(document.documentElement);
             let color = parseTintColor(rootStyle.backgroundColor);
@@ -5826,7 +5920,7 @@ fn fs() -> @location(0) vec4<f32> {
 
           if (this._destroyed || generation !== (this._captureGeneration || 0))
             return false;
-          if (!this._uploadTexture(snapCanvas, !!backgroundColor)) {
+          if (!this._uploadTexture(snapCanvas, !!backgroundColor || !!this.ground)) {
             throw new Error("liquidGL: snapshot could not be uploaded.");
           }
           return true;
@@ -5845,9 +5939,14 @@ fn fs() -> @location(0) vec4<f32> {
             return false;
           }
         } finally {
-          this._capturing = false;
-          if (!this._destroyed && generation !== (this._captureGeneration || 0))
-            this.captureSnapshot();
+          // The first attempt owns the capture; its retries run inside its catch.
+          if (attempt === 1) {
+            this._capturing = false;
+            const again = this._captureAgain;
+            this._captureAgain = false;
+            if (!this._destroyed && (again || generation !== (this._captureGeneration || 0)))
+              this.captureSnapshot();
+          }
         }
       };
 
@@ -5897,6 +5996,7 @@ fn fs() -> @location(0) vec4<f32> {
       this.hasTexture = true;
       this._snapshotOpaque = opaque;
       this._renderSignature = null;
+      this._groundKeys = null;
       this.textureWidth = srcCanvas.width;
       this.textureHeight = srcCanvas.height;
       this._invalidateDynamicRegion(
@@ -6205,6 +6305,8 @@ fn fs() -> @location(0) vec4<f32> {
       rectState(this.snapshotTarget.getBoundingClientRect());
       let animated = false;
       this._videoSampleAreas = [];
+      this._lensSampleAreas = [];
+      if (this.ground) state.push(this.ground.version());
       for (const lens of this._sceneLenses) {
         rectState(lens.rectPx);
         state.push(
@@ -6277,12 +6379,14 @@ fn fs() -> @location(0) vec4<f32> {
                 Math.abs(lens._fluid?.value[3] || 0) * rect.height,
               ) /
                 mag;
-            this._videoSampleAreas.push({
+            const area = {
               left: rect.left + rect.width / 2 - dx,
               top: rect.top + rect.height / 2 - dy,
               width: dx * 2,
               height: dy * 2,
-            });
+            };
+            this._videoSampleAreas.push(area);
+            this._lensSampleAreas.push(area);
           }
           animated ||= !!(
             options.specular &&
@@ -6371,12 +6475,7 @@ fn fs() -> @location(0) vec4<f32> {
       const backend = this.backend;
 
       const dprNow = Math.min(2, window.devicePixelRatio || 1);
-      const bufW = Math.trunc(
-        (document.documentElement.clientWidth || innerWidth) * dprNow,
-      );
-      const bufH = Math.trunc(
-        Math.max(document.documentElement.clientHeight, innerHeight) * dprNow,
-      );
+      const { width: bufW, height: bufH } = this._canvasSize();
       if (this.canvas.width !== bufW || this.canvas.height !== bufH) {
         this._resizeCanvas();
       }
@@ -6402,6 +6501,7 @@ fn fs() -> @location(0) vec4<f32> {
         this._contentLayers.length > 0 || lower.length > 0,
       );
 
+      if (this.ground) this._refreshGround();
       if (this._updateDynamicVideos() !== false) this._updateDynamicNodes();
 
       this._frameSnapRect = this.snapshotTarget.getBoundingClientRect();
@@ -6941,18 +7041,11 @@ fn fs() -> @location(0) vec4<f32> {
           updW,
           updH,
         ].join(",");
-        prepare(entry.background, this.staticSnapshotCanvas, key, (ctx) => {
-          ctx.drawImage(
-            this.staticSnapshotCanvas,
-            texX,
-            texY,
-            texW,
-            texH,
-            -srcX,
-            -srcY,
-            drawW,
-            drawH,
-          );
+        const groundKey = this.ground
+          ? `,${this.ground.version()},${rect.left},${rect.top}`
+          : "";
+        prepare(entry.background, this.staticSnapshotCanvas, key + groundKey, (ctx) => {
+          this._drawSnapshot(ctx, texX, texY, texW, texH, -srcX, -srcY, drawW, drawH);
         });
         const layers = [{ content: entry.background, opacity: 1 }];
         const add = (video, frame, alpha, x, y, w, h) => {
@@ -7054,10 +7147,23 @@ fn fs() -> @location(0) vec4<f32> {
         if (!this._videoRelevant(rect)) return;
         const image = videoImage(vid);
         if (!image) return;
-        const texX = (rect.left - snapRect.left) * this.scaleFactor;
-        const texY = (rect.top - snapRect.top) * this.scaleFactor;
-        const texW = rect.width * this.scaleFactor;
-        const texH = rect.height * this.scaleFactor;
+        const style = window.getComputedStyle(vid);
+        const scaledRadii = {
+          tl: parseFloat(style.borderTopLeftRadius) * this.scaleFactor,
+          tr: parseFloat(style.borderTopRightRadius) * this.scaleFactor,
+          br: parseFloat(style.borderBottomRightRadius) * this.scaleFactor,
+          bl: parseFloat(style.borderBottomLeftRadius) * this.scaleFactor,
+        };
+        const isRounded = Object.values(scaledRadii).some((r) => r > 0);
+        // The whole frame lies in `box`, as object-fit places it on the page; the element's own box
+        // cuts it. (A rounded video keeps the plain mapping its corner clip was written for.)
+        const box = isRounded
+          ? rect
+          : mediaBox(vid, rect, image.width, image.height, style);
+        const texX = (box.left - snapRect.left) * this.scaleFactor;
+        const texY = (box.top - snapRect.top) * this.scaleFactor;
+        const texW = box.width * this.scaleFactor;
+        const texH = box.height * this.scaleFactor;
 
         const drawW = Math.round(texW);
         const drawH = Math.round(texH);
@@ -7066,10 +7172,26 @@ fn fs() -> @location(0) vec4<f32> {
 
         const drawX = Math.round(texX);
         const drawY = Math.round(texY);
-        const minX = Math.max(0, drawX);
-        const minY = Math.max(0, drawY);
-        const maxX = Math.min(this.textureWidth, drawX + drawW);
-        const maxY = Math.min(this.textureHeight, drawY + drawH);
+        const minX = Math.max(
+          0,
+          drawX,
+          Math.round((rect.left - snapRect.left) * this.scaleFactor),
+        );
+        const minY = Math.max(
+          0,
+          drawY,
+          Math.round((rect.top - snapRect.top) * this.scaleFactor),
+        );
+        const maxX = Math.min(
+          this.textureWidth,
+          drawX + drawW,
+          Math.round((rect.right - snapRect.left) * this.scaleFactor),
+        );
+        const maxY = Math.min(
+          this.textureHeight,
+          drawY + drawH,
+          Math.round((rect.bottom - snapRect.top) * this.scaleFactor),
+        );
         if (maxX <= minX || maxY <= minY) return;
 
         let dstX = minX,
@@ -7153,19 +7275,10 @@ fn fs() -> @location(0) vec4<f32> {
           opacity: vidOpacity,
         };
 
-        const style = window.getComputedStyle(vid);
-        const scaledRadii = {
-          tl: parseFloat(style.borderTopLeftRadius) * this.scaleFactor,
-          tr: parseFloat(style.borderTopRightRadius) * this.scaleFactor,
-          br: parseFloat(style.borderBottomRightRadius) * this.scaleFactor,
-          bl: parseFloat(style.borderBottomLeftRadius) * this.scaleFactor,
-        };
-        const isRounded = Object.values(scaledRadii).some((r) => r > 0);
-
         if (
           !isRounded &&
           vidOpacity < 1 &&
-          this._compositeVideoFrame(vid, vidIndex, image, vidOpacity, rect, {
+          this._compositeVideoFrame(vid, vidIndex, image, vidOpacity, box, {
             texX,
             texY,
             texW,
@@ -7231,17 +7344,7 @@ fn fs() -> @location(0) vec4<f32> {
             this._tmpCtx.clip();
           }
 
-          this._tmpCtx.drawImage(
-            this.staticSnapshotCanvas,
-            texX,
-            texY,
-            texW,
-            texH,
-            0,
-            0,
-            drawW,
-            drawH,
-          );
+          this._drawSnapshot(this._tmpCtx, texX, texY, texW, texH, 0, 0, drawW, drawH);
 
           for (let j = 0; j < vidIndex; j++) {
             const below = this._videoNodes[j];
@@ -7266,8 +7369,8 @@ fn fs() -> @location(0) vec4<f32> {
               this._tmpCtx.globalAlpha = belowOpacity;
               this._tmpCtx.drawImage(
                 belowImage.source,
-                (bRect.left - rect.left) * this.scaleFactor,
-                (bRect.top - rect.top) * this.scaleFactor,
+                (bRect.left - box.left) * this.scaleFactor,
+                (bRect.top - box.top) * this.scaleFactor,
                 bRect.width * this.scaleFactor,
                 bRect.height * this.scaleFactor,
               );
@@ -7289,9 +7392,89 @@ fn fs() -> @location(0) vec4<f32> {
     }
 
     /* ----------------------------- */
+    /* Draws part of the page's picture, as drawImage would from the snapshot. With a ground the snapshot
+       holds the content alone, and the host first paints what lies behind it: `ground.paint(ctx, area)`
+       draws in viewport CSS px, clipped to `area`, and `ground.version()` changes with its picture. */
+    _drawSnapshot(ctx, sx, sy, sw, sh, dx, dy, dw, dh) {
+      if (this.ground && sw > 0 && sh > 0) {
+        const origin = this.snapshotTarget.getBoundingClientRect();
+        const scale = this.scaleFactor;
+        ctx.save();
+        ctx.globalAlpha = 1;
+        ctx.translate(dx, dy);
+        ctx.scale(dw / sw, dh / sh);
+        ctx.translate(-sx, -sy);
+        ctx.beginPath();
+        ctx.rect(sx, sy, sw, sh);
+        ctx.clip();
+        ctx.scale(scale, scale);
+        ctx.translate(-origin.left, -origin.top);
+        try {
+          this.ground.paint(ctx, {
+            left: sx / scale + origin.left,
+            top: sy / scale + origin.top,
+            width: sw / scale,
+            height: sh / scale,
+          });
+        } catch (e) {
+          console.warn("liquidGL: the ground could not be painted.", e);
+        }
+        ctx.restore();
+      }
+      ctx.drawImage(this.staticSnapshotCanvas, sx, sy, sw, sh, dx, dy, dw, dh);
+    }
+
+    /* Where a lens can look, the texture is put together again from the ground and the content whenever
+       either has moved against the other (a scroll under a fixed wallpaper) or the ground has changed. */
+    _refreshGround() {
+      if (!this.hasTexture || !this.staticSnapshotCanvas || !this.backend) return;
+      const origin = this.snapshotTarget.getBoundingClientRect();
+      const scale = this.scaleFactor;
+      const version = this.ground.version();
+      const keys = (this._groundKeys ||= []);
+      let painted = false;
+      (this._lensSampleAreas || []).forEach((area, index) => {
+        const x = Math.max(0, Math.floor((area.left - origin.left) * scale) - 2);
+        const y = Math.max(0, Math.floor((area.top - origin.top) * scale) - 2);
+        const width =
+          Math.min(
+            this.textureWidth,
+            Math.ceil((area.left + area.width - origin.left) * scale) + 2,
+          ) - x;
+        const height =
+          Math.min(
+            this.textureHeight,
+            Math.ceil((area.top + area.height - origin.top) * scale) + 2,
+          ) - y;
+        if (width <= 0 || height <= 0) return;
+        const key = [x, y, width, height, origin.left, origin.top, scale, version].join(",");
+        if (keys[index] === key) return;
+        keys[index] = key;
+        const canvas = (this._groundCanvas ||= document.createElement("canvas"));
+        if (canvas.width !== width) canvas.width = width;
+        if (canvas.height !== height) canvas.height = height;
+        const ctx = (this._groundCtx ||= canvas.getContext("2d"));
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+        this._drawSnapshot(ctx, x, y, width, height, 0, 0, width, height);
+        this.backend.uploadRegion(x, y, canvas);
+        painted = true;
+      });
+      // A video drawn over these parts has to be drawn over them again.
+      if (painted && this._videoFrameState) this._videoFrameState = new WeakMap();
+    }
+
+    /* ----------------------------- */
     /* Puts back the snapshot where a video was last drawn over it near the top of the page. */
     restoreSnapshotBand(cssHeight = 240) {
       if (!this.hasTexture || !this.staticSnapshotCanvas || !this.backend) return;
+      if (this.ground) {
+        // The next frame puts every part a lens can look at together again.
+        this._groundKeys = null;
+        this._renderSignature = null;
+        this.render();
+        return;
+      }
       const width = this.textureWidth;
       const height = Math.min(this.textureHeight, Math.ceil(cssHeight * this.scaleFactor));
       if (this._tmpCanvas.width !== width || this._tmpCanvas.height !== height) {
@@ -7468,17 +7651,8 @@ fn fs() -> @location(0) vec4<f32> {
                 eraseCanvas.width = w;
                 eraseCanvas.height = h;
               }
-              this._compositeCtx.drawImage(
-                this.staticSnapshotCanvas,
-                x,
-                y,
-                w,
-                h,
-                0,
-                0,
-                w,
-                h,
-              );
+              this._compositeCtx.clearRect(0, 0, w, h);
+              this._drawSnapshot(this._compositeCtx, x, y, w, h, 0, 0, w, h);
               this.backend.uploadRegion(x, y, eraseCanvas);
             }
           }
@@ -7536,8 +7710,8 @@ fn fs() -> @location(0) vec4<f32> {
           }
           this._compositeCtx.clearRect(0, 0, drawW, drawH);
 
-          this._compositeCtx.drawImage(
-            this.staticSnapshotCanvas,
+          this._drawSnapshot(
+            this._compositeCtx,
             texX,
             texY,
             rect.width * this.scaleFactor,

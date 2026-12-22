@@ -60,6 +60,13 @@ html[data-look="sheets"] .section-body::before {
   animation: sheet-in 420ms ease both;
 }
 @keyframes sheet-in { from { opacity: 0; } }
+/* No graphics card behind the browser (glassQuality.ts): a live blur over this much of the screen would be
+   drawn by the processor on every scrolled frame. The sheet is a denser plain material there. */
+html[data-glass-render="software"][data-look="sheets"] .section-body::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(246, 247, 248, max(var(--sheet-alpha, 0.4), 0.8));
+}
 
 @media (max-width: 640px) {
   html[data-look="sheets"] .section-body::before { inset: -18px -12px; border-radius: 22px; }

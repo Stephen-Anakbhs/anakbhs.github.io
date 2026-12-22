@@ -6,6 +6,8 @@ import { useGlassProfile } from '../../content/glassStore';
 import { rgba, type GlassProfile } from '../../content/glassSchema';
 import { getView } from '../../lib/siteView';
 import { useReducedMotion } from '../../lib/reducedMotion';
+import { softwareRendering } from '../ui/glassQuality';
+import { coverShade, keepLensBackdrop, stackVeils } from './lensBackdrop';
 
 type Bounds = { left: number; width: number };
 
@@ -60,6 +62,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
   const openState = useRef(open);
   openState.current = open;
   const wakeRenderer = useRef<() => void>(() => {});
+  const tintLens = useRef<() => void>(() => {});
   const id = `navigation-lens-${useId().replace(/:/g, "")}`;
   const destination = useRef<Bounds | null>(null);
   const lensElement = useRef<HTMLSpanElement>(null);
@@ -68,6 +71,11 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
   const profile = useGlassProfile('selection');
   const profileRef = useRef(profile);
   profileRef.current = profile;
+  const barProfile = useGlassProfile('navigation');
+  const barRef = useRef(barProfile);
+  barRef.current = barProfile;
+  const toneRef = useRef(tone);
+  toneRef.current = tone;
   const [simpleMaterial, setSimpleMaterial] = useState(false);
   const spring = useRef<ReturnType<typeof createSpring> | null>(null);
   spring.current ??= createSpring(({ left, width }) => {
@@ -78,7 +86,9 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
 
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)");
-    const update = () => setSimpleMaterial(preference.matches);
+    // Without a graphics card behind the browser the shader would be drawn by the processor every frame:
+    // the selection keeps its plain pill there (liquid-glass.css).
+    const update = () => setSimpleMaterial(preference.matches || softwareRendering);
     update();
     preference.addEventListener("change", update);
     return () => preference.removeEventListener("change", update);
@@ -118,6 +128,24 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
     let videoFrame = 0;
     let animationFrame = 0;
     let captureTimer = 0;
+    let settleTimer = 0;
+    let backdrop: ReturnType<typeof keepLensBackdrop> | null = null;
+    // The lens shows the page behind the header, so it wears what lies between the two as veils, lowest
+    // first: over the cover the hero's shade (the film reaches the lens without it); the bar's own fill,
+    // which the lens covers; then the profile's tint. On a light page a white veil lifts the picture
+    // about a third as much as on a dark one, so the tint counts double there and the lens stays as
+    // easy to find.
+    const applyTint = () => {
+      if (!lens.current) return;
+      const selection = profileRef.current, bar = barRef.current;
+      const shade = getView() === 'cover' && lensElement.current ? coverShade(lensElement.current) : null;
+      lens.current.setTint(stackVeils([
+        ...(shade ? [shade] : []),
+        { color: String(bar.fillColor), opacity: Number(bar.fillOpacity) },
+        { color: String(selection.tintColor), opacity: Number(selection.tintOpacity) * (toneRef.current === 'light' ? 2 : 1) },
+      ]));
+    };
+    tintLens.current = applyTint;
     const stopVideo = () => {
       if (videoFrame && video instanceof HTMLVideoElement) video.cancelVideoFrameCallback(videoFrame);
       cancelAnimationFrame(animationFrame);
@@ -143,6 +171,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
         renderer._videoNodes = video ? [video] : [];
         if (left) renderer.restoreSnapshotBand();
       }
+      applyTint();
       if (renderer && video && openState.current && !document.hidden) drawVideo();
     };
     const wake = () => {
@@ -163,10 +192,19 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       void lens.current?.renderer?.captureSnapshot();
     };
     const onImageLoad = (event: Event) => {
-      if (!(event.target instanceof HTMLImageElement) || event.target.closest('dialog')) return;
+      // The wallpaper is not in the snapshot: the lens follows it live (lensBackdrop.ts).
+      if (!(event.target instanceof HTMLImageElement) || event.target.closest('dialog, .site-backdrop')) return;
       needsCapture = true;
       clearTimeout(captureTimer);
       captureTimer = window.setTimeout(recapture, 300);
+    };
+    // A new scene or look recolors the content: photograph it soon, and once more when its colors have settled.
+    const onContentChange = () => {
+      needsCapture = true;
+      clearTimeout(captureTimer);
+      captureTimer = window.setTimeout(recapture, 160);
+      clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => { needsCapture = true; recapture(); }, 950);
     };
     const onDialogClose = () => {
       if (!needsCapture) return;
@@ -200,7 +238,13 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
         tint: rgba(String(profileRef.current.tintColor), Number(profileRef.current.tintOpacity)), zIndex: 40,
       });
       lens.current = Array.isArray(instance) ? instance[0] : instance ?? null;
-      lens.current?.setTint(rgba(String(profileRef.current.tintColor), Number(profileRef.current.tintOpacity)));
+      const renderer = lens.current?.renderer;
+      if (lens.current && renderer && lensElement.current) {
+        // The lens lives in the navigation bar: its canvas need not cover the screen.
+        renderer.outputBand = true;
+        backdrop = keepLensBackdrop(lens.current, lensElement.current, onContentChange);
+      }
+      applyTint();
       lens.current?.renderer?.setSuspended(!openState.current);
       // A phone can take the WebGL context away (a tab in the background); its programs and textures
       // go with it, so the lens stands down until there is a context again, then starts over.
@@ -218,6 +262,8 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
     };
     const onContextRestored = () => {
       if (disposed) return;
+      backdrop?.dispose();
+      backdrop = null;
       lens.current?.destroy();
       lens.current = null;
       void initialize();
@@ -229,6 +275,9 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       lensCanvas?.removeEventListener('webglcontextrestored', onContextRestored);
       stopVideo();
       clearTimeout(captureTimer);
+      clearTimeout(settleTimer);
+      backdrop?.dispose();
+      tintLens.current = () => {};
       videoEvents.forEach(name => document.removeEventListener(name, wake, true));
       document.removeEventListener('hero-media-frame', onMediaFrame);
       window.removeEventListener('scroll', onMediaScroll);
@@ -251,13 +300,13 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
 
   useEffect(() => {
     if (nav.current && lens.current) {
-      lens.current.setTint(rgba(String(profile.tintColor), Number(profile.tintOpacity)));
+      tintLens.current();
       const shadowChanged = lens.current.options.shadow !== Boolean(profile.shadow);
       Object.assign(lens.current.options, lensSettings(profile), { specular: !reduceMotion && Boolean(profile.specular) });
       if (shadowChanged) lens.current.setShadow(Boolean(profile.shadow));
     }
     wakeRenderer.current();
-  }, [tone, profile, reduceMotion]);
+  }, [tone, profile, barProfile, reduceMotion]);
 
   useEffect(() => {
     wakeRenderer.current();

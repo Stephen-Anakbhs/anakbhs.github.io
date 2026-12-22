@@ -111,3 +111,6 @@ html[data-scene-mode="dark"][data-look="sheets"] .section-body::before {
   border-color: rgba(255, 255, 255, 0.12);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 18px 40px -26px rgba(0, 0, 0, 0.6);
 }
+html[data-glass-render="software"][data-scene-mode="dark"][data-look="sheets"] .section-body::before {
+  background: rgba(16, 18, 22, max(var(--sheet-alpha, 0.4), 0.8));
+}

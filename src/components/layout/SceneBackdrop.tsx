@@ -9,7 +9,8 @@ export function SceneBackdrop() {
     setLayers((current) => current[current.length - 1]?.id === scene.id ? current : [...current.slice(-1), scene]);
   }, [scene]);
   return (
-    <div className="site-backdrop" aria-hidden="true">
+    // data-liquid-skip: the navigation lens does not photograph the wallpaper, it follows it live (lensBackdrop.ts).
+    <div className="site-backdrop" aria-hidden="true" data-liquid-skip="">
       {layers.map((layer, index) => (
         <div key={layer.id} className="backdrop-layer" data-entering={index > 0 ? "" : undefined}
           onAnimationEnd={(event) => { if (event.target === event.currentTarget) setLayers((current) => current.slice(-1)); }}>

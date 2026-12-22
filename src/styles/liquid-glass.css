@@ -98,6 +98,16 @@
 
 /* Lite devices (glassQuality.ts) keep blur, tint and rims but drop the SVG refraction pass. */
 :root[data-glass-quality="lite"] .liquid-surface:not([data-material="navigation"]) .glass__warp { filter: none !important; }
+/* No graphics card behind the browser (glassQuality.ts): the selection is a plain pill, with no shader.
+   It keeps the lens's tint (doubled on a light page, as in LiquidNavigation.tsx) and a hairline for its rim,
+   and lies under the labels (the shader's canvas does; this element itself stands above them). */
+:root[data-glass-render="software"] .nav-lens {
+  z-index: 10;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+:root[data-glass-render="software"] .site-header[data-tone="light"] .nav-lens {
+  background: rgba(255, 255, 255, 0.15);
+}
 
 .liquid-surface[data-glass-visible="false"] .glass__warp {
   -webkit-backdrop-filter: none !important;
