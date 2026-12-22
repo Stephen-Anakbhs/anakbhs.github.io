@@ -16,7 +16,8 @@ import json, subprocess, sys
 want = sys.argv[1]
 runtimes = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'runtimes', '-j']))['runtimes']
 ios = [r for r in runtimes if r['platform'] == 'iOS' and r['isAvailable'] and (want == 'newest' or r['version'].startswith(want))]
-print(sorted(ios, key=lambda r: [int(p) for p in r['version'].split('.')])[-1]['identifier'] if ios else '')
+# Two systems of one version can sit side by side, each for its own phones: all of them, the newest first.
+print(' '.join(r['identifier'] for r in sorted(ios, key=lambda r: [int(p) for p in r['version'].split('.')], reverse=True)))
 PY
 }
 RT=$(pick)
@@ -41,7 +42,11 @@ sleep 2; cat "$OUT/net.txt"
 xcrun simctl list devicetypes | grep -q "^$DEVICE (" || { say "no $DEVICE"; xcrun simctl list devicetypes | grep -i -E "iphone|ipad" | tail -30; DEVICE=$(xcrun simctl list devicetypes | grep -E "^iPhone" | tail -1 | sed 's/ (com.*//'); }
 say "$RT on $DEVICE, $PART"
 echo "$RT on $DEVICE, $PART" > "$OUT/device.txt"
-UDID=$(xcrun simctl create "probe" "$DEVICE" "$RT")
+for one in $RT; do
+  UDID=$(xcrun simctl create "probe" "$DEVICE" "$one" 2>/dev/null)
+  case "$UDID" in ????????-????-????-????-????????????) say "made on $one"; break;; *) UDID="";; esac
+done
+if [ -z "$UDID" ]; then say "no $DEVICE could be made on $RT"; exit 1; fi
 xcrun simctl boot "$UDID"; limit 400 xcrun simctl bootstatus "$UDID" -b >/dev/null
 say "booted"
 walk() {
