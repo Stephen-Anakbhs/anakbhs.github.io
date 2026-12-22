@@ -1,8 +1,13 @@
 // Getting a file here, whatever the line does. One request in a hundred from some places never gets an answer,
 // others are cut off half way; a browser leaves such a picture broken for good. So files are fetched by hand:
 // this site is asked first and the second server (scripts/site-media.ts) as soon as this one fails or falls
-// silent; a large file goes on from where it was cut off; and a file nobody could deliver is asked for again
-// after a while and whenever the connection or the tab comes back, for as long as the page is open.
+// silent; from then on whichever of the two has been delivering is asked first; a large file goes on from where it
+// was cut off; and a file nobody could deliver is asked for again after a while and whenever the connection or the
+// tab comes back, for as long as the page is open.
+//
+// A connection can die without anyone being told: whatever is asked for on it from then on is never answered.
+// Browsers keep requests with and without credentials on connections of their own, so a second try goes the other
+// way (there are no cookies on either server).
 import { backup } from "virtual:site-media";
 
 /** `version` comes from the contents, `bytes` is the size of the whole file (0: not known). */
@@ -12,9 +17,10 @@ export type Delivered = { blob: Blob; /** The file this page was built with, to 
 export const here = ({ path, version }: Wanted) => (version ? `${path}?v=${version}` : path);
 export const there = ({ path, version }: Wanted) => `${backup}/${version || "a"}${path}`;
 
-const ANSWER = 2500; // ms without a first byte before the second server is asked as well, on an idle line
+const ANSWER = 2500; // ms without a first byte before the other server is asked as well, on an idle line
 const ANSWER_BUSY = 8000; // the same while other files are arriving: the line is merely full
-const SILENCE = 4000; // ms without a further byte before the second server is asked as well
+const OVERTAKEN = 1000; // the same once later requests have had their answers: this one is lost
+const SILENCE = 4000; // ms without a further byte before the other server is asked as well
 const GIVE_UP = 20_000; // ms of silence after which a request is dropped
 export const WAITS = [0, 1500, 4000, 10_000, 20_000, 30_000, 60_000]; // ms before each new round; the last one repeats
 const RESUME_FROM = 200_000; // bytes worth going on from
@@ -23,6 +29,17 @@ const types: Record<string, string> = { avif: "image/avif", webp: "image/webp", 
 const typeOf = (path: string) => types[path.slice(path.lastIndexOf(".") + 1)] ?? "";
 
 let lastByte = -Infinity; // when anything at all last arrived
+const servers = [
+  { address: here, credentials: ["same-origin", "omit"], answers: [] as number[] },
+  { address: there, credentials: ["omit", "include"], answers: [] as number[] },
+] as const; // answers: when the last requests it has answered were made
+let first = 0; // the server to begin with
+let misses = 0; // files in a row that it left to the other one
+
+/** The server to begin with: 0 is this site, 1 the second one. */
+export const better = () => first;
+/** The page's program came from the second server: so shall the rest. */
+export const beginWithSecond = () => { first = 1; };
 
 /** Resolves after `ms`, or at once when the connection or the tab comes back. */
 export function pause(ms: number) {
@@ -48,9 +65,9 @@ const nothing: Held = { parts: [], size: 0 };
 
 /** The whole of the file from one address, going on from `held`. What had arrived before a failure goes to
  * `rest`; null says that what was held belongs to no file this server knows. */
-async function take(url: string, file: Wanted, held: Held, fresh: boolean, signal: AbortSignal, heard: () => void, rest: Rest): Promise<Held> {
+async function take(url: string, file: Wanted, held: Held, how: RequestInit, heard: () => void, rest: Rest): Promise<Held> {
   const from = held.size >= RESUME_FROM && held.size < file.bytes ? held.size : 0;
-  const response = await fetch(url, { signal, cache: fresh ? "reload" : "default", credentials: "omit", ...(from ? { headers: { Range: `bytes=${from}-` } } : {}) });
+  const response = await fetch(url, { ...how, ...(from ? { headers: { Range: `bytes=${from}-` } } : {}) });
   heard();
   let got: Held = nothing;
   if (from && (response.status === 206 || response.status === 416)) {
@@ -80,42 +97,53 @@ async function take(url: string, file: Wanted, held: Held, fresh: boolean, signa
   }
 }
 
-/** One round: this site, and the second server once this one fails or falls silent. The first to finish wins. */
-function round(file: Wanted, held: Held, fresh: boolean, rest: Rest) {
+/** One round: one server, the other once that one fails or falls silent, and each once more should both have fallen
+ * silent. The first to finish wins. */
+function round(file: Wanted, held: Held, tries: number, rest: Rest, waiting?: () => void) {
   return new Promise<Held>((resolve, reject) => {
+    const order = [first, 1 - first];
     const requests: { stop: () => void }[] = [];
     let open = 0, over = false;
     const end = () => { over = true; requests.forEach(({ stop }) => stop()); };
-    const ask = (which: number) => {
-      if (over || which !== requests.length || which > 1) return;
+    const ask = (turn: number, most: number) => {
+      if (over || turn !== requests.length || turn > most) return;
       open += 1;
+      const which = order[turn % 2], server = servers[which];
       const controller = new AbortController();
-      let last = performance.now(), answered = false;
+      const asked = performance.now();
+      let last = asked, answered = false;
       const watch = window.setInterval(() => {
         const now = performance.now(), silent = now - last;
-        if (silent > (answered ? SILENCE : now - lastByte < 1000 ? ANSWER_BUSY : ANSWER)) ask(which + 1);
+        const lost = !answered && silent > OVERTAKEN && server.answers.filter((at) => at > asked).length > 1;
+        if (lost || silent > (answered ? SILENCE : now - lastByte < 1000 ? ANSWER_BUSY : ANSWER)) { waiting?.(); ask(turn + 1, 3); }
         if (silent > GIVE_UP) controller.abort();
       }, 250);
       requests.push({ stop: () => { window.clearInterval(watch); controller.abort(); } });
-      const heard = () => { answered = true; last = lastByte = performance.now(); };
-      take(which ? there(file) : here(file), file, held, fresh, controller.signal, heard, rest).then((got) => {
+      const heard = () => {
+        if (!answered) { answered = true; server.answers.push(asked); if (server.answers.length > 20) server.answers.shift(); }
+        last = lastByte = performance.now();
+      };
+      const again = tries + (turn >> 1);
+      take(server.address(file), file, held, { signal: controller.signal, cache: again ? "reload" : "default", credentials: server.credentials[again % 2] }, heard, rest).then((got) => {
         if (over) return;
         if (file.bytes && got.size !== file.bytes) throw got; // whole, but not the file this page was built with
         end();
+        if (which === first) misses = 0; else if (order[0] === first && ++misses > 1) { first = which; misses = 0; }
         resolve(got);
       }).catch((reason: unknown) => {
         window.clearInterval(watch);
         open -= 1;
         if (over) return;
-        ask(which + 1);
+        if (!turn) ask(1, 1);
         if (!open) { end(); reject(reason); }
+        else if (turn) window.setTimeout(ask, WAITS[1], turn + 1, 3); // those still open have fallen silent
       });
     };
-    ask(0);
+    ask(0, 0);
   });
 }
 
-/** Resolves with the file, however long that takes; waiting is called when it has to be asked for again later. */
+/** Resolves with the file, however long that takes; waiting is called when it takes longer than it should. */
 export async function deliver(file: Wanted, waiting?: () => void): Promise<Delivered> {
   let held = nothing;
   let odd = 0; // rounds that ended with a whole file of another size
@@ -126,7 +154,7 @@ export async function deliver(file: Wanted, waiting?: () => void): Promise<Deliv
       await pause(WAITS[Math.min(tries, WAITS.length - 1)]);
     }
     try {
-      const got = await round(file, held, tries > 0, (part) => { if (!part) held = nothing; else if (part.size > held.size && part.size < file.bytes) held = part; });
+      const got = await round(file, held, tries, (part) => { if (!part) held = nothing; else if (part.size > held.size && part.size < file.bytes) held = part; }, waiting);
       return { blob: new Blob(got.parts, { type }), exact: file.bytes > 0 };
     } catch (reason) {
       const other = reason as Held;

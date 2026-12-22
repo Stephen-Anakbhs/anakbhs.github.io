@@ -5,7 +5,7 @@
 // gets the light version, and a server that fails or falls silent is exchanged for the other one; either way the
 // film goes on from where it was. Used by the cover (cover/start.ts) and the project films (TransparentVideo.tsx).
 import { films } from "virtual:site-media";
-import { here, pause, there, WAITS, type Wanted } from "./delivery";
+import { better, here, pause, there, WAITS, type Wanted } from "./delivery";
 
 /** The cover's film: as it is, and for slow lines. */
 export const COVER_FILM = ["/media/hero-background-1080p.mp4", "/media/hero-background-light.mp4"];
@@ -14,10 +14,13 @@ type Film = Wanted & { /** Seconds. */ length: number; /** Kilobytes that must b
 
 const LEAD = 0.7; // seconds of film to hold ahead of the picture at all times
 const CAUTION = 0.8; // the part of the measured rate to count on
-const TOO_LONG = 6; // seconds of waiting that call for the light version
-const JUDGE = 2500; // ms of arriving after which a line can be judged
-const PATIENCE = 10_000; // ms of waiting after which the film starts with what there is
+const TOO_LONG = 3.5; // seconds of waiting that call for the light version
+const JUDGE = 2000; // ms after which a line can be judged: a distant server takes a while to get going
+const PATIENCE = 10_000; // ms of waiting after which a good part of the film will do, and three times that for any
+const PART = 8; // seconds of film in a row that make a good part
 const SILENT = 4500; // ms without a byte while one is needed
+const UNANSWERED = 3000; // ms without the first byte on an idle line
+const UNANSWERED_BUSY = 9000; // the same while other files are arriving
 const PLENTY = 3_000_000; // bytes ahead of the picture with which the line is free for others
 const LOOK = 120; // ms
 
@@ -62,7 +65,7 @@ type Options = {
 /** `paths`: the film and, last, the version for slow lines (it may be the same file). */
 export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold, play, leave, broken }: Options) {
   let film = filmAt(firstFilm(paths));
-  let which = 0; // 0: this server, 1: the second one
+  let which = better(); // 0: this server, 1: the second one
   let open = false, closed = false, moving = false, asked = false;
   let openedAt = 0, heldAt = 0, grewAt = 0; // when the source was set, when it began to wait, when a byte last came
   let got = 0; // bytes from the picture's place onward, counted from the start of the file
@@ -89,24 +92,38 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
     if (have > 400_000) moves = 0;
     return now;
   };
-  /** Bytes a second. */
-  const rate = () => {
-    const [from, before] = samples[0], [to, after] = samples[samples.length - 1];
-    return to - from > 200 ? (Math.max(0, after - before) / (to - from)) * 1000 : 0;
+  /** Bytes a second on this line in the last `span` ms, the page's other files counted in: they are soon done, or give
+   * way (pictures.ts), and leave it to the film. */
+  const rate = (span = 3000) => {
+    const [to, after] = samples[samples.length - 1];
+    const [from, before] = samples.find(([at]) => to - at <= span)!;
+    if (to - from < 200) return 0;
+    let bytes = Math.max(0, after - before);
+    for (const file of performance.getEntriesByType("resource") as PerformanceResourceTiming[]) {
+      if (!file.transferSize || file.responseEnd <= from || file.name.includes(".mp4")) continue;
+      bytes += file.transferSize * Math.min(1, (file.responseEnd - from) / (file.responseEnd - file.responseStart || 1));
+    }
+    return (bytes / (to - from)) * 1000;
   };
-  /** Seconds the film has to wait to play through, with so many bytes arriving a second. */
-  const wait = (speed: number) => {
-    let longest = 0;
+  /** With so many bytes arriving a second: the seconds the film has to wait to play through, and how many it plays
+   * in a row if it does not wait. */
+  const outlook = (speed: number) => {
+    let wait = 0, lasts = Infinity;
     for (let second = place; ; second = Math.min(film.length, Math.floor(second) + 1)) {
       const short = needed(film, second + LEAD) - got - speed * (second - place);
-      if (short > 0) longest = Math.max(longest, speed ? short / speed : Infinity);
-      if (second >= film.length) return longest;
+      if (short > 0) {
+        wait = Math.max(wait, speed ? short / speed : Infinity);
+        lasts = Math.min(lasts, second - place);
+      }
+      if (second >= film.length) return { wait, lasts };
     }
   };
   const enough = (now: number) => {
     if (byItself || got >= film.bytes * 0.999) return true;
     if (video.readyState >= 2 && video.networkState === video.NETWORK_IDLE) return true; // the browser fetches no more ahead
-    return video.readyState >= 3 && (now - heldAt > PATIENCE || !wait(rate() * CAUTION));
+    if (video.readyState < 3) return false;
+    const { wait, lasts } = outlook(rate() * CAUTION), waited = now - heldAt;
+    return !wait || (waited > PATIENCE && lasts > PART) || waited > 3 * PATIENCE;
   };
 
   const halt = () => { window.clearInterval(timer); window.clearTimeout(grace); timer = grace = 0; };
@@ -139,6 +156,13 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
     });
   };
 
+  /** Whether nothing comes any more. Before the first byte the line may be busy with other files from the same server. */
+  const silent = (now: number) => {
+    if (grewAt > openedAt) return now - grewAt > SILENT && now - heldAt > 1000; // it may have stopped long before the film ran dry
+    const { origin } = new URL(video.src);
+    const others = (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).filter(({ name }) => name.startsWith(origin));
+    return now - Math.max(openedAt, ...others.map(({ responseEnd }) => responseEnd)) > UNANSWERED || now - openedAt > UNANSWERED_BUSY;
+  };
   const look = () => {
     if (closed || moving || !open) return;
     if (!wanted()) { rest(); return; }
@@ -148,9 +172,10 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
     if (video.error) return;
     const ready = enough(now);
     if (ready && (byItself || !hold?.())) { asked = true; play(); }
-    if (now - grewAt > SILENT && video.networkState === video.NETWORK_LOADING && (byItself ? video.readyState < 3 : !ready)) { move(); return; }
+    if (byItself ? video.readyState >= 3 : ready) return;
+    if (silent(now) && video.networkState === video.NETWORK_LOADING) { move(); return; }
     const light = paths[paths.length - 1];
-    if (!ready && film.path !== light && got && now - openedAt > JUDGE && now - samples[0][0] > 1500 && wait(rate()) > TOO_LONG) {
+    if (film.path !== light && grewAt > openedAt && now - openedAt > JUDGE && now - samples[0][0] > 1000 && outlook(Math.max(rate(), rate(700)) * CAUTION).wait > TOO_LONG) {
       film = filmAt(light);
       load();
     }
@@ -161,7 +186,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
     grace = window.setTimeout(() => {
       grace = 0;
       if (closed || moving || !wanted() || video.paused || video.readyState >= 3) return;
-      heldAt = grewAt = performance.now();
+      heldAt = performance.now();
       samples = [];
       if (!byItself) { asked = false; video.pause(); }
       look();
@@ -178,7 +203,10 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
     move();
   };
 
-  const events = { waiting: dry, stalled: dry, pause: look, error: failed, progress: look, suspend: look, loadeddata: look, canplay: look, canplaythrough: look };
+  /** Bytes have come, though what there is of the film may not show it yet. */
+  const grew = () => { grewAt = performance.now(); look(); };
+
+  const events = { waiting: dry, stalled: dry, pause: look, error: failed, progress: grew, suspend: look, loadeddata: look, canplay: look, canplaythrough: look };
   for (const [name, listener] of Object.entries(events)) video.addEventListener(name, listener);
 
   return {
@@ -196,9 +224,11 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
     /** Whether it needs the line to itself. */
     hungry() {
       if (closed || moving || !open || !wanted() || video.networkState !== video.NETWORK_LOADING) return false;
-      measure();
-      return got < film.bytes * 0.999 && got - needed(film, place) < PLENTY && wait(rate() / 3) > 0;
+      if (measure() - grewAt > 2000) return false; // nothing comes: it is not the film that fills the line
+      return got < film.bytes * 0.999 && got - needed(film, place) < PLENTY && outlook(rate() / 3).wait > 0;
     },
+    /** What has come of it so far, in bytes, and how long ago the last of it came, in ms. */
+    arrived: (): [bytes: number, ago: number] => [got, performance.now() - grewAt],
     close() {
       closed = true;
       halt();

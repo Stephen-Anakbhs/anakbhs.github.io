@@ -26,6 +26,8 @@ export type Cover = {
   again(): void;
   /** Whether the film needs the line to itself. */
   hungry(): boolean;
+  /** What has come of it so far, in bytes, and how long ago the last of it came, in ms; nothing if it is not asked for. */
+  arrived(): [bytes: number, ago: number] | undefined;
 };
 
 const hero = document.getElementById("home") as HTMLElement;
@@ -188,6 +190,7 @@ function createPlayer(refuse: (reason: string) => void) {
     refresh,
     decoded: () => decoded,
     hungry: film.hungry,
+    arrived: film.arrived,
     remove() {
       window.clearInterval(watchdog);
       window.clearTimeout(bridgeTimer);
@@ -218,6 +221,7 @@ const cover: Cover = {
   prepare,
   again() { setFallback(null); prepare(); },
   hungry: () => player?.hungry() ?? false,
+  arrived: () => player?.arrived(),
 };
 (window as Window & { rgCover?: Cover }).rgCover = cover;
 

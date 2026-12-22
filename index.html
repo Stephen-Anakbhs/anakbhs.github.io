@@ -90,12 +90,25 @@
     <p id="boot-note" role="status" hidden>Still loading. The connection seems slow.</p>
     <script data-cover></script>
     <script>
-      // The program is asked for here first (data-app). Should it fail, or not have arrived after a while, the
-      // second server is asked as well, and after that both again and again. A page kept from before an update
+      // The program is asked for here first (data-app). Should it fail, or not come although the line is there for it,
+      // the second server is asked as well, and after that both again and again. A page kept from before an update
       // asks for files that are gone: it is loaded anew, once.
       (() => {
-        const backup = "%MEDIA_BACKUP%/a";
-        let asked = 1, lost = 0, timer = setTimeout(next, 8000);
+        const backup = "%MEDIA_BACKUP%/a", note = document.getElementById("boot-note");
+        let asked = 1, lost = 0, timer = setTimeout(watch, 2500);
+        setTimeout(() => { note.hidden = Boolean(window.rgApp); }, 5000);
+        // On a slow line everything takes long, and asking twice would only make it longer: a trickle is waited for.
+        function watch() {
+          if (window.rgApp) return;
+          const now = performance.now(), [page] = performance.getEntriesByType("navigation");
+          const files = [page, ...performance.getEntriesByType("resource")];
+          const [film, ago] = window.rgCover?.arrived() ?? [0, Infinity];
+          const bytes = files.reduce((sum, file) => sum + file.transferSize, film);
+          const last = Math.max(now - ago, ...files.map((file) => file.responseEnd));
+          const megabyte = bytes ? (last - page.responseStart) / bytes * 1e6 : 8000; // ms, at the pace so far
+          if (bytes > 1.5e6 || now - last > Math.max(2500, megabyte) || now > 40000) return next();
+          timer = setTimeout(watch, 500);
+        }
         const reloadable = () => {
           try {
             if (Date.now() - Number(sessionStorage.getItem("rg-reloaded")) < 30000) return false;
@@ -115,11 +128,10 @@
         function next() {
           clearTimeout(timer);
           if (window.rgApp) return;
-          document.getElementById("boot-note").hidden = false;
           if (asked < 2 || lost < asked) return ask();
           if (!navigator.onLine) return addEventListener("online", ask, { once: true });
           if (asked === 2 && reloadable()) return location.reload();
-          timer = setTimeout(ask, Math.min(30, 2 ** asked) * 1000);
+          timer = setTimeout(ask, Math.min(30, 2 ** (asked - 1)) * 1000);
         }
         window.rgBoot = () => { lost += 1; next(); };
       })();
