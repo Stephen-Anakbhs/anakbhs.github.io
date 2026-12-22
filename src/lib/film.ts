@@ -49,6 +49,8 @@ function needed({ needs, bytes }: Film, second: number) {
 type Options = {
   /** Whether it should be playing now. */
   wanted: () => boolean;
+  /** Whether it should keep to its first frame for now, enough of it or not. Not asked where the browser starts it. */
+  hold?: () => boolean;
   /** There is enough of it: play(). Called again and again until it does play. */
   play: () => void;
   /** The source is about to be exchanged, and with it the picture on the screen. */
@@ -58,7 +60,7 @@ type Options = {
 };
 
 /** `paths`: the film and, last, the version for slow lines (it may be the same file). */
-export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, play, leave, broken }: Options) {
+export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold, play, leave, broken }: Options) {
   let film = filmAt(firstFilm(paths));
   let which = 0; // 0: this server, 1: the second one
   let open = false, closed = false, moving = false, asked = false;
@@ -145,7 +147,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, play
     timer ||= window.setInterval(look, LOOK);
     if (video.error) return;
     const ready = enough(now);
-    if (ready) { asked = true; play(); }
+    if (ready && (byItself || !hold?.())) { asked = true; play(); }
     if (now - grewAt > SILENT && video.networkState === video.NETWORK_LOADING && (byItself ? video.readyState < 3 : !ready)) { move(); return; }
     const light = paths[paths.length - 1];
     if (!ready && film.path !== light && got && now - openedAt > JUDGE && now - samples[0][0] > 1500 && wait(rate()) > TOO_LONG) {

@@ -15,6 +15,10 @@ export type Cover = {
   fallback: string | null;
   /** Whether a frame of the film has been on the screen. */
   showing: boolean;
+  /** Whether its first frame is still to be decoded. */
+  due(): boolean;
+  /** The page has done the work of its start: the film may move. */
+  settle(): void;
   onChange(listener: () => void): () => void;
   /** Fetches the beginning for a visitor who is about to come here. */
   prepare(): void;
@@ -23,7 +27,6 @@ export type Cover = {
   /** Whether the film needs the line to itself. */
   hungry(): boolean;
 };
-
 
 const hero = document.getElementById("home") as HTMLElement;
 const photo = hero.querySelector<HTMLImageElement>(".hero-photo")!;
@@ -53,11 +56,13 @@ function createPlayer(refuse: (reason: string) => void) {
   for (const [name, value] of Object.entries(attributes)) video.setAttribute(name, value);
   video.muted = video.defaultMuted = true;
   video.dataset.ready = "false";
+  video.dataset.mediaOpaque = "true"; // spares the navigation's glass a look at the frame (liquidGL.js)
   photo.dataset.coverPlayer = "true";
   photo.after(video);
 
   // ---------- The first frame ----------
   let frame = 0;
+  let decoded = false;
   let shown = false;
   let last: HTMLCanvasElement | null = null; // the last frame of the source before
   const show = () => {
@@ -69,7 +74,8 @@ function createPlayer(refuse: (reason: string) => void) {
     last = null;
     if (!cover.showing) { cover.showing = true; tell(); }
   };
-  // A presented frame is valid even if WebKit briefly pauses during startup.
+  // A presented frame is valid even if WebKit briefly pauses during startup, and the first one is there before the
+  // film moves.
   const watchFrame = () => {
     if (shown || frame || typeof video.requestVideoFrameCallback !== "function") return;
     frame = video.requestVideoFrameCallback(() => {
@@ -78,6 +84,7 @@ function createPlayer(refuse: (reason: string) => void) {
       watchFrame();
     });
   };
+  // The film is about to change its source, or gets its first.
   const leave = () => {
     if (frame) video.cancelVideoFrameCallback(frame);
     frame = 0;
@@ -93,6 +100,7 @@ function createPlayer(refuse: (reason: string) => void) {
       } catch { last = null; }
     }
     if (!last) { video.dataset.ready = "false"; photo.dataset.coverPlayer = "true"; }
+    watchFrame();
   };
 
   // ---------- Playing ----------
@@ -124,7 +132,11 @@ function createPlayer(refuse: (reason: string) => void) {
       } else refuse("autoplay-denied");
     }).finally(() => { if (attempt === attempts) pending = false; });
   };
-  const film = runFilm(video, COVER_FILM, { wanted, play: () => play(), leave, broken: () => refuse("cannot-play") });
+  // The page's start keeps the graphics process busy (the glass, above all the navigation's), and a film stands still
+  // each time: this one keeps its first frame until that is over, or for a moment.
+  let ready = 0;
+  const hold = () => !settled && performance.now() - (ready ||= performance.now()) < 1200;
+  const film = runFilm(video, COVER_FILM, { wanted, hold, play: () => play(), leave, broken: () => refuse("cannot-play") });
 
   const askBridge = () => {
     if (!wechat || bridgeAsked || !wanted()) return;
@@ -159,6 +171,7 @@ function createPlayer(refuse: (reason: string) => void) {
     if (now - lastProgress >= 4000) refuse("no-frame-progress");
   }, 500);
 
+  video.addEventListener("loadeddata", () => { decoded = true; tell(); });
   video.addEventListener("playing", () => { window.clearTimeout(bridgeTimer); show(); });
   // Cached playback in WebKit can start before anything hears of it.
   video.addEventListener("timeupdate", () => { if (!video.paused && video.readyState >= 2 && video.currentTime > 0) show(); });
@@ -173,6 +186,7 @@ function createPlayer(refuse: (reason: string) => void) {
 
   return {
     refresh,
+    decoded: () => decoded,
     hungry: film.hungry,
     remove() {
       window.clearInterval(watchdog);
@@ -192,11 +206,14 @@ function createPlayer(refuse: (reason: string) => void) {
 }
 
 let player: ReturnType<typeof createPlayer> | null = null;
+let settled = false;
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((listener) => listener());
 const cover: Cover = {
   fallback: null,
   showing: false,
+  due: () => Boolean(player) && !player!.decoded() && getView() === "cover",
+  settle() { settled = true; player?.refresh(); },
   onChange(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   prepare,
   again() { setFallback(null); prepare(); },

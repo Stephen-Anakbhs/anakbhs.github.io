@@ -4,6 +4,7 @@ import { site } from "../../content/site";
 import liquidGL, { type LiquidLens } from "liquid-gl";
 import { useGlassProfile } from '../../content/glassStore';
 import { rgba, type GlassProfile } from '../../content/glassSchema';
+import { afterFirstFrame, cover, whenEven } from '../../lib/cover';
 import { fontsReady } from '../../lib/fonts';
 import { getView } from '../../lib/siteView';
 import { useReducedMotion } from '../../lib/reducedMotion';
@@ -121,7 +122,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
 
   useEffect(() => {
     let disposed = false;
-    if (simpleMaterial) return;
+    if (simpleMaterial) return whenEven(cover.settle);
     let video: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement | null = null;
     let videoFrame = 0;
     let animationFrame = 0;
@@ -276,15 +277,22 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       lens.current = null;
       initialize();
     };
-    let started = false;
-    const stopFonts = fontsReady(() => {
-      if (started) { onContentChange(); return; }
-      started = true;
-      initialize();
-    });
+    // The lens is the last and heaviest thing the page makes when it starts (lib/cover.ts).
+    const stops = [whenEven((slow) => {
+      if (!slow) cover.settle();
+      let asked = false;
+      stops.push(fontsReady(() => {
+        if (asked) { onContentChange(); return; }
+        asked = true;
+        stops.push(afterFirstFrame(() => {
+          initialize();
+          if (slow) stops.push(whenEven(cover.settle, () => Boolean(lens.current?.renderer?.hasTexture)));
+        }, 0, 1500));
+      }));
+    })];
     return () => {
       disposed = true;
-      stopFonts();
+      stops.forEach((stop) => stop());
       lensCanvas?.removeEventListener('webglcontextlost', onContextLost);
       lensCanvas?.removeEventListener('webglcontextrestored', onContextRestored);
       stopVideo();

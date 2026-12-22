@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import liquidGL from "liquid-gl";
-import { cover } from "../../lib/cover";
+import { afterFirstFrame, cover } from "../../lib/cover";
 import { closeMotion, openMotion, reducedMotion } from "../ui/glassMorph";
 import { getView, isCoverHash, onViewChange, pageTop, setView } from "../../lib/siteView";
 import { coverBox, createCoverRenderer, releaseCoverRenderer, type CoverRenderer, type CoverSource } from "./coverSheetRenderer";
@@ -107,18 +107,19 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     let samples: { time: number; offset: number }[] = [];
     let drag: { id: number; touch: boolean; mode: Mode; x: number; y: number; base: number; travel: number } | null = null;
 
-    // Compile both renderers ahead of the first gesture so it does not hitch. Not before the film shows, though:
-    // compiling keeps the graphics process from getting to it.
+    // Compile both renderers ahead of the first gesture so it does not hitch, once the film shows and the
+    // navigation's glass, which is on the screen already, has been made.
     let warm = 0;
-    const warmUp = (ms: number) => {
-      window.clearTimeout(warm);
-      warm = window.setTimeout(() => {
-        if (!renderer) { renderer = createCoverRenderer(canvas); warmUp(200); }
-        else returnRenderer ??= createCoverRenderer(sheet);
-      }, ms);
-    };
-    warmUp(cover.showing ? 400 : 4000);
-    const stopCover = cover.onChange(() => { if (cover.showing && !renderer) warmUp(400); });
+    const stopWarming = afterFirstFrame(() => {
+      const steps = [
+        () => { renderer ??= createCoverRenderer(canvas); },
+        () => { returnRenderer ??= createCoverRenderer(sheet); },
+        () => renderer?.prepare(),
+        () => returnRenderer?.prepare(),
+      ];
+      const next = () => { steps.shift()?.(); if (steps.length) warm = window.setTimeout(next, 250); };
+      next();
+    }, 900, 4000);
 
     const free = () => !root.classList.contains("glass-dialog-open")
       && !(phoneLayout.matches && document.querySelector('.site-header[data-menu-open="true"]'));
@@ -712,7 +713,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       disposed = true;
       followHash.current = () => {};
       stopView();
-      stopCover();
+      stopWarming();
       window.clearTimeout(warm);
       window.clearTimeout(anchorTimer);
       cancelAnimationFrame(frame);
