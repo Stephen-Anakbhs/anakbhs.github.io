@@ -18,15 +18,17 @@ tellFallback();
  * `latest` ms at the latest. Returns a way to stop it. */
 export function afterFirstFrame(work: () => void, pause: number, latest: number) {
   let due = cover.due();
-  let timer = window.setTimeout(work, due ? latest : pause);
+  const begin = () => { stop(); work(); };
+  let timer = window.setTimeout(begin, due ? latest : pause);
   const look = () => {
     if (!due || cover.due()) return;
     due = false;
     window.clearTimeout(timer);
-    timer = window.setTimeout(work, pause);
+    timer = window.setTimeout(begin, pause);
   };
   const stops = [cover.onChange(look), onViewChange(look)];
-  return () => { window.clearTimeout(timer); stops.forEach((stop) => stop()); };
+  const stop = () => { window.clearTimeout(timer); stops.forEach((end) => end()); };
+  return stop;
 }
 
 /** Calls `work` once the page draws at an even pace and is `ready`, after a second at the latest, and says whether a

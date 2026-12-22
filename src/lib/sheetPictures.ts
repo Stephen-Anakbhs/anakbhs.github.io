@@ -106,7 +106,10 @@ async function make(scene: Scene, blur: number, scale: number) {
       image.src = url;
       await image.decode();
       made.push({ key: url, url, scene: scene.id, blur, scale });
-      while (made.length > KEPT) URL.revokeObjectURL(made.shift()!.url);
+      while (made.length > KEPT) { // the oldest that is not on the page
+        const oldest = made.findIndex(({ url }) => !shown.some((picture) => picture.url === url));
+        URL.revokeObjectURL(made.splice(oldest, 1)[0].url);
+      }
       done = true;
     }
   } catch { /* the live filter stays; the next scene, size or wallpaper to arrive asks again */ }

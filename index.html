@@ -42,9 +42,10 @@
     <style>
       html { background: #d2d4d4; }
       html[data-view="cover"] { background: #05080a; }
-      #boot-note { position: fixed; left: 50%; bottom: 96px; z-index: 5; margin: 0; padding: 8px 16px; border-radius: 18px; background: rgba(20, 24, 28, 0.55); color: #fff; font-size: 15px; white-space: nowrap; transform: translateX(-50%); }
+      #boot-note { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); z-index: 5; width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; margin: 0; padding: 8px 16px; border-radius: 18px; background: rgba(20, 24, 28, 0.55); color: #fff; font-size: 15px; line-height: 1.4; text-align: center; text-wrap: balance; transform: translateX(-50%); }
       #boot-note[hidden] { display: none; }
-      #boot-note button { padding: 0 0 0 6px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+      @media (max-height: 360px) { #boot-note { top: 12px; bottom: auto; } }
+      #boot-note button { padding: 0 0 0 6px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; white-space: nowrap; cursor: pointer; }
     </style>
     <style>
       /* The two fonts have a sheet to themselves. Each time the window crosses a width the site's styles react to, or
@@ -123,11 +124,16 @@
     <script>
       // The program is asked for here first (data-app). Should it fail, or not come although the line is there for it,
       // the second server is asked as well, and after that both again and again. A page kept from before an update
-      // asks for files that are gone: it is loaded anew, once.
+      // asks for files that are gone: once the site's own page names others, it is loaded anew.
       (() => {
         const backup = "%MEDIA_BACKUP%/a", note = document.getElementById("boot-note");
-        let asked = 1, lost = 0, timer = setTimeout(watch, 2500);
-        setTimeout(() => { note.hidden = Boolean(over()); }, 5000);
+        const program = () => document.querySelector("script[data-app]")?.getAttribute("src");
+        let asked = 1, failed = 0, timer = setTimeout(watch, 2500); // failed: in a row
+        setTimeout(() => {
+          if (over()) return;
+          note.hidden = false;
+          document.querySelector(".scroll-cue[data-early]").style.visibility = "hidden"; // the note takes its place
+        }, 5000);
         // On a slow line everything takes long, and asking twice would only make it longer: a trickle is waited for.
         const over = () => window.rgApp || document.querySelector(".plain-page");
         function watch() {
@@ -143,31 +149,31 @@
         }
         // Loads the page anew, unless that has just been done.
         window.rgAnew = () => {
-          try {
-            if (Date.now() - Number(sessionStorage.getItem("rg-reloaded")) < 30000) return false;
-            sessionStorage.setItem("rg-reloaded", String(Date.now()));
-          } catch { return false; }
+          if (Date.now() - (history.state?.anew || 0) < 30000) return false;
+          history.replaceState({ ...history.state, anew: Date.now() }, "");
           location.reload();
           return true;
         };
+        const compare = () => fetch(location.pathname, { cache: "reload" }).then((answer) => answer.text())
+          .then((page) => { if (/ data-app /.test(page) && !page.includes(program()) && !over()) window.rgAnew(); }).catch(() => {});
         function ask() {
-          const path = document.querySelector("script[data-app]")?.getAttribute("src");
+          const path = program();
           if (!path || over()) return;
           asked += 1;
           const script = document.createElement("script");
           Object.assign(script, { type: "module", crossOrigin: "anonymous", src: (asked % 2 ? "" : backup) + path + (asked > 2 ? "?r=" + asked : ""), onerror: window.rgBoot });
           document.head.append(script);
-          timer = setTimeout(next, 15000);
+          timer = setTimeout(() => { failed = 0; next(); }, 15000);
         }
         function next() {
           clearTimeout(timer);
           if (over()) return;
-          if (asked < 2 || lost < asked) return ask();
+          if (asked < 2 || !failed) return ask(); // silent, not failed: the other server as well, at once
           if (!navigator.onLine) return addEventListener("online", ask, { once: true });
-          if (asked === 2 && window.rgAnew()) return;
           timer = setTimeout(ask, Math.min(30, 2 ** (asked - 1)) * 1000);
+          if (failed > 1) compare();
         }
-        window.rgBoot = () => { lost += 1; next(); };
+        window.rgBoot = () => { failed += 1; next(); };
       })();
     </script>
     <noscript><img src="https://stats.renjun.one/line.png" alt="" width="1" height="1" referrerpolicy="no-referrer-when-downgrade" /></noscript>

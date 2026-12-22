@@ -77,6 +77,7 @@ async function take(url: string, file: Wanted, held: Held, how: RequestInit, hea
     got = held;
   }
   if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  if (response.headers.get("content-type")?.startsWith("text/html")) throw new Error(`${url}: a web page instead`); // of whoever sits on the line
   if (!response.body) {
     const blob = await response.blob();
     return { parts: [...got.parts, blob], size: got.size + blob.size };

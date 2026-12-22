@@ -6,7 +6,7 @@
 // The poster covers the player until a frame of the film is on the screen. Should the browser refuse to play a
 // silent film by itself (an iPhone saving power, some in-app browsers), the player is taken away and the program
 // draws the film frame by frame (AnimatedHeroFallback.tsx).
-import { here, pause, there, WAITS } from "../lib/delivery";
+import { deliver, here } from "../lib/delivery";
 import { canPlay, COVER_FILM, runFilm } from "../lib/film";
 import { getView, isCoverHash, onViewChange } from "../lib/siteView";
 
@@ -41,22 +41,18 @@ function fetchPoster() {
   if (posterAsked) return;
   posterAsked = true;
   const file = { path: photo.dataset.file!, version: photo.dataset.version!, bytes: 0 };
-  let tries = 0;
-  // Until it is here its stand-in shows (the element's background), never the browser's broken-picture mark.
-  photo.addEventListener("error", () => {
-    photo.removeAttribute("src");
-    tries += 1;
-    void (tries % 2 ? Promise.resolve() : pause(WAITS[Math.min(tries / 2, WAITS.length - 1)])).then(() => { photo.src = tries % 2 ? there(file) : `${here(file)}&r=${tries}`; });
-  });
+  // The browser fetches it fastest by itself. Should that fail, or nothing come of it, it is fetched by hand; until it
+  // is here its stand-in shows (the element's background), never the browser's broken-picture mark.
+  let byHand = false;
+  const rescue = () => {
+    if (byHand) return;
+    byHand = true;
+    void deliver(file).then(({ blob }) => { photo.src = URL.createObjectURL(blob); });
+  };
+  photo.addEventListener("error", () => { photo.removeAttribute("src"); rescue(); });
+  window.setTimeout(() => { if (!photo.naturalWidth && !cover.showing) rescue(); }, 4000);
+  window.setTimeout(() => { if (!photo.complete && !cover.showing) rescue(); }, 10_000);
   photo.src = here(file);
-  // A request that is never answered says nothing: the second server is asked as well, unless the film shows by then.
-  window.setTimeout(() => {
-    if (photo.naturalWidth || cover.showing) return;
-    const other = new Image();
-    other.crossOrigin = "anonymous";
-    other.onload = () => { if (!photo.naturalWidth) photo.src = other.src; };
-    other.src = there(file);
-  }, 6000);
 }
 
 function createPlayer(refuse: (reason: string) => void) {
@@ -121,6 +117,7 @@ function createPlayer(refuse: (reason: string) => void) {
   let bridgeReady = !wechat || "WeixinJSBridge" in window;
   let bridgeAsked = false;
   let bridgePending = false;
+  let lastProgress = performance.now();
   const play = (fromBridge = false) => {
     if (!wanted() || video.error) return;
     watchFrame();
@@ -163,7 +160,7 @@ function createPlayer(refuse: (reason: string) => void) {
       });
     } catch { bridgePending = false; }
   };
-  const refresh = () => { denied = false; askBridge(); film.sync(); };
+  const refresh = () => { denied = false; lastProgress = performance.now(); askBridge(); film.sync(); };
   const onBridge = () => {
     bridgeReady = true;
     window.clearTimeout(bridgeTimer);
@@ -171,13 +168,15 @@ function createPlayer(refuse: (reason: string) => void) {
     askBridge();
   };
 
-  // Some hosts neither play nor refuse: go by the picture's progress. A film still arriving is not a refusal.
+  // Some hosts neither play nor refuse: go by the picture's progress. A film still arriving is not a refusal, nor is
+  // one that stood still along with the whole page (a device asleep, a tab put away).
   let lastTime = 0;
-  let lastProgress = performance.now();
+  let lastLook = performance.now();
   const watchdog = window.setInterval(() => {
     const now = performance.now();
-    if (!wanted() || film.waiting() || Math.abs(video.currentTime - lastTime) > 0.01) lastProgress = now;
+    if (!wanted() || film.waiting() || now - lastLook > 1500 || Math.abs(video.currentTime - lastTime) > 0.01) lastProgress = now;
     lastTime = video.currentTime;
+    lastLook = now;
     if (now - lastProgress >= 4000) refuse("no-frame-progress");
   }, 500);
 

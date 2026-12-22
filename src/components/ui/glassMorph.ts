@@ -83,6 +83,10 @@ const releaseScrollLock = (dialog: HTMLDialogElement) => {
   document.documentElement.classList.toggle("glass-dialog-open", openDialogs.size > 0);
 };
 
+/** For a close button that is there only while it has the focus ring (an iPhone gives it one as the dialog opens): the
+ * press would take the ring away, the button with it, and the click would land on nothing. */
+export const keepFocus = (event: { preventDefault(): void }) => event.preventDefault();
+
 /**
  * Lifecycle of a modal glass dialog: open as a modal, hide the source element while
  * the sheet stands in for it, animate out, then reveal the source, close, and return
