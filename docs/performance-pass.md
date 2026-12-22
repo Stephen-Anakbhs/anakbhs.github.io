@@ -301,3 +301,70 @@ WebP fallback also exceeds the requested budgets; its chosen sizes retain the
 animation timing and acceptable point-cloud detail instead of dropping frames.
 Originals are untouched. Exact encoding metadata and sampled pixel evidence:
 `output/media-derivative-review/p1-final.json` and `static-final-mapping.csv`.
+
+## Scroll and Lens Pass - 2026-12-22
+
+Owner report: on an ordinary laptop the page stutters while scrolling, and the navigation's selection lens
+often shows something other than what lies under it. The glass, the navigation and the layout stay as they
+are; what changed is what the lens is fed and what the page costs. Measurements below are from Playwright's
+own Chromium 153 at 1440x900 on a desktop's integrated graphics (AMD Radeon) or with `--disable-gpu`;
+nothing here was measured in the owner's installed Chrome.
+
+Lens (`vendor/liquid-gl/README.md`, "Local integration notes"; `src/components/layout/lensBackdrop.ts`):
+
+- The page snapshot no longer holds the wallpaper (`data-liquid-skip` on `.site-backdrop`). The host paints
+  the wallpaper, the calm copy and the sheets into the snapshot only where the lens can reach, at the place
+  they have on screen now, and again whenever one of them changes. Mean difference between what the lens is
+  given and the page under it (0-255): 12.7-65.8 before, about 1 now where the ground under the lens is
+  still (more while text or moving water passes under it).
+- The lens canvas is a band under the navigation instead of the whole window (1440x160 for a 1440x900
+  window; 780x320 on a 390x844 phone, where it was 780x1688).
+- The lens tint is laid over the glass as a veil; the upstream shader multiplied by it, so a white tint did
+  nothing. The veil stacks the cover's shade, the bar's fill and the selection tint.
+
+Quality tiers (`src/components/ui/glassQuality.ts`):
+
+- Software rendering (graphics acceleration switched off, remote desktop, virtual machine): lite from the
+  start, a plain pill instead of the shader lens, sheets without live blur (`html[data-glass-render]`).
+  With `--disable-gpu`: 22-34 callbacks per second and 62-84 % of frames over 28 ms before, 43-58 and
+  3-12 % now.
+- A graphics card that cannot keep up: frames are counted while the reader scrolls, 180 at a time; more than
+  a quarter over 28 ms in two counts running drops the refraction pass and is remembered for a week
+  (`localStorage` key `rg-glass-slow`). `?glass=full|lite` still forces a tier. On the integrated graphics
+  above the page stays full.
+
+Animated publication thumbnails (`public/media/derived/pub-*.thumb.avif`, the four with alpha):
+
+- The published files had a key frame every 6 to 10 s (one to four per file). Chrome pauses an animated
+  image that leaves the window and, when it returns, decodes forward from the last key frame to the frame
+  due now, on both tracks: three to four stalls of 100-417 ms on every pass back up through Publications.
+- They are encoded again from the large versions (`*.full.avif`) with a key frame every 12 frames (0.48 s),
+  at the same size, frame count and frame rate. Ten passes with the new files: one stall (117 ms) in the
+  first pass down while the page was still loading and none after it; the eight passes after the first pair
+  ran at 58.6-59.7 callbacks per second with a longest gap of 33-50 ms. The lightbox files and the WebP
+  siblings that Apple browsers get are unchanged.
+
+```
+ffmpeg -i <name>.full.avif -filter_complex "[0:<color>]scale=W:H:flags=bicubic+accurate_rnd+full_chroma_int:in_range=tv:out_range=tv,format=yuv420p[color];[0:<alpha>]scale=W:H:flags=bicubic+accurate_rnd+full_chroma_int:in_range=pc:out_range=pc,format=gray[alpha]" -map "[color]" -map "[alpha]" -c:v libaom-av1 -cpu-used 4 -row-mt 1 -g 12 -keyint_min 12 -crf:v:0 <c> -b:v:0 0 -crf:v:1 <a> -b:v:1 0 -aom-params:v:1 disable-trellis-quant=1 -color_range:v:0 tv -colorspace:v:0 bt709 -color_range:v:1 pc -r 25 -f avif <name>.thumb.avif
+```
+
+| Thumbnail | Size | Color / alpha crf (before) | Bytes before | Bytes now | Key frames |
+| --- | --- | --- | ---: | ---: | ---: |
+| pub-brick-but-agile-anim | 576 x 324, 770 frames | 36 / 26 (40 / 28) | 4,786,955 | 4,388,375 | 4 -> 65 |
+| pub-high-order-tog-reconstruction | 720 x 360, 522 frames | 43 / 40 (47 / 45) | 2,285,389 | 2,201,372 | 3 -> 44 |
+| pub-lagrange-rotation | 720 x 275, 150 frames | 39 / 30 (43 / 32) | 1,708,130 | 1,494,506 | 1 -> 13 |
+| pub-shape-transformation-sequence | 720 x 360, 442 frames | 33 / 31 (37 / 33) | 1,847,024 | 1,485,701 | 2 -> 37 |
+
+Two settings in that command are there for the clear ground, which must decode to exactly 0:
+
+- `accurate_rnd`: without it swscale's bicubic lifts the clear ground of the alpha from 0 to 1 at the 2.5x
+  step of the Brick But Agile thumbnail (56 % of all pixels).
+- `disable-trellis-quant=1` on the alpha track: with trellis quantization a key frame now and then leaves a
+  whole clear block, the top left one first, at alpha 1.
+
+Checked on the new files over all frames: the share of fully clear pixels is at or above the published
+files' (58.3 / 75.6 / 73.6 / 78.8 % against 56.8 / 75.3 / 71.9 / 78.7 %); the Lagrange thumbnail's border is
+fully clear in every frame, as before; the TOG thumbnail's border reaches alpha 1 in 17 frames (alpha 1 in 7
+frames before); the other two touch the border with their own content, as before. Laid over a light and a
+dark ground, each new file is closer to the scaled large version than the published one was (SSIM over the
+whole animation: 0.990 / 0.977 / 0.989 / 0.993 against 0.984 / 0.974 / 0.980 / 0.991 on the light ground).
