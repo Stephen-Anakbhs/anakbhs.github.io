@@ -9,7 +9,7 @@ function makeLensMap() {
   const canvas = document.createElement("canvas");
   canvas.width = 24;
   canvas.height = 128;
-  const context = canvas.getContext("2d");
+  const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) return "";
   const pixels = context.createImageData(canvas.width, canvas.height);
   for (let y = 0; y < canvas.height; y += 1) {

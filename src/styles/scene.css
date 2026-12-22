@@ -4,8 +4,6 @@ html:has(.site-backdrop) { background: var(--scene-base, #d2d4d4); }
 .site-backdrop { background: var(--scene-base, #d2d4d4); transition: background-color 600ms ease; }
 .site-backdrop .backdrop-layer { position: absolute; inset: 0; }
 .site-backdrop img { position: absolute; inset: 0; }
-/* A wallpaper or cover poster that has not arrived (lib/retryImage.ts) shows the scene's color, not a broken-picture mark. */
-.site-backdrop img[data-missing], .hero-photo[data-missing] { visibility: hidden; }
 .site-backdrop .backdrop-layer[data-entering] { animation: scene-in 700ms ease both; }
 /* Scenes without a prepared calm copy get one from the wallpaper itself. */
 .backdrop-calm[data-derived] { filter: contrast(0.55) brightness(1.06) saturate(0.85); }

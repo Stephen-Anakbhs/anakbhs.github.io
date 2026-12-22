@@ -37,7 +37,12 @@
         first.sent.catch(() => {});
       } catch { /* the page comes first */ } })();
     </script>
-    <style>html { background: #d2d4d4; } html[data-view="cover"] { background: #05080a; }</style>
+    <style>
+      html { background: #d2d4d4; }
+      html[data-view="cover"] { background: #05080a; }
+      #boot-note { position: fixed; left: 50%; bottom: 96px; z-index: 5; margin: 0; padding: 8px 16px; border-radius: 18px; background: rgba(20, 24, 28, 0.55); color: #fff; font-size: 15px; white-space: nowrap; transform: translateX(-50%); }
+      #boot-note[hidden] { display: none; }
+    </style>
     <title>Renjun Gao</title>
     <meta name="description" content="I'm Renjun (Stephen) Gao (高仁俊). I'm passionate about robotics, and I'm a professional LEGO Technic MOC (My Own Creation) designer in China." />
     <meta name="robots" content="max-image-preview:large" />
@@ -63,11 +68,62 @@
     </script>
     <link rel="icon" href="/favicon-32.png?v=logo6" type="image/png" sizes="32x32" />
     <link rel="icon" href="/favicon-192.png?v=logo6" type="image/png" sizes="192x192" />
-    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="/media/hero-video-poster.webp" fetchpriority="high" />
+    <script>
+      // The text font, where the system does not bring its own (Apple's do).
+      if (!/Mac OS X|iPhone|iPad/.test(navigator.userAgent)) document.head.append(Object.assign(document.createElement("link"), { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "anonymous", href: "/fonts/inter-latin.woff2" }));
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <!-- The homepage's cover, here before the program is: its words are replaced by the living ones (components/home/Hero.tsx),
+         its picture and film stay (src/cover/start.ts). -->
+    <section class="hero hero--video" id="home" data-liquid-skip="" aria-label="Homepage introduction">
+      <img class="hero-photo" alt="" aria-hidden="true" crossorigin="anonymous" fetchpriority="high" data-file="/media/hero-video-poster.webp" data-version="%COVER_POSTER_VERSION%"
+        data-cover-player="false" style="background: #101114 url(%COVER_STAND_IN%) center / cover" />
+      <div class="hero-overlay" aria-hidden="true"></div>
+      <div class="hero-content" data-early>
+        <h1>%COVER_TITLE%</h1>
+        <p class="hero-specialty"><span class="typewriter-line"><span>%COVER_PREFIX% <strong>%COVER_WORD%</strong></span><span class="typing-cursor" aria-hidden="true"></span></span></p>
+      </div>
+      <a class="scroll-cue" href="#about" aria-label="Scroll to about" data-early><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></a>
+    </section>
+    <p id="boot-note" role="status" hidden>Still loading. The connection seems slow.</p>
+    <script data-cover></script>
+    <script>
+      // The program is asked for here first (data-app). Should it fail, or not have arrived after a while, the
+      // second server is asked as well, and after that both again and again. A page kept from before an update
+      // asks for files that are gone: it is loaded anew, once.
+      (() => {
+        const backup = "%MEDIA_BACKUP%/a";
+        let asked = 1, lost = 0, timer = setTimeout(next, 8000);
+        const reloadable = () => {
+          try {
+            if (Date.now() - Number(sessionStorage.getItem("rg-reloaded")) < 30000) return false;
+            sessionStorage.setItem("rg-reloaded", String(Date.now()));
+            return true;
+          } catch { return false; }
+        };
+        function ask() {
+          const path = document.querySelector("script[data-app]")?.getAttribute("src");
+          if (!path || window.rgApp) return;
+          asked += 1;
+          const script = document.createElement("script");
+          Object.assign(script, { type: "module", crossOrigin: "anonymous", src: (asked % 2 ? "" : backup) + path + (asked > 2 ? "?r=" + asked : ""), onerror: window.rgBoot });
+          document.head.append(script);
+          timer = setTimeout(next, 15000);
+        }
+        function next() {
+          clearTimeout(timer);
+          if (window.rgApp) return;
+          document.getElementById("boot-note").hidden = false;
+          if (asked < 2 || lost < asked) return ask();
+          if (!navigator.onLine) return addEventListener("online", ask, { once: true });
+          if (asked === 2 && reloadable()) return location.reload();
+          timer = setTimeout(ask, Math.min(30, 2 ** asked) * 1000);
+        }
+        window.rgBoot = () => { lost += 1; next(); };
+      })();
+    </script>
     <noscript><img src="https://stats.renjun.one/line.png" alt="" width="1" height="1" referrerpolicy="no-referrer-when-downgrade" /></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>

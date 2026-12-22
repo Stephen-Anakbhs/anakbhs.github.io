@@ -336,8 +336,10 @@ textarea {
   overflow: hidden;
   isolation: isolate;
   color: #fff;
+  --accent: #9fd6c4;
   touch-action: pinch-zoom;
 }
+.hero[hidden] { display: none; } /* on the site's other pages */
 @supports (height: 100lvh) {
   .hero {
     height: calc(var(--runway) + 100lvh + var(--toolbar-bleed));

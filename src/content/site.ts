@@ -152,10 +152,6 @@ export const site = {
   name: "Renjun Gao",
   shortName: "Renjun Gao",
   hero: {
-    media: {
-      poster: "/media/hero-video-poster.webp",
-      video: "/media/hero-background-1080p.mp4"
-    },
     title: "Hi, I'm Renjun (Stephen) Gao.",
     prefix: "Work on",
     words: [

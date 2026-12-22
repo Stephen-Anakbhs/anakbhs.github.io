@@ -1,7 +1,7 @@
 // The two web fonts (global.css). The page never waits for them: text shows in the system's font until they are
 // here, and whatever measures or photographs text looks again when one arrives. A font the line has lost is
 // fetched by hand, as the pictures are (delivery.ts).
-import { files } from "virtual:site-media";
+import { fonts as listed } from "virtual:site-media";
 import { deliver } from "./delivery";
 
 const LONGEST = 2500; // ms before the page's measurements go ahead with what there is
@@ -35,7 +35,7 @@ async function fetchFont(face: FontFace) {
   const path = paths[family];
   if (!path || fetched.has(family)) return;
   fetched.add(family);
-  const [version, bytes] = files[path] ?? ["", 0];
+  const [version, bytes] = listed[path] ?? ["", 0];
   const { blob } = await deliver({ path, version, bytes });
   if (face.status === "loaded") return;
   // Fonts added by a script come after those of the style sheet, so this one is the one used.

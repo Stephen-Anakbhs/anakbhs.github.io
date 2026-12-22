@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from "react";
+import { fontsReady } from "../../lib/fonts";
 
 // Text as frosted glass over the hero video, the way the lock-screen clock sits on an iOS
 // wallpaper. The element keeps its text (for readers, search and selection) but draws it
@@ -13,7 +14,7 @@ function paintGlyphs(element: HTMLElement, box: DOMRect) {
   const canvas = document.createElement("canvas");
   canvas.width = Math.ceil(box.width * scale);
   canvas.height = Math.ceil(box.height * scale);
-  const context = canvas.getContext("2d");
+  const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) return null;
   context.scale(scale, scale);
   context.fillStyle = "#fff";
@@ -57,9 +58,8 @@ export function useGlassText(ref: RefObject<HTMLElement | null>) {
       element.dataset.glass = "";
     };
     const schedule = () => { if (!frame && !disposed) frame = requestAnimationFrame(draw); };
-    void document.fonts.ready.then(schedule);
     // The font can arrive after the first paint without changing the box.
-    document.fonts.addEventListener("loadingdone", schedule);
+    const stopFonts = fontsReady(schedule);
     const size = new ResizeObserver(schedule);
     size.observe(element);
     const text = new MutationObserver(schedule);
@@ -67,7 +67,7 @@ export function useGlassText(ref: RefObject<HTMLElement | null>) {
     return () => {
       disposed = true;
       cancelAnimationFrame(frame);
-      document.fonts.removeEventListener("loadingdone", schedule);
+      stopFonts();
       size.disconnect();
       text.disconnect();
       delete element.dataset.glass;

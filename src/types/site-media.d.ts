@@ -16,8 +16,11 @@ declare module "virtual:site-media" {
     still?: string;
   };
   export const pictures: Record<string, PictureEntry>;
-  /** Films and fonts: version and bytes. */
-  export const files: Record<string, [version: string, bytes: number]>;
+  /** Version, bytes, length in seconds, and the kilobytes that must be here by each second. */
+  export type FilmEntry = { v: string; b: number; s: number; kb: number[] };
+  export const films: Record<string, FilmEntry>;
+  /** Version and bytes. */
+  export const fonts: Record<string, [version: string, bytes: number]>;
   /** The small icons as data: addresses. */
   export const icons: Record<string, string>;
   /** The second server. */

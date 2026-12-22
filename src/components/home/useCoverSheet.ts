@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import type liquidGL from "liquid-gl";
+import liquidGL from "liquid-gl";
+import { cover } from "../../lib/cover";
 import { closeMotion, openMotion, reducedMotion } from "../ui/glassMorph";
 import { getView, isCoverHash, onViewChange, pageTop, setView } from "../../lib/siteView";
 import { coverBox, createCoverRenderer, releaseCoverRenderer, type CoverRenderer, type CoverSource } from "./coverSheetRenderer";
@@ -81,7 +82,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     let renderer: CoverRenderer | null = null;
     let returnRenderer: CoverRenderer | null = null;
     let returnLive = false;
-    let painter: Painter | null = null;
+    const painter: Painter | null = typeof liquidGL.painter?.measure === "function" ? liquidGL.painter : null;
     let snapshot: { canvas: HTMLCanvasElement; key: string } | null = null;
     let mode: Mode = "lift";
     let phase: Phase = "idle";
@@ -106,14 +107,18 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     let samples: { time: number; offset: number }[] = [];
     let drag: { id: number; touch: boolean; mode: Mode; x: number; y: number; base: number; travel: number } | null = null;
 
-    // Compile both renderers and load the page painter ahead of the first gesture so it does not hitch.
-    const warm = window.setTimeout(() => {
-      renderer ??= createCoverRenderer(canvas);
-      returnRenderer ??= createCoverRenderer(sheet);
-    }, 400);
-    void import("liquid-gl").then(({ default: module }) => {
-      if (!disposed && typeof module.painter?.measure === "function") painter = module.painter;
-    });
+    // Compile both renderers ahead of the first gesture so it does not hitch. Not before the film shows, though:
+    // compiling keeps the graphics process from getting to it.
+    let warm = 0;
+    const warmUp = (ms: number) => {
+      window.clearTimeout(warm);
+      warm = window.setTimeout(() => {
+        if (!renderer) { renderer = createCoverRenderer(canvas); warmUp(200); }
+        else returnRenderer ??= createCoverRenderer(sheet);
+      }, ms);
+    };
+    warmUp(cover.showing ? 400 : 4000);
+    const stopCover = cover.onChange(() => { if (cover.showing && !renderer) warmUp(400); });
 
     const free = () => !root.classList.contains("glass-dialog-open")
       && !(phoneLayout.matches && document.querySelector('.site-header[data-menu-open="true"]'));
@@ -124,6 +129,8 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     const pickSource = (): CoverSource | null => {
       const video = hero.querySelector<HTMLVideoElement>("video.hero-video");
       if (video && video.readyState >= 2 && !video.error) return video;
+      const still = hero.querySelector<HTMLCanvasElement>("canvas.hero-still");
+      if (still) return still;
       const fallback = hero.querySelector<HTMLCanvasElement>("canvas.hero-fallback");
       if (fallback && fallback.dataset.mediaReady !== "false") return fallback;
       const photo = hero.querySelector<HTMLImageElement>("img.hero-photo");
@@ -222,6 +229,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       samples = [];
       const width = window.innerWidth;
       if (mode === "return") {
+        cover.prepare();
         height = window.innerHeight;
         anchorY = window.scrollY;
         const shot = takeSnapshot();
@@ -442,6 +450,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       render();
       if (phase === "commit" && offset >= height) { finish(); return; }
       if (phase !== "idle") frame = requestAnimationFrame(tick);
+      else followAddress(currentHash); // Back or Forward while the sheet was held or springing back
     };
     const run = () => {
       if (frame) return;
@@ -703,6 +712,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       disposed = true;
       followHash.current = () => {};
       stopView();
+      stopCover();
       window.clearTimeout(warm);
       window.clearTimeout(anchorTimer);
       cancelAnimationFrame(frame);

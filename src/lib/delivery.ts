@@ -16,7 +16,7 @@ const ANSWER = 2500; // ms without a first byte before the second server is aske
 const ANSWER_BUSY = 8000; // the same while other files are arriving: the line is merely full
 const SILENCE = 4000; // ms without a further byte before the second server is asked as well
 const GIVE_UP = 20_000; // ms of silence after which a request is dropped
-const WAITS = [0, 1500, 4000, 10_000, 20_000, 30_000, 60_000]; // ms before each new round; the last one repeats
+export const WAITS = [0, 1500, 4000, 10_000, 20_000, 30_000, 60_000]; // ms before each new round; the last one repeats
 const RESUME_FROM = 200_000; // bytes worth going on from
 
 const types: Record<string, string> = { avif: "image/avif", webp: "image/webp", png: "image/png", jpg: "image/jpeg", svg: "image/svg+xml", woff2: "font/woff2", js: "text/javascript", mp4: "video/mp4" };

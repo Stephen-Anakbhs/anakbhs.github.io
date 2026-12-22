@@ -1,3 +1,4 @@
+import "./lib/boot";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
@@ -8,16 +9,6 @@ import { initSiteLook } from "./lib/siteLook";
 import { applyScene } from "./content/scenes";
 import { initGlassCursor } from "./lib/glassCursor";
 import { keepPageAtRest } from "./lib/siteView";
-
-// A tab left open across a deploy asks for files the new build no longer has: load the new build, once.
-addEventListener("vite:preloadError", (event) => {
-  try {
-    if (Date.now() - Number(sessionStorage.getItem("rg-reloaded")) < 30_000) return;
-    sessionStorage.setItem("rg-reloaded", String(Date.now()));
-  } catch { return; }
-  event.preventDefault();
-  location.reload();
-});
 
 initSiteLook();
 applyScene();

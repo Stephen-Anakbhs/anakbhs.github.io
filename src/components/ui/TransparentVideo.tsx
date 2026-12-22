@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from "react";
+import { canPlay, runFilm } from "../../lib/film";
+import { giveWay } from "../../lib/pictures";
 import { reducedMotion } from "../../lib/reducedMotion";
 import { getView, onViewChange } from "../../lib/siteView";
+import { playDecodedFrames } from "../home/canvasHeroPlayback";
 import { Picture } from "./Picture";
 import "../../styles/transparent-video.css";
 
 // A film with a real alpha channel that plays the same everywhere. No video format carries alpha in
 // every browser, so the file is plain H.264 with the color (premultiplied) in its top half and the alpha
-// in its bottom half, joined again here on a canvas. It plays only while it can be seen. Where the browser
-// will not start a video without a tap (iOS Low Power Mode), the frames are decoded by hand; failing
-// that, and under reduced motion, the poster stays.
+// in its bottom half, joined again here on a canvas. It plays only while it can be seen, and begins to arrive
+// (lib/film.ts) a screen and a half before that. Where the browser will not start a video without a tap (iOS Low
+// Power Mode), the frames are decoded by hand; failing that, the poster stays until the visitor touches the page,
+// and under reduced motion for good.
 
 const VERTEX = `
 attribute vec2 a_position;
@@ -91,8 +95,10 @@ function createPainter(canvas: HTMLCanvasElement, onLost: () => void) {
   };
 }
 
-export function TransparentVideo({ src, poster, alt, className = "", active = true }: {
+export function TransparentVideo({ src, light = src, poster, alt, className = "", active = true }: {
   src: string;
+  /** The same film for slow lines. */
+  light?: string;
   poster: string;
   alt: string;
   className?: string;
@@ -109,18 +115,7 @@ export function TransparentVideo({ src, poster, alt, className = "", active = tr
   useEffect(() => {
     const element = video.current;
     const box = host.current;
-    if (!element || !box) return;
-    if (reducedMotion()) return;
-    // A canvas keeps its WebGL context for life and the page may only hold a few at once, so each run
-    // gets its own canvas and gives the context back when it ends.
-    const surface = document.createElement("canvas");
-    surface.className = "transparent-video-canvas";
-    surface.setAttribute("aria-hidden", "true");
-    surface.dataset.liquidIgnore = "";
-    box.insertBefore(surface, element);
-    const painter = createPainter(surface, () => giveUp());
-    if (!painter) { surface.remove(); return; }
-
+    if (!element || !box || reducedMotion() || !canPlay()) return;
     // The muted state has to be on the element before its first load, or a phone refuses to play it.
     element.muted = true;
     element.defaultMuted = true;
@@ -128,7 +123,9 @@ export function TransparentVideo({ src, poster, alt, className = "", active = tr
 
     let disposed = false;
     let inView = false;
-    let loaded = false;
+    let close = false; // near enough to begin fetching
+    let surface: HTMLCanvasElement | null = null;
+    let painter: ReturnType<typeof createPainter> = null;
     let frame = 0;
     let frameCallback = 0;
     let freshFrame = false;
@@ -136,7 +133,9 @@ export function TransparentVideo({ src, poster, alt, className = "", active = tr
     let lastTime = -1;
     let decoding: AbortController | null = null;
     let resumeAt = 0;
-    let refused = false;
+    let pending = false;
+    let refused = false; // the browser will not play it by itself
+    let unreadable = false;
     let announced = false;
     let lastSeen = -1;
     let lastProgress = 0;
@@ -151,37 +150,66 @@ export function TransparentVideo({ src, poster, alt, className = "", active = tr
       announced = false;
       setPlaying(false);
     };
-    const shouldPlay = () => inView && activeNow.current && !document.hidden && getView() === "content";
+    const onScreen = () => inView && activeNow.current && !document.hidden && getView() === "content";
+    const wanted = () => onScreen() && !refused && !unreadable;
+
+    // A canvas keeps its WebGL context for life and the page may only hold a few at once, so each film gets its
+    // own canvas when it is about to play and gives the context back when it goes.
+    const prepareSurface = () => {
+      if (painter) return true;
+      surface = document.createElement("canvas");
+      surface.className = "transparent-video-canvas";
+      surface.setAttribute("aria-hidden", "true");
+      surface.dataset.liquidIgnore = "";
+      box.insertBefore(surface, element);
+      painter = createPainter(surface, giveUp);
+      if (painter) return true;
+      surface.remove();
+      surface = null;
+      unreadable = true;
+      return false;
+    };
 
     // Native playback was refused: decode the frames ourselves, or keep the poster.
     const fallBack = () => {
-      if (decoding || disposed) return;
-      if (typeof VideoDecoder === "undefined") { giveUp(); return; }
-      element.pause();
-      element.removeAttribute("src");
-      element.load();
-      loaded = false;
-      decoding = new AbortController();
-      const signal = decoding.signal;
-      void import("../home/canvasHeroPlayback").then(({ playDecodedFrames }) => playDecodedFrames(src, signal, resumeAt, (decoded, end) => {
+      if (decoding || disposed || unreadable || typeof VideoDecoder === "undefined" || !prepareSurface()) return;
+      const controller = decoding = new AbortController();
+      void playDecodedFrames([src, light], controller.signal, resumeAt, (decoded, end) => {
         resumeAt = end;
-        if (painter.draw(decoded, decoded.displayWidth, decoded.displayHeight)) announce(end);
-      })).catch(() => {
-        if (!signal.aborted) giveUp();
+        if (painter?.draw(decoded, decoded.displayWidth, decoded.displayHeight)) announce(end);
+      }).catch(() => {
+        if (controller.signal.aborted) return;
+        unreadable = true;
+        giveUp();
       });
+    };
+    const refuse = () => {
+      refused = true;
+      stopLoop();
+      element.pause();
+      if (onScreen()) fallBack();
+    };
+    // WeChat plays a film only from inside its own callback.
+    let bridgeAsked = false;
+    const askBridge = () => {
+      const bridge = (window as Window & { WeixinJSBridge?: { invoke(method: string, options: object, callback: () => void): void } }).WeixinJSBridge;
+      if (bridgeAsked || typeof bridge?.invoke !== "function") return false;
+      bridgeAsked = true;
+      try { bridge.invoke("getNetworkType", {}, () => { if (wanted()) start(true); }); } catch { return false; }
+      return true;
     };
 
     const paint = () => {
-      if (element.readyState < 2 || !element.videoWidth) return;
+      if (element.readyState < 2 || !element.videoWidth || !painter) return;
       try {
         if (painter.draw(element, element.videoWidth, element.videoHeight)) announce(element.currentTime);
       } catch {
-        fallBack();
+        refuse();
       }
     };
     const callbackFrame = () => {
       frameCallback = 0;
-      if (disposed || !shouldPlay()) return;
+      if (disposed || !frame) return;
       freshFrame = true;
       lastCallback = performance.now();
       frameCallback = element.requestVideoFrameCallback(callbackFrame);
@@ -189,17 +217,14 @@ export function TransparentVideo({ src, poster, alt, className = "", active = tr
     const tick = () => {
       frame = requestAnimationFrame(tick);
       const time = element.currentTime;
-      // Some in-app browsers neither play nor refuse: go by progress, not by the promise. A slow
-      // download is not a refusal.
+      // Some in-app browsers neither play nor refuse: go by progress, not by the promise. A film still arriving
+      // is not a refusal.
       const now = performance.now();
-      const buffering = element.networkState === element.NETWORK_LOADING && element.readyState < element.HAVE_FUTURE_DATA;
-      if (time !== lastSeen || buffering) {
+      if (time !== lastSeen || film.waiting()) {
         lastSeen = time;
         lastProgress = now;
       } else if (now - lastProgress > 4000) {
-        refused = true;
-        stopLoop();
-        fallBack();
+        refuse();
         return;
       }
       // A browser that stops reporting frames for a video it thinks nobody sees still advances the clock.
@@ -224,66 +249,74 @@ export function TransparentVideo({ src, poster, alt, className = "", active = tr
       if (!frameCallback && typeof element.requestVideoFrameCallback === "function") frameCallback = element.requestVideoFrameCallback(callbackFrame);
     };
 
+    const start = (fromBridge = false) => {
+      if (!prepareSurface()) return;
+      startLoop();
+      if (!fromBridge && (pending || !element.paused)) return;
+      pending = true;
+      void Promise.resolve(element.play()).then(() => {
+        if (!wanted()) element.pause();
+      }).catch((error: DOMException) => {
+        if (!disposed && error.name === "NotAllowedError" && wanted() && !askBridge()) refuse();
+      }).finally(() => { pending = false; });
+    };
+    const film = runFilm(element, [src, light], { wanted, play: () => start(), broken: () => refuse() });
+    const stopGivingWay = giveWay(film.hungry);
+
     const sync = () => {
       if (disposed) return;
-      if (!shouldPlay()) {
+      if (!onScreen()) {
         stopLoop();
-        element.pause();
         decoding?.abort();
         decoding = null;
-        return;
       }
-      if (refused) { fallBack(); return; }
-      if (!loaded) {
-        loaded = true;
-        element.src = src;
-        element.load();
-      }
-      startLoop();
-      void element.play().catch((error: DOMException) => {
-        if (disposed || error.name === "AbortError") return;
-        if (error.name === "NotAllowedError") {
-          refused = true;
-          stopLoop();
-          if (shouldPlay()) fallBack();
-        } else giveUp();
-      });
+      if (close && activeNow.current && getView() === "content" && !refused && !unreadable) film.open();
+      film.sync();
+      if (refused && onScreen()) fallBack();
     };
     syncRef.current = sync;
+    // A touch may be all the browser was waiting for.
+    const onTouch = () => {
+      if (!refused || decoding || unreadable || !onScreen()) return;
+      refused = false;
+      film.sync();
+    };
 
-    const observer = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting;
-      sync();
-    }, { rootMargin: "120px 0px" });
-    observer.observe(box);
+    const screen = new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; sync(); }, { rootMargin: "120px 0px" });
+    const vicinity = new IntersectionObserver(([entry]) => { close = entry.isIntersecting; sync(); }, { rootMargin: "150% 0px" });
+    screen.observe(box);
+    vicinity.observe(box);
     const stopView = onViewChange(sync);
+    const gestures = ["touchend", "pointerup", "keydown"];
     document.addEventListener("visibilitychange", sync);
     window.addEventListener("pageshow", sync);
-    element.addEventListener("loadeddata", paint);
+    for (const name of gestures) window.addEventListener(name, onTouch, { passive: true });
+    element.addEventListener("pause", stopLoop);
     return () => {
       disposed = true;
       syncRef.current = () => {};
-      observer.disconnect();
+      screen.disconnect();
+      vicinity.disconnect();
       stopView();
+      stopGivingWay();
       document.removeEventListener("visibilitychange", sync);
       window.removeEventListener("pageshow", sync);
-      element.removeEventListener("loadeddata", paint);
+      for (const name of gestures) window.removeEventListener(name, onTouch);
+      element.removeEventListener("pause", stopLoop);
       stopLoop();
       decoding?.abort();
-      element.pause();
-      element.removeAttribute("src");
-      element.load();
-      painter.release();
-      surface.remove();
+      film.close();
+      painter?.release();
+      surface?.remove();
     };
-  }, [src]);
+  }, [src, light]);
 
   useEffect(() => { syncRef.current(); }, [active]);
 
   return (
     <span ref={host} className={`transparent-video ${className}`} data-playing={playing}>
       <Picture className="transparent-video-poster" files={[poster]} alt={alt} draggable={false} data-shown={!playing} />
-      <video ref={video} className="transparent-video-source" muted playsInline loop preload="none" disablePictureInPicture
+      <video ref={video} className="transparent-video-source" muted playsInline loop preload="none" crossOrigin="anonymous" disablePictureInPicture
         disableRemotePlayback tabIndex={-1} aria-hidden="true" data-liquid-ignore="" />
     </span>
   );

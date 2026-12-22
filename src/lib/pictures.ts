@@ -5,14 +5,18 @@
 //
 // All of them are fetched soon after the page has opened, nearest the screen first, not as they scroll into
 // view: by the time the visitor gets there they are there. Only the animated figures, megabytes each, wait
-// until they are close, one after the other.
+// until they are close, one after the other, and a film that is short of its next seconds goes before them all.
 import { pictures, type PictureEntry } from "virtual:site-media";
+import { cover } from "./cover";
 import { deliver, forget, here, keep, kept, tidy, type Wanted } from "./delivery";
 import { getView, onViewChange } from "./siteView";
 
 /** The distance of a picture the visitor has just asked for: it waits for nothing. */
 export const ASKED_FOR = -2;
 const LIGHT_AT_ONCE = 6;
+const LIGHT_BESIDE_FILM = 2; // once a film has had the line to itself for so long:
+const FILM_ALONE = 6000; // ms
+const HEAVY_AT_ONCE = 3; // on the screen; one while they are only close
 const HEAVY_WITHIN = 2; // screens
 const FRUGAL_WITHIN = 1; // screens, where the visitor has asked for less traffic
 const CLEAR = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
@@ -82,12 +86,13 @@ type Errand = { path: string; heavy: boolean; begun: boolean; places: Set<Place>
 const errands = new Map<string, Errand>();
 let light = 0, heavy = 0, timer = 0;
 let contentShown = getView() === "content";
-let lineTaken = () => false;
+const films = new Set([cover.hungry]);
+let takenSince = 0;
 
-/** While `taken` says so, nothing is fetched but what the visitor asks for: the cover's film needs the line. */
-export function giveWay(taken: () => boolean) {
-  lineTaken = taken;
-  schedule();
+/** Lets a film go first for as long as `hungry` says that it needs the line. Returns a way to end that. */
+export function giveWay(hungry: () => boolean) {
+  films.add(hungry);
+  return () => { films.delete(hungry); schedule(); };
 }
 
 /** How far an element is from the screen, in screens. */
@@ -108,16 +113,21 @@ function next() {
   const waiting = Array.from(errands.values()).filter((errand) => !errand.begun && errand.places.size)
     .map((errand) => ({ errand, at: Math.min(...Array.from(errand.places, (place) => place.distance())) })).sort((a, b) => a.at - b.at);
   if (!waiting.length) return;
-  const taken = lineTaken();
+  const taken = Array.from(films).some((hungry) => hungry());
+  const now = performance.now();
+  takenSince = taken ? takenSince || now : 0;
+  const most = !taken ? LIGHT_AT_ONCE : now - takenSince > FILM_ALONE ? LIGHT_BESIDE_FILM : 0;
+  const onContent = getView() === "content";
   const frugal = Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
   for (const { errand, at } of waiting) {
     if (at <= ASKED_FOR) { run(errand); continue; }
-    if (errand.heavy || taken || light >= LIGHT_AT_ONCE || (frugal && at > FRUGAL_WITHIN)) continue;
-    run(errand);
+    if (errand.heavy || (frugal && at > FRUGAL_WITHIN)) continue;
+    // What is on the screen is small and goes even before a film.
+    if (light < (onContent && at <= 0 ? LIGHT_AT_ONCE : most)) run(errand);
   }
-  if (contentShown && !taken && !light && !heavy) {
+  if (contentShown && !taken && !light) {
     const nearest = waiting.find(({ errand, at }) => errand.heavy && !errand.begun && at <= HEAVY_WITHIN);
-    if (nearest) run(nearest.errand);
+    if (nearest && heavy < (nearest.at <= 0 ? HEAVY_AT_ONCE : 1)) run(nearest.errand);
   }
   if (taken) schedule(400);
 }
