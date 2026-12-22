@@ -37,6 +37,8 @@ const EMPTY = { left: 0, top: 0, right: 0, bottom: 0 };
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const ready = (image: HTMLImageElement | null): image is HTMLImageElement => Boolean(image?.complete && image.naturalWidth);
 const canFilter = typeof CanvasRenderingContext2D !== "undefined" && "filter" in CanvasRenderingContext2D.prototype;
+/** Whether a reading sheet changes the wallpaper seen through it: it may saturate it without blurring it. */
+const filtersWallpaper = (sheet: Sheet) => sheet.blur > 0 || (canFilter && !/^(?:1(?:\.0+)?|100(?:\.0+)?%)$/.test(sheet.saturate));
 
 function context(canvas: HTMLCanvasElement) {
   const made = canvas.getContext("2d");
@@ -233,7 +235,7 @@ export function keepLensBackdrop(lens: LiquidLens, lensElement: HTMLElement, onC
       wallCtx.globalAlpha = 1;
     }
     wallCtx.setTransform(1, 0, 0, 1, 0, 0);
-    if (!sheet || sheet.blur <= 0) return;
+    if (!sheet || !filtersWallpaper(sheet)) return;
     if (soft.width !== width) soft.width = width;
     if (soft.height !== height) soft.height = height;
     softCtx.setTransform(1, 0, 0, 1, 0, 0);
@@ -297,7 +299,7 @@ export function keepLensBackdrop(lens: LiquidLens, lensElement: HTMLElement, onC
         roundedRect(ctx, left, top, width, height, current.radius);
         ctx.clip();
         ctx.globalAlpha = current.opacity;
-        if (current.blur > 0 && region.width > 0) ctx.drawImage(soft, region.left, region.top, region.width, region.height);
+        if (filtersWallpaper(current) && region.width > 0) ctx.drawImage(soft, region.left, region.top, region.width, region.height);
         ctx.fillStyle = current.fill;
         ctx.fillRect(area.left, area.top, area.width, area.height);
         if (current.borderWidth > 0) {
