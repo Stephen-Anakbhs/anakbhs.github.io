@@ -1202,6 +1202,7 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
 }
 .showcase-title { font-family: var(--font-heading); font-size: 1.25rem; font-weight: 600; line-height: 1.3; color: var(--text); }
 .showcase-summary { grid-column: 1 / -1; font-size: 16px; line-height: 1.5; color: var(--muted); text-wrap: pretty; }
+.showcase-portfolio { grid-column: 1 / -1; justify-self: start; gap: 5px; }
 .showcase-arrow { margin-top: 3px; color: var(--muted); transition: transform 260ms var(--glass-spring, cubic-bezier(0.2, 0.8, 0.2, 1)), color 180ms ease; }
 
 @media (hover: hover) and (pointer: fine) {

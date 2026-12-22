@@ -60,7 +60,16 @@ export function HomePage() {
 
       <section className="page-section image-showcase" id="projects" data-nav-section="projects">
         <SectionHeading title="Projects" />
-        <SectionBody className="media-body"><ProjectGallery items={site.showcase} /></SectionBody>
+        <SectionBody className="media-body">
+          <ProjectGallery items={site.showcase} />
+          <div className="publication-index-link">
+            <GlassSurface tone="light">
+              <a className="glass-action" href="https://portfolio.renjun.one/" target="_blank" rel="noopener">
+                View design portfolio <ArrowUpRight size={18} aria-hidden="true" />
+              </a>
+            </GlassSurface>
+          </div>
+        </SectionBody>
       </section>
 
       <section className="page-section experience-section" id="experience" data-nav-section="about">

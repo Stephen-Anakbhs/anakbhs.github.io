@@ -55,6 +55,10 @@ const ProjectCard = memo(function ProjectCard({ item, variant, paused, load, onO
         <span className="showcase-title">{item.title}</span>
         <ArrowUpRight className="showcase-arrow" size={20} aria-hidden="true" />
         <span className="showcase-summary">{item.summary}</span>
+        {item.portfolio && <a className="text-link showcase-portfolio" href={item.portfolio} target="_blank" rel="noopener"
+          aria-label={`Explore project: ${item.title}`} onClick={(event) => event.stopPropagation()}>
+          Explore project <ArrowUpRight size={16} aria-hidden="true" />
+        </a>}
       </div>
     </article>
   );
@@ -157,6 +161,10 @@ export function ProjectGallery({ items, kind = "projects" }: { items: ShowcaseIt
                   </div>}
               <header className="project-detail-heading">
                 <h2 id={`${variant.track}-${project.id}-title`}>{project.title}</h2>
+                {/* No noreferrer: the portfolio's own visit log then names this site as the source. */}
+                {project.portfolio && <a className="project-portfolio" href={project.portfolio} target="_blank" rel="noopener">
+                  Explore project <ArrowUpRight size={18} aria-hidden="true" />
+                </a>}
                 <button className="glass-close project-close" type="button" onClick={requestClose} aria-label={variant.close} title={variant.close} autoFocus>
                   <X size={22} strokeWidth={1.8} aria-hidden="true" />
                 </button>

@@ -96,6 +96,8 @@ export type ShowcaseItem = {
   detailSources?: ImageSources;
   video?: string;
   href?: string;
+  /** The project's page in the design portfolio. */
+  portfolio?: string;
 };
 
 export type Membership = {
@@ -201,8 +203,10 @@ export const site = {
       title: "LEGO:",
       text: [
         "My motorized ",
-        { label: "Macau 51A bus", href: "https://www.youtube.com/watch?v=_EOPROm5bpk" },
-        " has been exhibited at three China AFOL Festivals, and my LEGO dexterous hand, Brick But Agile, won the Award for Best Technic at the 8th. Today's AI can already generate LEGO models, but it still falls far short of human designers in buildability, part usage, and building techniques. I want to close this gap with a next-generation LEGO generator that designs like an experienced builder and can create models that truly move."
+        { label: "Macau 51A bus", href: "https://portfolio.renjun.one/projects/macau-51a-bus/" },
+        " has been exhibited at three China AFOL Festivals, and ",
+        { label: "Brick But Agile", href: "https://portfolio.renjun.one/projects/brick-but-agile/" },
+        ", the world's first human-scale LEGO dexterous hand, won the Award for Best Technic at the 8th. Today's AI can already generate LEGO models, but it still falls far short of human designers in buildability, part usage, and building techniques. I want to close this gap with a next-generation LEGO generator that designs like an experienced builder and can create models that truly move."
       ]
     }
   ] satisfies AboutParagraph[],
@@ -547,15 +551,16 @@ export const site = {
     {
       id: "lego-bus",
       title: "LEGO Technic Bus",
-      summary: "A fully motorized, three-door Macau bus.",
+      summary: "A motorized 1:20 Macau city bus with three working doors.",
       body:
-        "A 1:20 Macau bus built from 4,000+ LEGO pieces, with rear drive, front steering, three inward-swinging doors, kneeling suspension, route sign replacement, and phone-based Bluetooth control.",
+        "I designed this 1:20 model of the bus I rode to school in Macau. It uses more than 4,000 LEGO parts, and seven phone-controlled motors let it drive, steer, kneel at the curb, and open all three doors inward.",
       image: "/media/hero-bus.jpg",
       imageSources: { src: "/media/derived/hero-bus.thumb-640.webp", srcSet: "/media/derived/hero-bus.thumb-640.webp 641w, /media/derived/hero-bus.thumb-960.webp 976w" },
       detailImage: "/media/lego-bus-collage.png",
       detailSources: { src: "/media/derived/lego-bus-collage.full.webp", width: 2020, height: 1482 },
       video: "https://www.youtube.com/embed/_EOPROm5bpk?start=178",
-      href: "https://www.youtube.com/watch?v=_EOPROm5bpk&t=178s"
+      href: "https://www.youtube.com/watch?v=_EOPROm5bpk&t=178s",
+      portfolio: "https://portfolio.renjun.one/projects/macau-51a-bus/"
     },
     {
       id: "wheel-legged-robot",
@@ -573,8 +578,9 @@ export const site = {
     {
       id: "dexterous-hand",
       title: "LEGO Dexterous Hand",
-      summary: "A compact, modular hand for education and research.",
-      body: "Brick But Agile is a compact anthropomorphic LEGO dexterous hand with detachable finger modules and tendon-driven actuation. The project explores accessible robotic hardware, visual teleoperation, and tool use.",
+      summary: "The world's first human-scale LEGO dexterous hand.",
+      body: "I independently designed and developed Brick But Agile, including its motor control, camera teleoperation, and tendon simulation. Eight motors drive 18 joint axes. The hand reproduces all 33 grasps in the GRASP taxonomy and can pinch a single 1 × 2 brick.",
+      portfolio: "https://portfolio.renjun.one/projects/brick-but-agile/",
       image: "/media/project-hand.png",
       imageSources: { src: "/media/derived/project-hand.thumb-640.webp", srcSet: "/media/derived/project-hand.thumb-640.webp 654w, /media/derived/project-hand.thumb-960.webp 707w" },
       imageFit: "contain",
