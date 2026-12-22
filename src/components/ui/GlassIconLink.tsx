@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type CSSProperties } from "react";
 import type { LucideIcon } from "lucide-react";
+import { icons } from "virtual:site-media";
 import { GlassSurface } from "./GlassSurface";
 import { fullGlass } from "./glassQuality";
 import { lensMap } from "./lensMap";
@@ -34,8 +35,8 @@ export function GlassIconLink({ href, label, icon: Icon, brand }: GlassIconLinkP
         <a className="glass-action glass-icon" href={href} aria-label={label}
           {...(href.startsWith("mailto:") ? {} : { target: "_blank", rel: "noopener noreferrer" })}>
           {typeof Icon === "string"
-            ? <span className="brand-icon" style={{ maskImage: `url("${Icon}")` }} aria-hidden="true">
-                <img className="brand-icon-flat" src={Icon} alt="" />
+            ? <span className="brand-icon" style={{ maskImage: `url("${icons[Icon] ?? Icon}")` }} aria-hidden="true">
+                <img className="brand-icon-flat" src={icons[Icon] ?? Icon} alt="" />
               </span>
             : <Icon size={21} strokeWidth={1.8} aria-hidden="true" />}
         </a>
