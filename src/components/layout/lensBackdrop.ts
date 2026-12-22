@@ -10,6 +10,23 @@ import { getView } from "../../lib/siteView";
 // of the screen, it paints what is behind the content there at this moment — the wallpaper where it
 // stands (crossfading scenes and the calm reading lane included) and any reading sheet. liquid-gl asks
 // only for the part the lens can reach, and only when that part has changed.
+//
+// Safari, and every browser on an iPhone or iPad (all WebKit), keeps the earlier way instead: one photograph
+// with the wallpaper in it, taken again when a picture arrives or the scene changes. Following the wallpaper
+// puts a small canvas into the lens's texture on each scrolled frame, and WebKit answers that call from its
+// GPU process. On a cloud Mac (macOS 26.7, Safari 27.2, 2026-12-22) the first such call of a cold page
+// waited out WebKit's 15 s limit, WebKit restarted the GPU process, and the page stood still for 15 s
+// several times over; the photograph makes no such call and scrolled without a stall. Not seen on a real
+// Mac, where nobody has looked. `?lens=live` and `?lens=photo` choose by hand.
+function detectLiveBackdrop() {
+  if (typeof window === "undefined") return true;
+  const asked = new URLSearchParams(location.search).get("lens");
+  if (asked === "live" || asked === "photo") return asked === "live";
+  return !(/AppleWebKit/i.test(navigator.userAgent) && !/(?:Chrome|Chromium)\/|Android/i.test(navigator.userAgent));
+}
+
+/** Whether the lens follows the wallpaper live (this module) or finds it in its photograph of the page. */
+export const liveBackdrop = detectLiveBackdrop();
 
 type Renderer = NonNullable<LiquidLens["renderer"]>;
 type Area = { left: number; top: number; width: number; height: number };

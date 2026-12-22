@@ -6,7 +6,7 @@ import { useGlassProfile } from '../../content/glassStore';
 import { rgba, type GlassProfile } from '../../content/glassSchema';
 import { getView } from '../../lib/siteView';
 import { useReducedMotion } from '../../lib/reducedMotion';
-import { coverShade, keepLensBackdrop, stackVeils } from './lensBackdrop';
+import { coverShade, keepLensBackdrop, liveBackdrop, stackVeils } from './lensBackdrop';
 
 type Bounds = { left: number; width: number };
 
@@ -189,8 +189,8 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       void lens.current?.renderer?.captureSnapshot();
     };
     const onImageLoad = (event: Event) => {
-      // The wallpaper is not in the snapshot: the lens follows it live (lensBackdrop.ts).
-      if (!(event.target instanceof HTMLImageElement) || event.target.closest('dialog, .site-backdrop')) return;
+      // Where the lens follows the wallpaper live (lensBackdrop.ts) the wallpaper is not in the snapshot.
+      if (!(event.target instanceof HTMLImageElement) || event.target.closest(liveBackdrop ? 'dialog, .site-backdrop' : 'dialog')) return;
       needsCapture = true;
       clearTimeout(captureTimer);
       captureTimer = window.setTimeout(recapture, 300);
@@ -208,6 +208,16 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       clearTimeout(captureTimer);
       captureTimer = window.setTimeout(recapture, 400);
     };
+    // Where the wallpaper is in the snapshot (Safari), nothing else tells the lens of a new scene or look.
+    const root = document.documentElement;
+    let scene = root.dataset.scene, look = root.dataset.look;
+    const sceneObserver = liveBackdrop ? null : new MutationObserver(() => {
+      if (root.dataset.scene === scene && root.dataset.look === look) return;
+      scene = root.dataset.scene;
+      look = root.dataset.look;
+      onContentChange();
+    });
+    sceneObserver?.observe(root, { attributes: true, attributeFilter: ['data-scene', 'data-look'] });
     const videoEvents = ['playing', 'pause', 'seeked', 'loadeddata', 'visibilitychange', 'hero-media-change', 'rg-view-change'];
     videoEvents.forEach(name => document.addEventListener(name, wake, true));
     const onMediaFrame = () => { if (openState.current) lens.current?.renderer?.invalidate(); };
@@ -239,7 +249,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       if (lens.current && renderer && lensElement.current) {
         // The lens lives in the navigation bar: its canvas need not cover the screen.
         renderer.outputBand = true;
-        backdrop = keepLensBackdrop(lens.current, lensElement.current, onContentChange);
+        if (liveBackdrop) backdrop = keepLensBackdrop(lens.current, lensElement.current, onContentChange);
       }
       applyTint();
       lens.current?.renderer?.setSuspended(!openState.current);
@@ -274,6 +284,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       clearTimeout(captureTimer);
       clearTimeout(settleTimer);
       backdrop?.dispose();
+      sceneObserver?.disconnect();
       tintLens.current = () => {};
       videoEvents.forEach(name => document.removeEventListener(name, wake, true));
       document.removeEventListener('hero-media-frame', onMediaFrame);
