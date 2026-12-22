@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { canPlay, runFilm } from "../../lib/film";
 import { giveWay } from "../../lib/pictures";
-import { reducedMotion } from "../../lib/reducedMotion";
+import { useReducedMotion } from "../../lib/reducedMotion";
 import { getView, onViewChange } from "../../lib/siteView";
 import { playDecodedFrames } from "../home/canvasHeroPlayback";
 import { apart } from "./Boundary";
@@ -115,11 +115,12 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
   activeNow.current = active;
   const syncRef = useRef<() => void>(() => {});
   const [playing, setPlaying] = useState(false);
+  const still = useReducedMotion();
 
   useEffect(() => {
     const element = video.current;
     const box = host.current;
-    if (!element || !box || reducedMotion() || !canPlay()) return;
+    if (!element || !box || still || !canPlay()) return;
     // The muted state has to be on the element before its first load, or a phone refuses to play it.
     element.muted = true;
     element.defaultMuted = true;
@@ -200,6 +201,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       stopLoop();
       element.pause();
       if (onScreen()) fallBack();
+      if (decoding) { element.removeAttribute("src"); element.load(); } // the film is fetched by hand from here on
     };
     // WeChat plays a film only from inside its own callback.
     let bridgeAsked = false;
@@ -323,8 +325,9 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       film.close();
       painter?.release();
       surface?.remove();
+      setPlaying(false);
     };
-  }, [src, light]);
+  }, [src, light, still]);
 
   useEffect(() => { syncRef.current(); }, [active]);
 

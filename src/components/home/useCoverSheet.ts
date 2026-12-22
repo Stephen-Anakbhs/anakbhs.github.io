@@ -67,7 +67,6 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     const content = hero.querySelector<HTMLElement>(".hero-content");
     const cue = hero.querySelector<HTMLElement>(".scroll-cue");
     const overlay = hero.querySelector<HTMLElement>(".hero-overlay");
-    const phoneLayout = matchMedia("(max-width: 640px)");
     // The sheet that comes back down over the page: glass over a snapshot of the page, or,
     // should the page painter be unavailable, a plain clear pane edged in light.
     const sheet = document.createElement("canvas");
@@ -123,8 +122,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       next();
     }, 900, 4000);
 
-    const free = () => !root.classList.contains("glass-dialog-open")
-      && !(phoneLayout.matches && document.querySelector('.site-header[data-menu-open="true"]'));
+    const free = () => !root.classList.contains("glass-dialog-open");
     const ready = () => getView() === "cover" && free();
     const atPageTop = () => window.scrollY <= pageTop() + 2;
     // On a page drawn larger with two fingers, one finger moves about in it.

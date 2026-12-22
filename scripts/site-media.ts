@@ -73,7 +73,9 @@ export function siteMedia(): Plugin[] {
       }));
       const films = Object.fromEntries(await Promise.all(filesIn("media", /\.mp4$/).map(async (path) => {
         const [v, b] = stamp(path);
-        if (coarse(read(path))) this.warn(`${path} starts late on iPhones and in Safari: node scripts/film-chunks.mjs public${path}`);
+        try {
+          if (coarse(read(path))) this.warn(`${path} starts late on iPhones and in Safari: node scripts/film-chunks.mjs public${path}`);
+        } catch (error) { this.warn(`${path}: ${(error as Error).message}`); }
         return [path, { v, b, ...await needs(read(path)) }] as const;
       })));
       const fonts = Object.fromEntries(filesIn("fonts", /\.woff2$/).map((path) => [path, stamp(path)]));

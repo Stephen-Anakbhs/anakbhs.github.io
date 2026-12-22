@@ -1,7 +1,7 @@
 import type { HeroFrameMessage } from './heroFrameWorker';
 import workerUrl from './heroFrameWorker?worker&url';
 import { better, deliver, here, pause, there, WAITS } from '../../lib/delivery';
-import { filmAt, firstFilm } from '../../lib/film';
+import { filmAt, firstFilm, lineIsSlow } from '../../lib/film';
 
 type Present = (frame: VideoFrame, endTime: number, item: HeroFrameMessage, drawMs: number) => void;
 
@@ -32,7 +32,7 @@ export async function playDecodedFrames(paths: string[], signal: AbortSignal, st
     } catch (error) {
       if (signal.aborted) return;
       if (!(error instanceof LineError)) throw error;
-      if (error instanceof SlowLine) { film = light; round -= 1; continue; }
+      if (error instanceof SlowLine) { lineIsSlow(); film = light; round -= 1; continue; }
       if (start !== from) round = 0;
       if (round % 2) await pause(WAITS[Math.min((round + 1) / 2, WAITS.length - 1)]);
     }
@@ -105,7 +105,9 @@ async function playFrom(src: string, signal: AbortSignal, start: number, present
       const item = queue.shift()!;
       worker.postMessage({ type: 'next' });
       try {
-        origin ??= performance.now() - item.clock * 1000;
+        const now = performance.now() - item.clock * 1000;
+        // After a standstill of the whole page (a call, a device asleep) it goes on from here, not hurrying to catch up.
+        if (origin === undefined || now - origin > 500) origin = now;
         await waitUntil(origin + item.clock * 1000);
         if (signal.aborted) return;
         const drawnAt = performance.now();
