@@ -127,7 +127,8 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       && !(phoneLayout.matches && document.querySelector('.site-header[data-menu-open="true"]'));
     const ready = () => getView() === "cover" && free();
     const atPageTop = () => window.scrollY <= pageTop() + 2;
-    const atTop = () => getView() === "content" && atPageTop() && free();
+    // On a page drawn larger with two fingers, one finger moves about in it.
+    const atTop = () => getView() === "content" && atPageTop() && free() && (window.visualViewport?.scale ?? 1) < 1.05;
 
     const pickSource = (): CoverSource | null => {
       const video = hero.querySelector<HTMLVideoElement>("video.hero-video");
@@ -533,6 +534,8 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
         drag = null;
         return;
       }
+      // The only finger there is has just come down: whichever held the sheet has left without a word.
+      if (phase === "drag" && drag?.touch) release(0);
       if (phase === "commit" || phase === "finish" || phase === "drag") return;
       const point = event.touches[0];
       const regrab = phase === "settle";
@@ -600,6 +603,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     };
     const onPointerMove = (event: PointerEvent) => {
       if (!drag || drag.touch || event.pointerId !== drag.id) return;
+      if (!event.buttons) { onPointerUp(event); return; } // let go where the page did not hear of it
       const travel = drag.y - event.clientY;
       if (phase !== "drag") {
         if (travel < 4) return;

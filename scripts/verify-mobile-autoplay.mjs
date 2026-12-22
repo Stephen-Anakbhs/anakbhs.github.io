@@ -22,7 +22,8 @@ for (const [name, engine] of [['chrome', chromium], ['webkit', webkit]]) {
       const label = `${name}-${viewport.width}x${viewport.height}`;
       const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
       const page = await context.newPage();
-      page.on('pageerror', error => report.errors.push({ label, message: error.message }));
+      // "Access control checks": WebKit's words for requests a page gives up when it is reloaded or left; no script on the page hears of them.
+      page.on('pageerror', error => { if (!/due to access control checks\.$/.test(error.message)) report.errors.push({ label, message: error.message }); });
       // Record inside the page before any evaluation or input can grant activation.
       await page.addInitScript(() => {
         const start = performance.now();

@@ -9,7 +9,11 @@
   addEventListener("unhandledrejection", (event) => send(`REJECTED ${event.reason?.name} ${event.reason?.message}`));
   for (const type of ["pageshow", "pagehide"]) addEventListener(type, (event) => send(`${type} persisted=${event.persisted}`));
   document.addEventListener("visibilitychange", () => send(`visibility ${document.visibilityState}`));
-  send(`OPEN ${location.pathname}${location.search}${location.hash} ${navigator.userAgent.replace(/.*(Version\/\S+).*/, "$1")} linear=${CSS.supports("animation-timing-function", "linear(0, 1)")} mix=${CSS.supports("color", "color-mix(in srgb, red, red)")} has=${CSS.supports("selector(:has(a))")} secure=${isSecureContext} dpr=${devicePixelRatio} ${innerWidth}x${innerHeight}`);
+  send(`OPEN ${location.pathname}${location.search}${location.hash} ${navigator.userAgent.replace(/.*(Version\/\S+).*/, "$1")} linear=${CSS.supports("animation-timing-function", "linear(0, 1)")} mix=${CSS.supports("color", "color-mix(in srgb, red, red)")} has=${CSS.supports("selector(:has(a))")} secure=${isSecureContext} still=${matchMedia("(prefers-reduced-motion: reduce)").matches} dpr=${devicePixelRatio} ${innerWidth}x${innerHeight}`);
+  // The cover's film as its player tells it.
+  for (const type of ["loadstart", "loadedmetadata", "canplay", "playing", "waiting", "stalled", "suspend", "seeking", "seeked", "pause", "error", "emptied"]) document.addEventListener(type, ({ target }) => {
+    if (target instanceof HTMLVideoElement && target.matches(".hero-video")) send(`FILM ${type} at ${Math.round(performance.now())} t=${target.currentTime.toFixed(2)} ready=${target.readyState} net=${target.networkState}`);
+  }, true);
   const file = (url) => (url || "").split("/").pop().split("?")[0].slice(0, 60);
   let before = "";
   const report = () => {
@@ -24,7 +28,7 @@
       total: images.filter((img) => img.dataset.file).length, arrived: images.filter((img) => img.dataset.file && img.dataset.arrived !== undefined).length,
       away: away.slice(0, 5).map((img) => file(img.dataset.file)), awayInView: away.filter(inView).length,
       broken: images.filter((img) => img.complete && img.getAttribute("src") && !img.naturalWidth).map((img) => file(img.dataset.file || img.getAttribute("src"))).slice(0, 5),
-      film: hero && { t: Math.round(hero.currentTime * 100) / 100, paused: hero.paused, ready: hero.readyState, src: file(hero.currentSrc), from: (hero.currentSrc.match(/:(\d+)\//) || [])[1], error: hero.error?.code, drawn: hero.dataset.drawn ?? hero.parentElement?.dataset.state, opacity: getComputedStyle(hero).opacity },
+      film: hero && { t: Math.round(hero.currentTime * 100) / 100, paused: hero.paused, ready: hero.readyState, net: hero.networkState, to: hero.buffered.length ? Math.round(hero.buffered.end(hero.buffered.length - 1) * 10) / 10 : 0, src: file(hero.currentSrc), from: (hero.currentSrc.match(/:(\d+)\//) || [])[1], error: hero.error?.code, drawn: hero.dataset.drawn ?? hero.parentElement?.dataset.state, opacity: getComputedStyle(hero).opacity },
       shown: Boolean(window.rgCover?.showing), fallback: Boolean(document.querySelector(".hero-fallback, .hero-fallback-layer canvas")),
       films: [...document.querySelectorAll(".site-shell video, dialog[open] video")].map((video) => ({ f: file(video.currentSrc), t: Math.round(video.currentTime * 10) / 10, p: video.paused, r: video.readyState, v: inView(video) })).slice(0, 6),
       wall: wall ? (wall.dataset.arrived !== undefined && wall.naturalWidth > 1000 ? "here" : `stand-in ${wall.naturalWidth}`) : "none", scene: root.dataset.scene,

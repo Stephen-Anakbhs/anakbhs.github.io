@@ -8,7 +8,7 @@
 // until they are close, one after the other, and a film that is short of its next seconds goes before them all.
 import { pictures, type PictureEntry } from "virtual:site-media";
 import { cover } from "./cover";
-import { deliver, forget, here, keep, kept, tidy, type Wanted } from "./delivery";
+import { deliver, forget, here, keep, kept, pause, tidy, WAITS, type Wanted } from "./delivery";
 import { getView, onViewChange } from "./siteView";
 import { fault } from "./trouble";
 
@@ -27,24 +27,31 @@ const AVIF = "data:image/avif;base64,AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAAXB
 const avifOf = (path: string) => path.replace(/\.(webp|png|jpe?g)$/, ".avif");
 const later = (work: () => void) => { if ("requestIdleCallback" in window) window.requestIdleCallback(work, { timeout: 4000 }); else setTimeout(work, 1200); };
 
-/** Whether the browser can draw what lies at this address. */
-function looks(url: string) {
+/** Whether the browser can draw what lies at this address: `late` if it has not said so after a while (a tab in the
+ * background may put it off for as long as it likes), `undecoded` if it takes the file but not the picture in it. */
+function looks(url: string, late: boolean, undecoded = late) {
   return new Promise<boolean>((resolve) => {
     const image = new Image();
-    // A tab in the background may put this off for as long as it likes: then the page takes the picture as it is.
-    const timer = window.setTimeout(resolve, 6000, true);
+    const timer = window.setTimeout(resolve, 6000, late);
     const answer = (seen: boolean) => { window.clearTimeout(timer); resolve(seen); };
     image.onload = () => {
-      if (!image.naturalWidth) return answer(false);
+      if (!image.naturalWidth) return answer(undecoded); // older Firefox: an SVG that names no size
       // Decoded now, so that it does not hold up the frame it appears in.
-      window.setTimeout(answer, 1500, true);
-      image.decode?.().then(() => answer(true), () => answer(true));
+      window.setTimeout(answer, 1500, late);
+      image.decode?.().then(() => answer(true), () => answer(undecoded));
     };
     image.onerror = () => answer(false);
     image.src = url;
   });
 }
 
+const readsAvif = () => new Promise<boolean>((resolve) => {
+  const image = new Image();
+  image.onload = () => resolve(image.naturalWidth > 0);
+  image.onerror = () => resolve(false);
+  window.setTimeout(resolve, 6000, false);
+  image.src = AVIF;
+});
 let avif: Promise<boolean> | undefined;
 // Apple's engine (on an iPhone: every browser) loses the clear pixels of an animated AVIF (WebKit bug 275906).
 const animatedAvif = typeof navigator !== "undefined" && !(/AppleWebKit/i.test(navigator.userAgent) && !/(?:Chrome|Chromium)\/|Android/i.test(navigator.userAgent));
@@ -60,25 +67,35 @@ export const pictureAt = (path: string) => arrived.get(path);
 
 async function bring(path: string, waiting: () => void): Promise<string> {
   const entry = pictures[path];
-  const formats: Wanted[] = [{ path, version: entry?.v ?? "", bytes: entry?.b ?? 0 }];
-  if (entry?.av && (entry.animated ? animatedAvif : await (avif ??= looks(AVIF)))) formats.unshift({ path: avifOf(path), version: entry.av, bytes: entry.ab ?? 0 });
-  for (const file of formats) {
-    const before = await kept(file);
-    if (before) {
-      const url = URL.createObjectURL(before);
-      if (await looks(url)) return url;
-      URL.revokeObjectURL(url);
-      await forget(file);
-    }
-    const { blob, exact } = await deliver(file, waiting);
-    const url = URL.createObjectURL(blob);
-    if (await looks(url)) {
-      if (exact) later(() => void keep(file, blob));
-      return url;
-    }
-    URL.revokeObjectURL(url);
+  const original: Wanted = { path, version: entry?.v ?? "", bytes: entry?.b ?? 0 };
+  const formats = [original];
+  if (entry?.av && (entry.animated ? animatedAvif : await (avif ??= readsAvif()))) formats.unshift({ path: avifOf(path), version: entry.av, bytes: entry.ab ?? 0 });
+  for (let tries = 2; ; tries++) {
+    try {
+      for (const file of formats) {
+        const before = await kept(file);
+        if (before) {
+          const url = URL.createObjectURL(before);
+          if (await looks(url, true, file === original)) return url;
+          URL.revokeObjectURL(url);
+          await forget(file);
+        }
+        const got = await deliver(file, waiting, () => looks(here(file), false));
+        if (!got) return here(file);
+        const { blob, exact } = got;
+        const url = URL.createObjectURL(blob);
+        if (await looks(url, exact, exact && file === original)) {
+          if (exact) later(() => void keep(file, blob));
+          return url;
+        }
+        URL.revokeObjectURL(url);
+      }
+    } catch (error) { fault(error); }
+    // Nothing this browser can draw from memory. It may by itself; if not, the stand-in stays until the next try.
+    if (await looks(here(original), false)) return here(original);
+    waiting();
+    await pause(WAITS[Math.min(tries, WAITS.length - 1)]);
   }
-  return path; // not one this browser reads from memory: let it try by itself
 }
 
 // ---------- Who goes first ----------

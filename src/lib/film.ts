@@ -18,7 +18,7 @@ const TOO_LONG = 3.5; // seconds of waiting that call for the light version
 const JUDGE = 2000; // ms after which a line can be judged: a distant server takes a while to get going
 const PATIENCE = 10_000; // ms of waiting after which a good part of the film will do, and three times that for any
 const PART = 8; // seconds of film in a row that make a good part
-const SILENT = 4500; // ms without a byte while one is needed
+const SILENT = 4500; // ms without a byte while one is needed; twice that after one change of server, four times after more
 const UNANSWERED = 3000; // ms without the first byte on an idle line
 const UNANSWERED_BUSY = 9000; // the same while other files are arriving
 const PLENTY = 3_000_000; // bytes ahead of the picture with which the line is free for others
@@ -69,28 +69,30 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
   let open = false, closed = false, moving = false, asked = false;
   let openedAt = 0, heldAt = 0, grewAt = 0; // when the source was set, when it began to wait, when a byte last came
   let got = 0; // bytes from the picture's place onward, counted from the start of the file
+  let base = 0, from = 0; // the same when the source was set, and the place it was set for
   let place = 0; // seconds
   let samples: [at: number, got: number][] = [];
   let timer = 0, grace = 0;
-  let moves = 0, spoiled = 0;
+  let moves = 0, spoiled = 0, unread = 0;
   let stuck = false, seen = -1, seenAt = 0; // playing, but its picture does not move; where it was, and since when
 
   const measure = () => {
     const now = performance.now();
     const { buffered, duration } = video;
     if (video.readyState) place = video.currentTime;
-    let have = 0;
+    if (place < from - 1) base = from = 0; // round again, from the beginning
+    let have = base;
     if (duration > 0) {
       const at = byShare ? (needed(film, place) / film.bytes) * duration : place;
       for (let i = 0; i < buffered.length; i++) {
-        if (buffered.start(i) <= at + 0.3) have = byShare ? (buffered.end(i) / duration) * film.bytes : needed(film, buffered.end(i));
+        if (buffered.start(i) <= at + 0.3) have = Math.max(base, byShare ? (buffered.end(i) / duration) * film.bytes : needed(film, buffered.end(i)));
       }
     }
     if (have > got) grewAt = now;
     got = have;
     samples.push([now, have]);
     while (now - samples[0][0] > 3000) samples.shift();
-    if (have > 400_000) moves = 0;
+    if (have - base > 400_000) moves = unread = 0;
     return now;
   };
   /** Bytes a second on this line in the last `span` ms, the page's other files counted in: they are soon done, or give
@@ -134,8 +136,9 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
     asked = false;
     openedAt = grewAt = performance.now();
     heldAt ||= openedAt;
-    got = 0;
-    samples = [[openedAt, 0]];
+    from = place;
+    got = base = place > 0.1 ? needed(film, place) : 0;
+    samples = [[openedAt, base]];
     if (!byItself) video.removeAttribute("autoplay");
     video.preload = "auto";
     video.src = (which ? there : here)(film);
@@ -159,7 +162,8 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
 
   /** Whether nothing comes any more. Before the first byte the line may be busy with other files from the same server. */
   const silent = (now: number) => {
-    if (grewAt > openedAt) return now - grewAt > SILENT && now - heldAt > 1000; // it may have stopped long before the film ran dry
+    // It may have stopped long before the film ran dry. On a slow line the other server is no better: then patience is.
+    if (grewAt > openedAt) return now - grewAt > SILENT * 2 ** Math.min(moves, 2) && now - heldAt > 1000;
     const { origin } = new URL(video.src);
     const others = (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).filter(({ name }) => name.startsWith(origin));
     return now - Math.max(openedAt, ...others.map(({ responseEnd }) => responseEnd)) > UNANSWERED || now - openedAt > UNANSWERED_BUSY;
@@ -197,7 +201,12 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
   const pulse = window.setInterval(() => {
     const now = performance.now();
     if (video.paused || video.currentTime !== seen) { stuck = false; seen = video.currentTime; seenAt = now; }
-    else if (now - seenAt > 1000 && !stuck) { stuck = true; takeRest(); }
+    else if (now - seenAt > 1000 && !stuck) {
+      stuck = true;
+      // Apple's player can stand still with all it needs (back from the home screen): set on its place anew, it goes on.
+      if (byItself && video.readyState >= 3) video.currentTime = seen;
+      takeRest();
+    }
   }, 500);
   const rest = () => {
     halt();
@@ -207,6 +216,12 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
   const failed = () => {
     if (closed || moving || !open || !video.error) return;
     if (video.error.code === MediaError.MEDIA_ERR_DECODE && ++spoiled > 3) { broken(); return; }
+    if (video.error.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
+      // Most say this of a server that does not answer, too. If the file is there each time, it is the browser.
+      void fetch(video.src, { method: "HEAD", cache: "no-store" }).then(({ ok, headers }) => {
+        if (ok && headers.get("content-type")?.startsWith("video/") && ++unread > 2 && !closed && !video.readyState) broken();
+      }).catch(() => {});
+    }
     move();
   };
 

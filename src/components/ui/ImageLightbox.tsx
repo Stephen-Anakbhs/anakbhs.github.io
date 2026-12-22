@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 import { X } from "lucide-react";
 import { ASKED_FOR, fetchNow, pictureAt, seek, standIn } from "../../lib/pictures";
 import { apart } from "./Boundary";
-import { boxOf, closeMotion, containBox, currentTransform, flip, openMotion, reducedMotion, shrink, useMorphDialog, veils, type Box } from "./glassMorph";
+import { boxOf, closeMotion, containBox, currentTransform, flip, keepFocus, openMotion, reducedMotion, shrink, useMorphDialog, veils, type Box } from "./glassMorph";
 import { fullGlass } from "./glassQuality";
 import { lensMap } from "./lensMap";
 import "../../styles/glass-dialog.css";
@@ -24,11 +24,13 @@ export type PreviewImage = {
 /** `src` and `thumbnail` name files. */
 export type PreviewSlide = { src: string; thumbnail: string; natural: { width: number; height: number }; alt?: string; caption?: string };
 
-const prepared = new Map<string, HTMLImageElement>(); // held, so that they stay decoded
+const prepared = new Map<string, HTMLImageElement>(); // the last few, held so that they stay decoded
+const HELD = 8;
 
 /** Fetches a large picture ahead of the click that is about to ask for it: the viewer then opens sharp. */
 export function preparePreview(path: string) {
   if (prepared.has(path)) return;
+  if (prepared.size === HELD) prepared.delete(prepared.keys().next().value!);
   const picture = new Image();
   prepared.set(path, picture);
   void fetchNow(path).then((url) => { picture.src = url; return picture.decode(); }).catch(() => undefined);
@@ -342,7 +344,7 @@ function Lightbox({ image, onClose }: { image: PreviewImage | null; onClose: () 
                 aria-current={i === index ? "true" : undefined} onClick={() => goTo(i)} />
             ))}
           </div>}
-          <button className="glass-close lightbox-close" ref={closeRef} type="button" onClick={requestClose}
+          <button className="glass-close lightbox-close" ref={closeRef} type="button" onClick={requestClose} onMouseDown={keepFocus}
             aria-label="Close image preview" title="Close image preview" autoFocus>
             <X size={20} strokeWidth={2} aria-hidden="true" />
           </button>

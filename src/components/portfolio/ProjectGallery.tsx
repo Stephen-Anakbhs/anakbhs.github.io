@@ -2,7 +2,7 @@ import { memo, useCallback, useId, useLayoutEffect, useRef, useState, type CSSPr
 import { ArrowUpRight, X } from "lucide-react";
 import type { ShowcaseItem } from "../../content/site";
 import { GlassSurface } from "../ui/GlassSurface";
-import { boxOf, closeMotion, currentTransform, flip, openMotion, reducedMotion, shrink, useMorphDialog, veils, type Box } from "../ui/glassMorph";
+import { boxOf, closeMotion, currentTransform, flip, keepFocus, openMotion, reducedMotion, shrink, useMorphDialog, veils, type Box } from "../ui/glassMorph";
 import { fullGlass } from "../ui/glassQuality";
 import { lensMap } from "../ui/lensMap";
 import { preparePreview } from "../ui/ImageLightbox";
@@ -160,7 +160,7 @@ export function ProjectGallery({ items, kind = "projects" }: { items: ShowcaseIt
                 {project.portfolio && <a className="project-portfolio" href={project.portfolio} target="_blank" rel="noopener">
                   Explore project <ArrowUpRight size={18} aria-hidden="true" />
                 </a>}
-                <button className="glass-close project-close" type="button" onClick={requestClose} aria-label={variant.close} title={variant.close} autoFocus>
+                <button className="glass-close project-close" type="button" onClick={requestClose} onMouseDown={keepFocus} aria-label={variant.close} title={variant.close} autoFocus>
                   <X size={22} strokeWidth={1.8} aria-hidden="true" />
                 </button>
               </header>

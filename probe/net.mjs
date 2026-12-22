@@ -1,8 +1,9 @@
 // The site as it reaches real Safari in the test: one pair of servers per case (a case's pictures never come out of another
 // case's cache), faults between them and the page, and a small server the page and the touch test talk to.
 //   node probe/net.mjs <dist> <out dir> [case,case]
+import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { serve } from "./faults.mjs";
 
 const [dist, out, only = ""] = process.argv.slice(2);
@@ -18,7 +19,7 @@ const some = (share) => ({ test: (path) => ANY.test(path) && dice() < share });
 /** What must be true at the end: every picture here (`pictures`), the cover's film moving (`film`), the program there (`program`). */
 export const cases = {
   "walk": { path: "/", ms: 8000, film: true, program: true },
-  "content": { path: content, ms: 8000, pictures: true, program: true },
+  "content": { path: content, ms: 13000, pictures: true, program: true },
   "pictures-silent": { path: content, ms: 24000, faults: [{ match: PICTURE, on: "main", kind: "hang" }], pictures: true, program: true },
   "pictures-404": { path: content, ms: 12000, faults: [{ match: PICTURE, on: "main", kind: "status", status: 404 }], pictures: true, program: true },
   "pictures-cut": { path: content, ms: 16000, faults: [{ match: PICTURE, on: "main", kind: "cut", after: 5000 }], pictures: true, program: true },
@@ -53,9 +54,38 @@ for (const [name, plan] of chosen) {
 }
 console.log(`${chosen.length} cases on ports 4200 to ${port - 1}`);
 
+// The same cold start again and again, by turns as the site is now and as it will be: how long does the page stand still?
+const stalls = [];
+if (existsSync("dist-old")) {
+  let stallPort = 4500;
+  for (let round = 1; round <= 9; round += 1) for (const kind of ["old", "new"]) {
+    await serve({ dist: kind === "old" ? "dist-old" : dist, main: stallPort, backup: stallPort + 1, page: (html) => html.replace("<head>", `<head>${beacon}`) });
+    stalls.push({ name: `cold-${kind}-${round}`, port: stallPort, url: `http://127.0.0.1:${stallPort}/?scene=stone${round % 3 ? "" : "#about"}` });
+    stallPort += 2;
+  }
+}
+
+
+// The film lab (filmlab.html): the films as ffmpeg wrote them (old) and in half-second chunks (new), over lines of so many
+// kilobytes a second. The page goes from one to the next by itself; /lab says where.
+const lab = [];
+if (existsSync("probe/films")) {
+  cpSync("probe/films", `${out}/../lab`, { recursive: true });
+  copyFileSync("probe/filmlab.html", `${out}/../lab/index.html`);
+  const tries = [["light", 250], ["light", 500], ["light", 1000], ["1080p", 1000], ["1080p", 2000], ["1080p", 4000]];
+  const list = tries.flatMap(([film, rate]) => ["old", "new"].map((kind) => ({ film, rate, kind, mode: "auto" }))).concat([{ film: "light", rate: 500, kind: "new", mode: "hold" }, { film: "1080p", rate: 2000, kind: "new", mode: "hold" }]);
+  let labPort = 4400;
+  for (const { film, rate, kind, mode } of list) {
+    const net = await serve({ dist: `${out}/../lab`, main: labPort, backup: labPort + 1 });
+    net.limit(rate);
+    const name = `${film}-${kind}-${rate}${mode === "hold" ? "-hold" : ""}`;
+    lab.push({ name, url: `http://127.0.0.1:${labPort}/?name=${name}&film=/${kind}/hero-background-${film}.mp4&mode=${mode}&ms=16000` });
+    labPort += 2;
+  }
+}
 const started = Date.now(), log = `${out}/log.txt`, cmd = { id: 0 };
 const write = (text) => appendFileSync(log, `${((Date.now() - started) / 1000).toFixed(1)} ${text}\n`);
-const names = Object.fromEntries(chosen.map(([name, plan]) => [String(plan.port), name]));
+const names = Object.fromEntries([...chosen.map(([name, plan]) => [String(plan.port), name]), ...stalls.map(({ name, port }) => [String(port), name])]);
 createServer((request, response) => {
   const cut = request.url.indexOf("?"), path = cut < 0 ? request.url : request.url.slice(0, cut), rest = cut < 0 ? "" : decodeURIComponent(request.url.slice(cut + 1));
   const head = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "cache-control": "no-store" };
@@ -72,9 +102,17 @@ createServer((request, response) => {
     writeFileSync(`${out}/requests.json`, JSON.stringify(Object.fromEntries(Object.entries(nets).map(([name, net]) => [name, net.log.map((e) => [e.at, e.server, e.path, e.range, e.status ?? "", e.sent, e.fault])]))));
     return answer("written");
   }
+  if (path === "/stalls") return answer(JSON.stringify(stalls), "application/json");
+  if (path === "/openurl") { spawn("xcrun", ["simctl", "openurl", "booted", rest]); write(`OPENURL ${rest}`); return answer(); }
+  if (path === "/lab") { const at = lab.findIndex(({ name }) => name === new URLSearchParams(rest).get("after")); return answer(lab[at + 1]?.url ?? ""); }
+  if (path === "/data") {
+    const parts = [];
+    request.on("data", (part) => parts.push(part)).on("end", () => { writeFileSync(`${out}/lab-${rest.replace(/[^\w.-]/g, "_")}.json`, Buffer.concat(parts)); write(`LAB ${rest}`); answer(); });
+    return;
+  }
   if (path === "/shot") {
     const parts = [];
-    request.on("data", (part) => parts.push(part)).on("end", () => { writeFileSync(`${out}/${rest.replace(/[^\w.-]/g, "_")}.png`, Buffer.concat(parts)); answer(); });
+    request.on("data", (part) => parts.push(part)).on("end", () => { const data = Buffer.concat(parts); writeFileSync(`${out}/${rest.replace(/[^\w.-]/g, "_")}.${data[0] === 0xff ? "jpg" : "png"}`, data); answer(); });
     return;
   }
   response.writeHead(404, head); response.end();

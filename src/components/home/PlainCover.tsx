@@ -16,7 +16,8 @@ export function PlainCover() {
   useLayoutEffect(() => {
     hero.querySelectorAll("[data-early]").forEach((words) => words.remove());
     hero.hidden = false;
-    return () => { hero.hidden = true; };
+    hero.style.touchAction = "auto"; // here the page scrolls by itself
+    return () => { hero.hidden = true; hero.style.touchAction = ""; };
   }, [hero]);
   useLayoutEffect(() => {
     const view = viewFor(pathname, hash);

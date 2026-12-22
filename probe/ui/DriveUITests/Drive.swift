@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 // Real touches on the site in Mobile Safari, photographed as the whole screen. Pages after the first are opened by the page
@@ -19,7 +20,8 @@ final class Drive: XCTestCase {
     func run(_ js: String, wait seconds: UInt32 = 3) { get("/run?" + encoded(js)); sleep(seconds) }
 
     func shot(_ name: String) {
-        let data = XCUIScreen.main.screenshot().pngRepresentation
+        let picture = XCUIScreen.main.screenshot()
+        let data = picture.image.jpegData(compressionQuality: 0.85) ?? picture.pngRepresentation
         if let url = URL(string: "\(log)/shot?\(encoded(name))") {
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
@@ -34,7 +36,7 @@ final class Drive: XCTestCase {
     func open(_ full: String) {
         note("open \(full)")
         if started { get("/go?" + encoded(full)); return }
-        if #available(iOS 16.4, *) { XCUIDevice.shared.system.open(URL(string: full)!) }
+        if #available(iOS 16.4, *) { XCUIDevice.shared.system.open(URL(string: full)!) } else { get("/openurl?" + encoded(full)); sleep(6); safari.activate() }
         started = true
     }
 
@@ -82,6 +84,8 @@ final class Drive: XCTestCase {
             }
         }
         get("/requests")
+        // The film lab goes from case to case by itself.
+        if part != "walk", let data = get("/lab?after="), let first = String(data: data, encoding: .utf8), !first.isEmpty { open(first); sleep(245) }
         note("end")
     }
 
@@ -106,6 +110,12 @@ final class Drive: XCTestCase {
         run("location.hash = '#honors'", wait: 5); shot("w13-honors")
         note("home button"); XCUIDevice.shared.press(.home); sleep(8); safari.activate(); sleep(3); shot("w14-back-from-home-screen")
         run("location.hash = '#home'", wait: 6); shot("w15-cover-again")
+        // Out of Safari and back to the cover, as often as it takes to see its film stand still.
+        for index in 0..<3 {
+            run("location.hash = '#about'", wait: 3)
+            note("home button"); XCUIDevice.shared.press(.home); sleep(6); safari.activate(); sleep(2)
+            run("location.hash = '#home'", wait: 9); shot("w15-cover-again-\(index)")
+        }
         note("home button"); XCUIDevice.shared.press(.home); sleep(20); safari.activate(); sleep(4); shot("w16-cover-after-20-s-away")
         run("location.href = 'http://127.0.0.1:8123/other'", wait: 5)
         run("history.back()", wait: 6); shot("w17-back-from-another-page")
@@ -113,7 +123,7 @@ final class Drive: XCTestCase {
         run("history.back()", wait: 6); shot("w19-back-again")
         run("location.hash = '#about'", wait: 5)
         for index in 0..<6 { if tap("Domain randomization", wait: 3, scrollTries: 0) { shot("w20-scene-\(index)") } }
-        XCUIDevice.shared.orientation = .landscapeLeft; sleep(5); shot("w21-landscape")
+        XCUIDevice.shared.orientation = .landscapeLeft; sleep(5); shot("w21-landscape"); sleep(4); shot("w21-landscape-later")
         run("location.hash = '#publications'", wait: 5); shot("w22-landscape-publications")
         run("location.hash = '#home'", wait: 6); shot("w23-landscape-cover")
         XCUIDevice.shared.orientation = .portrait; sleep(5); shot("w24-portrait-cover")

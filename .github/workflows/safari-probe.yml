@@ -11,7 +11,7 @@ permissions:
 jobs:
   ios:
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 75
+    timeout-minutes: 95
     strategy:
       fail-fast: false
       matrix:
@@ -21,13 +21,14 @@ jobs:
           - { name: ios26-ipad, runner: macos-26, ios: "26.2", device: "iPad mini (A17 Pro)", part: walk }
           - { name: ios18-se, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: all }
           - { name: ios16-iphone8, runner: macos-15, ios: "16.4", device: "iPhone 8", part: all }
+          - { name: ios15-iphone8, runner: macos-15, ios: "15.5", device: "iPhone 8", part: all }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: bash probe/run-ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "${{ matrix.part }}"
-        timeout-minutes: 70
+        timeout-minutes: 90
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -46,8 +47,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - run: git fetch --depth 1 origin 3c16fca951c1d6e0def2348aa9fe7c2a116f32b8
       - run: bash probe/run-mac.sh
-        timeout-minutes: 40
+        timeout-minutes: 42
       - uses: actions/upload-artifact@v4
         if: always()
         with:

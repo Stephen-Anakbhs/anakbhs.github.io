@@ -74,6 +74,7 @@ function createPainter(canvas: HTMLCanvasElement, onLost: () => void) {
   canvas.addEventListener("webglcontextlost", handleLost);
   canvas.addEventListener("webglcontextrestored", handleRestored);
   return {
+    lost: () => lost || gl.isContextLost(),
     /** False when there is no context to draw with right now. */
     draw(source: Source, width: number, height: number) {
       if (lost) return false;
@@ -142,6 +143,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     let announced = false;
     let lastSeen = -1;
     let lastProgress = 0;
+    let lastTick = 0;
     // The film opens by fading in from nothing, so the poster stays until there is something to see.
     const announce = (time: number) => {
       if (announced || disposed || time < 0.4) return;
@@ -153,19 +155,26 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       announced = false;
       setPlaying(false);
     };
+    // A context that is not given back after a while is gone for good: the film gets another canvas.
+    const onLost = () => {
+      giveUp();
+      window.setTimeout(() => { if (!disposed && onScreen()) prepareSurface(); }, 3000);
+    };
     const onScreen = () => inView && activeNow.current && !document.hidden && getView() === "content";
     const wanted = () => onScreen() && !refused && !unreadable;
 
     // A canvas keeps its WebGL context for life and the page may only hold a few at once, so each film gets its
     // own canvas when it is about to play and gives the context back when it goes.
     const prepareSurface = () => {
-      if (painter) return true;
+      if (painter && !painter.lost()) return true;
+      painter?.release();
+      surface?.remove();
       surface = document.createElement("canvas");
       surface.className = "transparent-video-canvas";
       surface.setAttribute("aria-hidden", "true");
       surface.dataset.liquidIgnore = "";
       box.insertBefore(surface, element);
-      painter = createPainter(surface, giveUp);
+      painter = createPainter(surface, onLost);
       if (painter) return true;
       surface.remove();
       surface = null;
@@ -223,13 +232,14 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       // Some in-app browsers neither play nor refuse: go by progress, not by the promise. A film still arriving
       // is not a refusal.
       const now = performance.now();
-      if (time !== lastSeen || film.waiting()) {
+      if (time !== lastSeen || film.waiting() || now - lastTick > 1500) { // or the whole page stood still
         lastSeen = time;
         lastProgress = now;
       } else if (now - lastProgress > 4000) {
         refuse();
         return;
       }
+      lastTick = now;
       // A browser that stops reporting frames for a video it thinks nobody sees still advances the clock.
       const quiet = now - lastCallback > 400;
       if (freshFrame || (quiet && time !== lastTime)) {
@@ -290,11 +300,13 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     screen.observe(box);
     vicinity.observe(box);
     const stopView = onViewChange(sync);
-    const gestures = ["touchend", "pointerup", "keydown"];
+    const gestures = ["touchend", "click", "keydown"]; // what counts as the visitor's own doing
+    // Told late, it may be playing again: after a rest that ended at once.
+    const onPause = () => { if (element.paused) stopLoop(); };
     document.addEventListener("visibilitychange", sync);
     window.addEventListener("pageshow", sync);
     for (const name of gestures) window.addEventListener(name, onTouch, { passive: true });
-    element.addEventListener("pause", stopLoop);
+    element.addEventListener("pause", onPause);
     return () => {
       disposed = true;
       syncRef.current = () => {};
@@ -305,7 +317,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       document.removeEventListener("visibilitychange", sync);
       window.removeEventListener("pageshow", sync);
       for (const name of gestures) window.removeEventListener(name, onTouch);
-      element.removeEventListener("pause", stopLoop);
+      element.removeEventListener("pause", onPause);
       stopLoop();
       decoding?.abort();
       film.close();

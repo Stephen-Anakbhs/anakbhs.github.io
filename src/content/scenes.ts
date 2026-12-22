@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { watchFonts } from "../lib/fonts";
 import { inLookEditor } from "../lib/lookEditor";
 import { fetchNow, pictureAt, seek, standIn } from "../lib/pictures";
 
@@ -83,7 +84,10 @@ export function applyScene(scene: Scene = current) {
   root.style.setProperty("--scene-base", scene.base);
   root.style.setProperty("--scene-glass", scene.glass);
   if (scene.headingFont === "system") root.style.removeProperty("--scene-heading-font");
-  else root.style.setProperty("--scene-heading-font", `"${scene.headingFont}", var(--font-heading)`);
+  else {
+    root.style.setProperty("--scene-heading-font", `"${scene.headingFont}", var(--font-heading)`);
+    watchFonts();
+  }
   root.style.colorScheme = scene.mode;
   glassListeners.forEach((listener) => listener(scene));
 }

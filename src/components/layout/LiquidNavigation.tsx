@@ -93,7 +93,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
     return () => preference.removeEventListener("change", update);
   }, []);
 
-  const positionLens = useCallback(() => {
+  const positionLens = useCallback((barChanged = false) => {
     const active = nav.current?.querySelector<HTMLElement>('a[aria-current]');
     if (!active) {
       spring.current?.jump({ left: spring.current.get().left, width: 0 });
@@ -103,7 +103,8 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
     const next = { left: active.offsetLeft, width: active.offsetWidth };
     // Resize notifications must not cancel a spring already heading to these bounds.
     if (destination.current?.left === next.left && destination.current.width === next.width) return;
-    const immediate = !destination.current || reduceMotion;
+    // It crosses the bar to another destination; when the bar itself changes, the labels are in place at once, and so is it.
+    const immediate = !destination.current || reduceMotion || barChanged;
     destination.current = next;
     if (immediate) spring.current?.jump(next);
     else spring.current?.to(next);
@@ -115,7 +116,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
 
   useEffect(() => {
     if (!nav.current) return;
-    const observer = new ResizeObserver(() => positionLens());
+    const observer = new ResizeObserver(() => positionLens(true));
     observer.observe(nav.current);
     return () => { observer.disconnect(); spring.current?.stop(); };
   }, [positionLens]);

@@ -4,7 +4,7 @@
 // h2: true serves HTTP/2 over TLS as the real hosts do (own certificate: ignoreHTTPSErrors), all requests of a page on one line
 // kinds: drop (h2: the whole connection is cut, all that travels on it with it) · freeze (h2: this connection falls silent for good) · hang (accepts, never answers) · mute (headers, then nothing) · reset (connection dropped) ·
 //        cut (stops after `after` bytes and drops the line) · stall (stops after `after` bytes, line stays open) ·
-//        updated (a whole file, but another one than the page expects) · status (answers `status`) · html (200 with a web page) · wrong (right length, other bytes)
+//        short (six tenths of it, ending as if it were whole) · updated (a whole file, but another one than the page expects) · status (answers `status`) · html (200 with a web page) · wrong (right length, other bytes)
 // net.limit(kilobytes a second, main and backup share it), net.log: every request
 import { createServer } from "node:http";
 import { createSecureServer } from "node:http2";
@@ -71,9 +71,10 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
       // the build names the real backup host; here it is the second port
       if (!realBackup && /\.(html|js)$/.test(file)) body = Buffer.from(body.toString("utf8").replaceAll("https://renjun-media.pages.dev", `${scheme}://127.0.0.1:${backup}`));
       if (/\.html$/.test(file)) body = Buffer.from(page(body.toString("utf8")));
-      const made = `${file} ${statSync(file).mtimeMs}`;
+      const made = `${file} ${/\.html$/.test(file) ? body.length + createHash("sha1").update(body).digest("hex") : statSync(file).mtimeMs}`;
       if (!tags.has(made)) tags.set(made, `"${createHash("sha1").update(body).digest("hex").slice(0, 16)}"`);
       if (fault?.kind === "wrong") { body = Buffer.from(body); for (let i = Math.floor(body.length * 0.3); i < body.length; i += 1) body[i] = (body[i] + 91) & 255; }
+      if (fault?.kind === "wrong all") body = Buffer.alloc(body.length, 7);
       if (fault?.kind === "updated") body = Buffer.concat([body, Buffer.alloc(16)]);
       const headers = { ...base, "content-type": TYPES[extname(file).toLowerCase()] ?? "application/octet-stream", "cache-control": server === "main" ? "max-age=600" : "public, max-age=31536000, immutable", etag: tags.get(made) };
       if (status === 200 && request.headers["if-none-match"] === tags.get(made)) { response.writeHead(304, headers); response.end(); entry.status = 304; return; }
@@ -85,12 +86,13 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
         body = body.subarray(from, to + 1);
         status = 206;
       } else if (text.test(file) && /gzip/.test(request.headers["accept-encoding"] ?? "")) {
-        const key = `${file} ${statSync(file).mtimeMs}${fault ? "!" : ""}`;
+        const key = `${made}${fault ? "!" : ""}`;
         if (!zipped.has(key)) zipped.set(key, gzipSync(body));
         body = zipped.get(key);
         headers["content-encoding"] = "gzip";
       }
-      headers["content-length"] = body.length;
+      if (fault?.kind === "short") { body = body.subarray(0, Math.floor(body.length * 0.6)); } // ends as if that were all of it, and does not say how long it is
+      else headers["content-length"] = body.length;
       entry.status = status;
       entry.size = body.length;
       response.writeHead(status, headers);

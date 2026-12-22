@@ -3,7 +3,8 @@
 //   /<version>/<path>  a picture, film or font by the first ten hex digits of its SHA-256
 //   /a/<path>          a file of the build, whose name changes with its contents
 // scripts/backup.mjs puts a copy of the site here with every update. Should the site be ahead of the copy, the file
-// is fetched from the site, compared with the version asked for, and kept for the next visitor.
+// is fetched from the site, compared with the version asked for, and kept for the next visitor. A page opened before
+// an update asks for versions that are gone: it gets the file as it is now, and sees that by its digest.
 const SITE = "https://renjun.one";
 const ADDRESS = /^\/([0-9a-f]{10}|a)(\/(?:media|fonts|assets)\/[\w@./-]+)$/;
 const COMMON = {
@@ -16,6 +17,7 @@ const COMMON = {
   "X-Robots-Tag": "noindex",
 };
 const FOR_GOOD = "public, max-age=31536000, immutable";
+const NOT_AT_ALL = "no-store";
 const sizes = {}; // of the copy's files, in bytes: filled in by scripts/backup.mjs (the copy itself does not tell)
 
 /** From the copy. */
@@ -33,12 +35,13 @@ async function fetched(version, path, url, context) {
   const type = response.headers.get("Content-Type") ?? "";
   if (!response.ok || type.startsWith("text/html")) return null;
   const bytes = await response.arrayBuffer();
+  let same = true;
   if (version !== "a") {
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-    if (Array.from(digest.subarray(0, 5), (byte) => byte.toString(16).padStart(2, "0")).join("") !== version) return null;
+    same = Array.from(digest.subarray(0, 5), (byte) => byte.toString(16).padStart(2, "0")).join("") === version;
   }
-  const file = new Response(bytes, { headers: { "Content-Type": type, "Content-Length": String(bytes.byteLength), "Cache-Control": FOR_GOOD } });
-  context.waitUntil(caches.default.put(key, file.clone()));
+  const file = new Response(bytes, { headers: { "Content-Type": type, "Content-Length": String(bytes.byteLength), "Cache-Control": same ? FOR_GOOD : NOT_AT_ALL } });
+  if (same) context.waitUntil(caches.default.put(key, file.clone()));
   return file;
 }
 
@@ -73,9 +76,9 @@ export default {
     const [, version, path] = ADDRESS.exec(url.pathname) ?? [];
     const known = path && !path.includes("..") && (request.method === "GET" || request.method === "HEAD");
     const file = known ? await own(env, url) ?? await fetched(version, path, url, context).catch(() => null) : null;
-    if (!file) return new Response("Not here.\n", { status: 404, headers: { ...common, "Cache-Control": "no-store" } });
+    if (!file) return new Response("Not here.\n", { status: 404, headers: { ...common, "Cache-Control": NOT_AT_ALL } });
 
-    const headers = new Headers({ ...common, "Content-Type": file.headers.get("Content-Type") ?? "application/octet-stream", "Cache-Control": FOR_GOOD, "Accept-Ranges": "bytes" });
+    const headers = new Headers({ ...common, "Content-Type": file.headers.get("Content-Type") ?? "application/octet-stream", "Cache-Control": file.headers.get("Cache-Control") === NOT_AT_ALL ? NOT_AT_ALL : FOR_GOOD, "Accept-Ranges": "bytes" });
     const size = sizes[url.pathname] ?? Number(file.headers.get("Content-Length"));
     // Films are read in parts, and an iPhone plays none from a server that does not hand out parts.
     const asked = size ? /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("Range") ?? "") : null;

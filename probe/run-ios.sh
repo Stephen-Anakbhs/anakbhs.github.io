@@ -27,7 +27,7 @@ if [ -z "$RT" ]; then
 fi
 if [ -z "$RT" ]; then
   brew install xcodesorg/made/xcodes 2>&1 | tail -1
-  limit 1500 xcodes runtimes install "iOS $WANT" 2>&1 | tail -5
+  limit 1500 sudo xcodes runtimes install "iOS $WANT" 2>&1 | tail -5
   RT=$(pick)
 fi
 xcrun simctl list runtimes | tee "$OUT/runtimes.txt"
@@ -46,7 +46,7 @@ xcrun simctl boot "$UDID"; limit 400 xcrun simctl bootstatus "$UDID" -b >/dev/nu
 say "booted"
 walk() {
   rm -rf "$OUT/result.xcresult"
-  ( cd probe/ui && TEST_RUNNER_PART="$PART" limit 2100 xcodebuild test -project Drive.xcodeproj -scheme Drive \
+  ( cd probe/ui && TEST_RUNNER_PART="$PART" limit 2900 xcodebuild test -project Drive.xcodeproj -scheme Drive \
       -destination "platform=iOS Simulator,id=$UDID" -resultBundlePath "$OUT/result.xcresult" CODE_SIGNING_ALLOWED=NO 2>&1 \
       | tee "$OUT/xcodebuild.txt" | grep -E "STEP|error:|Test Case|\*\* TEST|failed|Failed" | cut -c1-220 | tail -200 ) || say "ui test ended $?"
 }

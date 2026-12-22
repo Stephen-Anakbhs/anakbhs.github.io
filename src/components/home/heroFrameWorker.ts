@@ -12,7 +12,7 @@ export type HeroFrameMessage = {
 type Command = { type: 'start'; src: string; start: number; capacity: number } | { type: 'next' };
 const worker = self as unknown as {
   onmessage: (event: MessageEvent<Command>) => void;
-  postMessage(message: HeroFrameMessage | { error: string; final: boolean }, transfer?: Transferable[]): void;
+  postMessage(message: HeroFrameMessage | { error: string; final: boolean } | 'bytes', transfer?: Transferable[]): void;
 };
 /** The film itself cannot be read here; any other failure is the line's. */
 class Unreadable extends Error {}
@@ -28,9 +28,21 @@ worker.onmessage = ({ data }) => {
   });
 };
 
+/** Tells the page that something is arriving, however long the next frame takes. */
+const fetchAloud: typeof fetch = async (request, init) => {
+  const response = await fetch(request, init);
+  let told = 0;
+  const aloud = new TransformStream<Uint8Array, Uint8Array>({ transform(part, out) {
+    if (performance.now() - told > 500) { told = performance.now(); worker.postMessage('bytes'); }
+    out.enqueue(part);
+  } });
+  return response.body ? new Response(response.body.pipeThrough(aloud), response) : response;
+};
+
 async function decode(src: string, start: number) {
   if (typeof VideoDecoder === 'undefined') throw new Unreadable('Worker VideoDecoder is not supported');
   const input = new Input({ formats: [MP4], source: new UrlSource(src, {
+    fetchFn: fetchAloud,
     maxCacheSize: 16 * 1024 * 1024,
     getRetryDelay: attempt => attempt < 2 ? 0.5 : null,
   }) });
