@@ -208,7 +208,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       clearTimeout(captureTimer);
       captureTimer = window.setTimeout(recapture, 400);
     };
-    // Where the wallpaper is in the snapshot (Safari), nothing else tells the lens of a new scene or look.
+    // Where the wallpaper is in the snapshot (?lens=photo), nothing else tells the lens of a new scene or look.
     const root = document.documentElement;
     let scene = root.dataset.scene, look = root.dataset.look;
     const sceneObserver = liveBackdrop ? null : new MutationObserver(() => {

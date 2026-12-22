@@ -11,18 +11,16 @@ import { getView } from "../../lib/siteView";
 // stands (crossfading scenes and the calm reading lane included) and any reading sheet. liquid-gl asks
 // only for the part the lens can reach, and only when that part has changed.
 //
-// Safari, and every browser on an iPhone or iPad (all WebKit), keeps the earlier way instead: one photograph
-// with the wallpaper in it, taken again when a picture arrives or the scene changes. Following the wallpaper
-// puts a small canvas into the lens's texture on each scrolled frame, and WebKit answers that call from its
-// GPU process. On a cloud Mac (macOS 26.7, Safari 27.2, 2026-12-22) the first such call of a cold page
-// waited out WebKit's 15 s limit, WebKit restarted the GPU process, and the page stood still for 15 s
-// several times over; the photograph makes no such call and scrolled without a stall. Not seen on a real
-// Mac, where nobody has looked. `?lens=live` and `?lens=photo` choose by hand.
+// Every browser follows the wallpaper this way. The earlier way (one photograph with the wallpaper in it,
+// taken again when a picture arrives or the scene changes) stays behind `?lens=photo`, to compare the two on
+// a machine that misbehaves. Following the wallpaper puts a small canvas into the lens's texture on each
+// scrolled frame; on a cloud Mac (macOS 26.7, Safari 27.2, 2026-12-22) that took 1–3 ms and both ways
+// scrolled at 57–60 frames a second. The same Mac stood still for 15 s at a time in its first minutes
+// after starting, on the build from before this module as much as on this one: its GPU process, not the
+// page. No real Mac or iPhone has been looked at.
 function detectLiveBackdrop() {
   if (typeof window === "undefined") return true;
-  const asked = new URLSearchParams(location.search).get("lens");
-  if (asked === "live" || asked === "photo") return asked === "live";
-  return !(/AppleWebKit/i.test(navigator.userAgent) && !/(?:Chrome|Chromium)\/|Android/i.test(navigator.userAgent));
+  return new URLSearchParams(location.search).get("lens") !== "photo";
 }
 
 /** Whether the lens follows the wallpaper live (this module) or finds it in its photograph of the page. */
