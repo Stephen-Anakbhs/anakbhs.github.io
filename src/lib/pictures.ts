@@ -27,12 +27,12 @@ const AVIF = "data:image/avif;base64,AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAAXB
 const avifOf = (path: string) => path.replace(/\.(webp|png|jpe?g)$/, ".avif");
 const later = (work: () => void) => { if ("requestIdleCallback" in window) window.requestIdleCallback(work, { timeout: 4000 }); else setTimeout(work, 1200); };
 
-/** Whether the browser can draw what lies at this address. */
-function looks(url: string) {
+/** Whether the browser can draw what lies at this address; `late` if it has not said so after a while. */
+function looks(url: string, late = true) {
   return new Promise<boolean>((resolve) => {
     const image = new Image();
     // A tab in the background may put this off for as long as it likes: then the page takes the picture as it is.
-    const timer = window.setTimeout(resolve, 6000, true);
+    const timer = window.setTimeout(resolve, 6000, late);
     const answer = (seen: boolean) => { window.clearTimeout(timer); resolve(seen); };
     image.onload = () => {
       if (!image.naturalWidth) return answer(false);
@@ -70,7 +70,9 @@ async function bring(path: string, waiting: () => void): Promise<string> {
       URL.revokeObjectURL(url);
       await forget(file);
     }
-    const { blob, exact } = await deliver(file, waiting);
+    const got = await deliver(file, waiting, () => looks(here(file), false));
+    if (!got) return here(file);
+    const { blob, exact } = got;
     const url = URL.createObjectURL(blob);
     if (await looks(url)) {
       if (exact) later(() => void keep(file, blob));
@@ -144,7 +146,7 @@ function run(errand: Errand) {
     if (errand.heavy) heavy -= 1; else light -= 1;
     schedule();
   };
-  void bring(errand.path, letGo).then((url) => {
+  void bring(errand.path, letGo).catch((error: unknown) => { fault(error); return errand.path; }).then((url) => {
     arrived.set(errand.path, url);
     errands.delete(errand.path);
     letGo();

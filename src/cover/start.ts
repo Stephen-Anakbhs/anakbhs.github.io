@@ -49,6 +49,14 @@ function fetchPoster() {
     void (tries % 2 ? Promise.resolve() : pause(WAITS[Math.min(tries / 2, WAITS.length - 1)])).then(() => { photo.src = tries % 2 ? there(file) : `${here(file)}&r=${tries}`; });
   });
   photo.src = here(file);
+  // A request that is never answered says nothing: the second server is asked as well, unless the film shows by then.
+  window.setTimeout(() => {
+    if (photo.naturalWidth || cover.showing) return;
+    const other = new Image();
+    other.crossOrigin = "anonymous";
+    other.onload = () => { if (!photo.naturalWidth) photo.src = other.src; };
+    other.src = there(file);
+  }, 6000);
 }
 
 function createPlayer(refuse: (reason: string) => void) {

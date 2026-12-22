@@ -153,8 +153,11 @@ function round(file: Wanted, held: Held, tries: number, rest: Rest, waiting?: ()
   });
 }
 
-/** Resolves with the file, however long that takes; waiting is called when it takes longer than it should. */
-export async function deliver(file: Wanted, waiting?: () => void): Promise<Delivered> {
+/** Resolves with the file, however long that takes; `waiting` is called when it takes longer than it should. After two
+ * rounds in vain, and after each further one, `otherwise` may have another way to it: then there is nothing to deliver. */
+export function deliver(file: Wanted, waiting?: () => void): Promise<Delivered>;
+export function deliver(file: Wanted, waiting: () => void, otherwise: () => Promise<boolean>): Promise<Delivered | null>;
+export async function deliver(file: Wanted, waiting?: () => void, otherwise?: () => Promise<boolean>) {
   let held = nothing;
   let odd = 0; // rounds that ended with a whole file of another size
   const type = typeOf(file.path);
@@ -162,6 +165,10 @@ export async function deliver(file: Wanted, waiting?: () => void): Promise<Deliv
   const took = (tries: number) => `${Math.round((performance.now() - asked) / 1000)} s, ${tries} round${tries > 1 ? "s" : ""}`;
   for (let tries = 0; ; tries++) {
     if (tries === 3) report(file.path, `not here yet: ${took(tries)}`);
+    if (tries > 1 && await otherwise?.()) {
+      report(file.path, `only the browser itself could fetch it: ${took(tries)}`);
+      return null;
+    }
     if (tries) {
       waiting?.();
       await pause(WAITS[Math.min(tries, WAITS.length - 1)]);
