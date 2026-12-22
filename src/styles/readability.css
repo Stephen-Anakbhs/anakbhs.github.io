@@ -39,7 +39,8 @@ html[data-look="calm"] .backdrop-calm { opacity: var(--calm-strength, 1); }
 
 /* Sheets: one thin standard material per section, behind everything below its heading (About: portrait, text
    and social row; Projects and Honors: the photos too); the glass heading stays outside on the wallpaper.
-   The sheet is a pseudo-element, so glass controls inside still sample the real backdrop.
+   The sheet is a pseudo-element, so glass controls inside still sample the real backdrop. What it shows of the
+   wallpaper is a picture filtered once (.sheet-picture, lib/sheetPictures.ts) instead of a live filter where there is one.
    --sheet-blur and --sheet-alpha come from the dashboard (清晰度 / 透明度 per scene). */
 .section-body { position: relative; }
 html[data-look="sheets"] .section-body { isolation: isolate; }
@@ -54,22 +55,49 @@ html[data-look="sheets"] .section-body::before {
   background: rgba(246, 247, 248, var(--sheet-alpha, 0.4));
   border: 1px solid rgba(255, 255, 255, 0.6);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 18px 40px -26px rgba(22, 26, 32, 0.32);
-  -webkit-backdrop-filter: blur(var(--sheet-blur, 20px)) saturate(150%);
-  backdrop-filter: blur(var(--sheet-blur, 20px)) saturate(150%);
+  --sheet-filter: blur(var(--sheet-blur, 20px)) saturate(150%);
+  -webkit-backdrop-filter: var(--sheet-filter);
+  backdrop-filter: var(--sheet-filter);
   pointer-events: none;
   animation: sheet-in 420ms ease both;
 }
+html[data-look="sheets"] .section-body[data-sheet-picture][data-near]::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* The filtered wallpaper under a sheet: as large as the window and fixed to it like .site-backdrop, cut to the
+   sheet's shape. In front of the wallpaper, behind the sheet's own fill. */
+.sheet-picture { display: none; }
+html[data-look="sheets"] .sheet-picture {
+  display: block;
+  position: absolute;
+  inset: -30px -34px;
+  z-index: -2;
+  clip-path: inset(0 round 30px);
+  pointer-events: none;
+  animation: sheet-in 420ms ease both;
+}
+.sheet-picture > img {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+}
+.sheet-picture > img[data-entering] { animation: scene-in 700ms ease both; }
+.section-body:not([data-near]) > .sheet-picture > img { visibility: hidden; }
 @keyframes sheet-in { from { opacity: 0; } }
 
 @media (max-width: 640px) {
   html[data-look="sheets"] .section-body::before { inset: -18px -12px; border-radius: 22px; }
+  html[data-look="sheets"] .sheet-picture { inset: -18px -12px; clip-path: inset(0 round 22px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .backdrop-calm { transition: none; }
-  html[data-look="sheets"] .section-body::before { animation: none; }
+  html[data-look="sheets"] .section-body::before, html[data-look="sheets"] .sheet-picture { animation: none; }
+  .sheet-picture > img[data-entering] { animation-duration: 1ms; }
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  html[data-look="sheets"] .section-body::before { display: none; }
+  html[data-look="sheets"] .section-body::before, html[data-look="sheets"] .sheet-picture { display: none; }
 }

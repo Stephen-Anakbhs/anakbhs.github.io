@@ -83,7 +83,7 @@ html body:has(.site-backdrop) { background: transparent; }
 }
 
 @media (forced-colors: active) {
-  .site-backdrop { display: none; }
+  .site-backdrop, .sheet-picture > img { display: none; }
   .site-shell { --text: CanvasText; --muted: CanvasText; --dim: CanvasText; --line: CanvasText; --accent: LinkText; color: CanvasText; background: Canvas; }
   .site-shell .publication-info .publication-award,
   .site-shell .awards-list .award-gold strong { color: CanvasText; }

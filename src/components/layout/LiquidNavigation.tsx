@@ -189,8 +189,9 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       void lens.current?.renderer?.captureSnapshot();
     };
     const onImageLoad = (event: Event) => {
-      // Where the lens follows the wallpaper live (lensBackdrop.ts) the wallpaper is not in the snapshot.
-      if (!(event.target instanceof HTMLImageElement) || event.target.closest(liveBackdrop ? 'dialog, .site-backdrop' : 'dialog')) return;
+      // Where the lens follows the wallpaper live (lensBackdrop.ts) the wallpaper is not in the snapshot;
+      // what the sheets show of it (.sheet-picture) never is.
+      if (!(event.target instanceof HTMLImageElement) || event.target.closest(liveBackdrop ? 'dialog, .sheet-picture, .site-backdrop' : 'dialog, .sheet-picture')) return;
       needsCapture = true;
       clearTimeout(captureTimer);
       captureTimer = window.setTimeout(recapture, 300);

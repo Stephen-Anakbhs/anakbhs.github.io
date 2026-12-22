@@ -133,7 +133,8 @@ export function keepLensBackdrop(lens: LiquidLens, lensElement: HTMLElement, onC
     if (!body) return null;
     const style = getComputedStyle(body, "::before");
     if (style.display === "none" || style.content === "none") return null;
-    const filter = style.backdropFilter || style.getPropertyValue("-webkit-backdrop-filter") || "";
+    // Not the backdrop-filter itself: a sheet that shows a picture filtered once (sheetPictures.ts) has none.
+    const filter = style.getPropertyValue("--sheet-filter");
     return {
       blur: parseFloat(/blur\(([\d.]+)px\)/.exec(filter)?.[1] ?? "0") || 0,
       saturate: /saturate\(([\d.]+%?)\)/.exec(filter)?.[1] ?? "1",

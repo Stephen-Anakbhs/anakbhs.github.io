@@ -381,8 +381,10 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       const ghost = hero.dataset.cover === "lift";
       if (ghost) hero.dataset.cover = "ghost";
       if (section) popIn(section.querySelectorAll<HTMLElement>(POP_IN), 1.22);
-      document.querySelector(".site-backdrop")?.animate({ transform: ["scale(1.08)", "none"] },
-        { duration: closeMotion.duration + 200, easing: closeMotion.easing });
+      // The wallpaper settles, and with it what the sheets show of it.
+      for (const wallpaper of document.querySelectorAll(".site-backdrop, .sheet-picture > img")) {
+        wallpaper.animate({ transform: ["scale(1.08)", "none"] }, { duration: closeMotion.duration + 200, easing: closeMotion.easing });
+      }
       if (ghost) fadeOut(canvas, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(1.04)" }], finished);
       else finished();
     };
@@ -657,7 +659,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       syncInput();
     };
     const onImageLoad = (event: Event) => {
-      if (event.target instanceof HTMLImageElement && event.target.closest("main")) snapshot = null;
+      if (event.target instanceof HTMLImageElement && event.target.closest("main") && !event.target.closest(".sheet-picture")) snapshot = null;
     };
 
     // Wheel and touch-move listeners that can cancel scrolling make every scroll wait for the

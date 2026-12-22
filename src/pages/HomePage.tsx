@@ -9,6 +9,7 @@ import { ProjectGallery } from "../components/portfolio/ProjectGallery";
 import { PublicationList } from "../components/research/PublicationList";
 import { GlassSurface } from "../components/ui/GlassSurface";
 import { InlineText } from "../components/ui/InlineText";
+import { SectionBody } from "../components/ui/SectionBody";
 import { SectionHeading } from "../components/ui/SectionHeading";
 import { site } from "../content/site";
 
@@ -23,7 +24,7 @@ export function HomePage() {
 
       <section className="page-section news-section" id="news" data-nav-section="about">
         <SectionHeading title="News" />
-        <div className="section-body">
+        <SectionBody>
         <ul className="news-list">
           {site.news.map((item) => (
             <li key={`${item.date}-${item.href}`}>
@@ -37,14 +38,14 @@ export function HomePage() {
             </li>
           ))}
         </ul>
-        </div>
+        </SectionBody>
       </section>
 
       <section className="page-section publication-section" id="publications" data-nav-section="publications">
         <div className="section-inner">
           <span id="research" className="anchor-alias" aria-hidden="true" />
           <SectionHeading title="Selected Publications" />
-          <div className="section-body">
+          <SectionBody>
           <PublicationList publications={site.publications.filter((publication) => publication.selected)} />
           <div className="publication-index-link">
             <GlassSurface tone="light">
@@ -53,42 +54,42 @@ export function HomePage() {
               </Link>
             </GlassSurface>
           </div>
-          </div>
+          </SectionBody>
         </div>
       </section>
 
       <section className="page-section image-showcase" id="projects" data-nav-section="projects">
         <SectionHeading title="Projects" />
-        <div className="section-body media-body"><ProjectGallery items={site.showcase} /></div>
+        <SectionBody className="media-body"><ProjectGallery items={site.showcase} /></SectionBody>
       </section>
 
       <section className="page-section experience-section" id="experience" data-nav-section="about">
         <SectionHeading title="Experience" />
-        <div className="section-body"><CareerList items={site.experience.filter((item) => !item.hidden)} /></div>
+        <SectionBody><CareerList items={site.experience.filter((item) => !item.hidden)} /></SectionBody>
       </section>
 
       <section className="page-section education-section" id="education" data-nav-section="about">
         <SectionHeading title="Education" />
-        <div className="section-body"><CareerList items={site.education} /></div>
+        <SectionBody><CareerList items={site.education} /></SectionBody>
       </section>
 
       <section className="page-section awards-section" id="awards" data-nav-section="about">
         <SectionHeading title="Honors & Awards" />
-        <div className="section-body media-body">
+        <SectionBody className="media-body">
           <HonorsGallery honors={site.honors} />
           <AwardsList awards={site.awards} />
-        </div>
+        </SectionBody>
       </section>
 
       <section className="page-section membership-section" id="membership" data-nav-section="about">
         <SectionHeading title="Membership" />
-        <div className="section-body"><MembershipList items={site.memberships} /></div>
+        <SectionBody><MembershipList items={site.memberships} /></SectionBody>
       </section>
 
       {site.portfolio.length > 0 && (
         <section className="page-section portfolio-section" id="portfolio" data-nav-section="about">
           <SectionHeading title="Portfolio" />
-          <div className="section-body media-body"><ProjectGallery items={site.portfolio} kind="portfolio" /></div>
+          <SectionBody className="media-body"><ProjectGallery items={site.portfolio} kind="portfolio" /></SectionBody>
         </section>
       )}
 

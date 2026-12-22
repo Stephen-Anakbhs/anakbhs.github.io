@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type CSSProperties } from "react";
 import { Moon, Sun } from "lucide-react";
 import { getScene, nextScene, preloadScene, setScene, useScene, type Scene } from "../../content/scenes";
+import { wallpaperArrived } from "../../lib/sheetPictures";
 import { GlassSurface } from "../ui/GlassSurface";
 import { fullGlass } from "../ui/glassQuality";
 import { lensMap } from "../ui/lensMap";
@@ -18,8 +19,8 @@ export function SceneButton({ tone }: { tone: "light" | "dark" }) {
   // Pick and fetch the next scene ahead of the click, so the swap is a crossfade rather than a load;
   // centre the label under the control, or align it with the control's edge when it can't be centred.
   const prepare = () => {
-    upcoming.current ??= nextScene(getScene());
-    void preloadScene(upcoming.current);
+    const next = upcoming.current ??= nextScene(getScene());
+    void preloadScene(next).then(() => wallpaperArrived(next));
     const element = tooltip.current;
     if (!element?.parentElement) return;
     const anchor = element.parentElement.getBoundingClientRect();
