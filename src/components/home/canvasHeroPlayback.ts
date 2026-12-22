@@ -8,7 +8,7 @@ type Present = (frame: VideoFrame, endTime: number, item: HeroFrameMessage, draw
 /** The line's fault, not the film's: worth another try. */
 class LineError extends Error {}
 
-const SILENT = 12_000; // ms without a frame after which the line counts as lost
+const SILENT = 6000; // ms without a frame after which the line counts as lost
 let workerAt = workerUrl; // this site's own, or a copy fetched by hand once that one has failed
 
 /** Decode ahead off-thread, then hand over each original frame on its media timestamp. A line that fails or falls

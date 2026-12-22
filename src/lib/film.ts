@@ -73,6 +73,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
   let samples: [at: number, got: number][] = [];
   let timer = 0, grace = 0;
   let moves = 0, spoiled = 0;
+  let stuck = false, seen = -1, seenAt = 0; // playing, but its picture does not move; where it was, and since when
 
   const measure = () => {
     const now = performance.now();
@@ -167,12 +168,12 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
     if (closed || moving || !open) return;
     if (!wanted()) { rest(); return; }
     const now = measure();
-    if (!video.paused && video.readyState >= 3) { halt(); heldAt = 0; return; }
+    if (!video.paused && video.readyState >= 3 && !stuck) { halt(); heldAt = 0; return; }
     timer ||= window.setInterval(look, LOOK);
     if (video.error) return;
     const ready = enough(now);
     if (ready && (byItself || !hold?.())) { asked = true; play(); }
-    if (byItself ? video.readyState >= 3 : ready) return;
+    if (byItself ? video.readyState >= 3 && !stuck : ready) return;
     if (silent(now) && video.networkState === video.NETWORK_LOADING) { move(); return; }
     const light = paths[paths.length - 1];
     if (film.path !== light && grewAt > openedAt && now - openedAt > JUDGE && now - samples[0][0] > 1000 && outlook(Math.max(rate(), rate(700)) * CAUTION).wait > TOO_LONG) {
@@ -180,18 +181,24 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
       load();
     }
   };
-  /** It has run dry. A moment later it may be going again; if not, one rest. */
-  const dry = () => {
-    if (closed || moving || !open || !wanted() || grace || timer) return;
-    grace = window.setTimeout(() => {
-      grace = 0;
-      if (closed || moving || !wanted() || video.paused || video.readyState >= 3) return;
-      heldAt = performance.now();
-      samples = [];
-      if (!byItself) { asked = false; video.pause(); }
-      look();
-    }, 300);
+  /** It has run dry: one rest. */
+  const takeRest = () => {
+    if (closed || moving || !open || !wanted() || video.paused || timer) return;
+    heldAt = performance.now();
+    samples = [];
+    if (!byItself) { asked = false; video.pause(); }
+    look();
   };
+  /** It says that it has run dry; a moment later it may be going again. */
+  const dry = () => {
+    if (!grace && !timer) grace = window.setTimeout(() => { grace = 0; if (video.readyState < 3) takeRest(); }, 300);
+  };
+  // Not every browser says so (Firefox): the picture just stays where it is.
+  const pulse = window.setInterval(() => {
+    const now = performance.now();
+    if (video.paused || video.currentTime !== seen) { stuck = false; seen = video.currentTime; seenAt = now; }
+    else if (now - seenAt > 1000 && !stuck) { stuck = true; takeRest(); }
+  }, 500);
   const rest = () => {
     halt();
     asked = false;
@@ -220,7 +227,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
       if (open) look(); else load();
     },
     /** Whether it is the film that is waiting, not the browser that does not play it. */
-    waiting: () => moving || !asked || (video.networkState === video.NETWORK_LOADING && video.readyState < 4),
+    waiting: () => moving || !asked || (video.networkState === video.NETWORK_LOADING && (video.readyState < 4 || (stuck && video.currentTime > 0.1))),
     /** Whether it needs the line to itself. */
     hungry() {
       if (closed || moving || !open || !wanted() || video.networkState !== video.NETWORK_LOADING) return false;
@@ -232,6 +239,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
     close() {
       closed = true;
       halt();
+      window.clearInterval(pulse);
       for (const [name, listener] of Object.entries(events)) video.removeEventListener(name, listener);
       video.pause();
       video.removeAttribute("src");

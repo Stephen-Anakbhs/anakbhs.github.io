@@ -100,13 +100,12 @@
         // On a slow line everything takes long, and asking twice would only make it longer: a trickle is waited for.
         function watch() {
           if (window.rgApp) return;
-          const now = performance.now(), [page] = performance.getEntriesByType("navigation");
-          const files = [page, ...performance.getEntriesByType("resource")];
+          const now = performance.now(), files = ["navigation", "resource"].flatMap((type) => performance.getEntriesByType(type));
           const [film, ago] = window.rgCover?.arrived() ?? [0, Infinity];
           const bytes = files.reduce((sum, file) => sum + file.transferSize, film);
           const last = Math.max(now - ago, ...files.map((file) => file.responseEnd));
-          const megabyte = bytes ? (last - page.responseStart) / bytes * 1e6 : 8000; // ms, at the pace so far
-          if (bytes > 1.5e6 || now - last > Math.max(2500, megabyte) || now > 40000) return next();
+          const pace = Math.max(40, ...files.map((file) => (file.transferSize > 2e4 ? file.transferSize / (file.responseEnd - file.startTime) : 0))); // KB a second, at the best
+          if (bytes > 1.5e6 || now - last > Math.max(2500, 3e5 / pace) || now > 40000) return next();
           timer = setTimeout(watch, 500);
         }
         const reloadable = () => {

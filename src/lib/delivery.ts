@@ -10,7 +10,7 @@
 // way (there are no cookies on either server).
 import { backup } from "virtual:site-media";
 
-/** `version` comes from the contents, `bytes` is the size of the whole file (0: not known). */
+/** `version` is the beginning of its SHA-256, `bytes` the size of the whole file ("" and 0: not known). */
 export type Wanted = { path: string; version: string; bytes: number };
 export type Delivered = { blob: Blob; /** The file this page was built with, to the byte. */ exact: boolean };
 
@@ -97,13 +97,22 @@ async function take(url: string, file: Wanted, held: Held, how: RequestInit, hea
   }
 }
 
+/** Whether this is, to the byte, the file the page was built with. */
+async function genuine({ version, bytes }: Wanted, { parts, size }: Held) {
+  if (bytes && size !== bytes) return false;
+  if (!version || !crypto.subtle) return true;
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", await new Blob(parts).arrayBuffer()));
+  return Array.from(digest.subarray(0, 5), (byte) => byte.toString(16).padStart(2, "0")).join("") === version;
+}
+
 /** One round: one server, the other once that one fails or falls silent, and each once more should both have fallen
- * silent. The first to finish wins. */
+ * silent. The first to finish wins. It fails with whatever whole file there was, if it was only not the right one. */
 function round(file: Wanted, held: Held, tries: number, rest: Rest, waiting?: () => void) {
   return new Promise<Held>((resolve, reject) => {
     const order = [first, 1 - first];
     const requests: { stop: () => void }[] = [];
     let open = 0, over = false;
+    let odd: Held | undefined;
     const end = () => { over = true; requests.forEach(({ stop }) => stop()); };
     const ask = (turn: number, most: number) => {
       if (over || turn !== requests.length || turn > most) return;
@@ -124,9 +133,9 @@ function round(file: Wanted, held: Held, tries: number, rest: Rest, waiting?: ()
         last = lastByte = performance.now();
       };
       const again = tries + (turn >> 1);
-      take(server.address(file), file, held, { signal: controller.signal, cache: again ? "reload" : "default", credentials: server.credentials[again % 2] }, heard, rest).then((got) => {
+      take(server.address(file), file, held, { signal: controller.signal, cache: again ? "reload" : "default", credentials: server.credentials[again % 2] }, heard, rest).then(async (got) => {
+        if (!await genuine(file, got)) throw odd = got;
         if (over) return;
-        if (file.bytes && got.size !== file.bytes) throw got; // whole, but not the file this page was built with
         end();
         if (which === first) misses = 0; else if (order[0] === first && ++misses > 1) { first = which; misses = 0; }
         resolve(got);
@@ -135,7 +144,7 @@ function round(file: Wanted, held: Held, tries: number, rest: Rest, waiting?: ()
         open -= 1;
         if (over) return;
         if (!turn) ask(1, 1);
-        if (!open) { end(); reject(reason); }
+        if (!open) { end(); reject(odd ?? reason); }
         else if (turn) window.setTimeout(ask, WAITS[1], turn + 1, 3); // those still open have fallen silent
       });
     };
@@ -161,7 +170,7 @@ export async function deliver(file: Wanted, waiting?: () => void): Promise<Deliv
       if (!(reason instanceof Error) && other?.size) {
         // The site has been updated since this page was opened: after another look, what there is will do.
         held = nothing;
-        if (++odd >= 3) return { blob: new Blob(other.parts, { type }), exact: false };
+        if (++odd > 1) return { blob: new Blob(other.parts, { type }), exact: false };
       }
     }
   }
