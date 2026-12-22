@@ -35,7 +35,7 @@ export function GlassIconLink({ href, label, icon: Icon, brand }: GlassIconLinkP
         <a className="glass-action glass-icon" href={href} aria-label={label}
           {...(href.startsWith("mailto:") ? {} : { target: "_blank", rel: "noopener noreferrer" })}>
           {typeof Icon === "string"
-            ? <span className="brand-icon" style={{ maskImage: `url("${icons[Icon] ?? Icon}")` }} aria-hidden="true">
+            ? <span className="brand-icon" style={{ WebkitMaskImage: `url("${icons[Icon] ?? Icon}")`, maskImage: `url("${icons[Icon] ?? Icon}")` }} aria-hidden="true">
                 <img className="brand-icon-flat" src={icons[Icon] ?? Icon} alt="" />
               </span>
             : <Icon size={21} strokeWidth={1.8} aria-hidden="true" />}

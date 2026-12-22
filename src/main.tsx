@@ -6,6 +6,7 @@ import { App } from "./App";
 import { Boundary } from "./components/ui/Boundary";
 import "./styles/global.css";
 import "./styles/cursors.css";
+import "./styles/print.css";
 import { initSiteLook } from "./lib/siteLook";
 import { applyScene } from "./content/scenes";
 import { initGlassCursor } from "./lib/glassCursor";

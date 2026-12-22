@@ -1,4 +1,4 @@
-// The two web fonts (global.css). The page never waits for them: text shows in the system's font until they are
+// The two web fonts (index.html). The page never waits for them: text shows in the system's font until they are
 // here, and whatever measures or photographs text looks again when one arrives. A font the line has lost is
 // fetched by hand, as the pictures are (delivery.ts).
 import { fonts as listed } from "virtual:site-media";
