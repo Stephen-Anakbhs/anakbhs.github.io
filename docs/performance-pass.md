@@ -327,7 +327,8 @@ Quality tiers (`src/components/ui/glassQuality.ts`):
 - Software rendering (graphics acceleration switched off, remote desktop, virtual machine): lite from the
   start, a plain pill instead of the shader lens, sheets without live blur (`html[data-glass-render]`).
   With `--disable-gpu`: 22-34 callbacks per second and 62-84 % of frames over 28 ms before, 43-58 and
-  3-12 % now.
+  3-12 % now. On a dark page the pill is denser and edged with a bright line inside a dark one
+  (`src/styles/liquid-glass.css`): a single hairline was lost in Night Sea's ripples.
 - A graphics card that cannot keep up: frames are counted while the reader scrolls, 180 at a time; more than
   a quarter over 28 ms in two counts running drops the refraction pass and is remembered for a week
   (`localStorage` key `rg-glass-slow`). `?glass=full|lite` still forces a tier. On the integrated graphics
