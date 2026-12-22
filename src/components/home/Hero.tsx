@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { site } from "../../content/site";
 import { getView, onViewChange } from "../../lib/siteView";
 import { useReducedMotion } from "../../lib/reducedMotion";
+import { arrived, keepTrying } from "../../lib/retryImage";
 import { GlassTextLayer, useGlassText } from "../hero/GlassText";
 import { TypewriterLine } from "../hero/TypewriterLine";
 import { useCoverSheet } from "./useCoverSheet";
@@ -176,7 +177,7 @@ export function Hero() {
 
   return (
     <section ref={heroRef} className={`hero${site.hero.media.video ? " hero--video" : ""}`} id="home" data-liquid-skip="" data-media-fallback={fallbackReason || undefined} aria-label="Homepage introduction">
-      <img className="hero-photo" src={site.hero.media.poster} alt="" fetchPriority="high" aria-hidden="true"
+      <img className="hero-photo" src={site.hero.media.poster} alt="" fetchPriority="high" aria-hidden="true" onError={keepTrying} onLoad={arrived}
         data-cover-player={Boolean(site.hero.media.video && !reduceMotion && !fallbackReason && !videoReady)} />
       {site.hero.media.video && !reduceMotion && !fallbackReason && (
         <video ref={videoRef} className="hero-video" autoPlay muted loop playsInline src={site.hero.media.video}

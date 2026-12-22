@@ -97,7 +97,7 @@ const PublicationItem = memo(function PublicationItem({ publication, Heading, on
       </GlassSurface>
       <div className="publication-info">
         <Heading>
-          {publication.logo && <img className="publication-logo" src={publication.logo} alt="" aria-hidden="true" />}
+          {publication.logo && <img className="publication-logo" src={publication.logo} alt="" aria-hidden="true" onError={retryOnce} />}
           {primaryLink ? (
             <a href={primaryLink.href} target="_blank" rel="noopener noreferrer"><Title publication={publication} /></a>
           ) : <Title publication={publication} />}
