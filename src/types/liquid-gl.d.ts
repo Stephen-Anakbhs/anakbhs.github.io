@@ -5,6 +5,8 @@ declare module "liquid-gl" {
       canvas: HTMLCanvasElement;
       _videoNodes: (HTMLVideoElement | HTMLImageElement | HTMLCanvasElement)[];
       suspended: boolean;
+      /** Whether it has a snapshot to look at, and so draws. */
+      hasTexture: boolean;
       /** Snapshot pixels per CSS px. */
       scaleFactor: number;
       /** What lies behind the page's content. With one, the snapshot holds the content alone and the part a

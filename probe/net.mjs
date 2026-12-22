@@ -1,0 +1,81 @@
+// The site as it reaches real Safari in the test: one pair of servers per case (a case's pictures never come out of another
+// case's cache), faults between them and the page, and a small server the page and the touch test talk to.
+//   node probe/net.mjs <dist> <out dir> [case,case]
+import { createServer } from "node:http";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { serve } from "./faults.mjs";
+
+const [dist, out, only = ""] = process.argv.slice(2);
+mkdirSync(out, { recursive: true });
+const PICTURE = /\/media\/.*\.(avif|webp|png|jpe?g|svg)$/, FILM = /\.mp4$/, COVER = /hero-background/, PROGRAM = /\/assets\/index-.*\.js$/, ANY = /\/(assets|media|fonts)\//;
+const content = "/?scene=stone#about";
+/** A fault that ends `seconds` after it first struck. */
+const passing = (pattern, seconds) => { let first = 0; return { test: (path) => { if (!pattern.test(path)) return false; first ||= Date.now(); return Date.now() - first < seconds * 1000; } }; };
+let seed = 7;
+const dice = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const some = (share) => ({ test: (path) => ANY.test(path) && dice() < share });
+
+/** What must be true at the end: every picture here (`pictures`), the cover's film moving (`film`), the program there (`program`). */
+export const cases = {
+  "walk": { path: "/", ms: 8000, film: true, program: true },
+  "content": { path: content, ms: 8000, pictures: true, program: true },
+  "pictures-silent": { path: content, ms: 24000, faults: [{ match: PICTURE, on: "main", kind: "hang" }], pictures: true, program: true },
+  "pictures-404": { path: content, ms: 12000, faults: [{ match: PICTURE, on: "main", kind: "status", status: 404 }], pictures: true, program: true },
+  "pictures-cut": { path: content, ms: 16000, faults: [{ match: PICTURE, on: "main", kind: "cut", after: 5000 }], pictures: true, program: true },
+  "pictures-stall": { path: content, ms: 40000, faults: [{ match: PICTURE, on: "main", kind: "stall", after: 5000 }], pictures: true, program: true },
+  "pictures-gone-then-back": { path: content, ms: 34000, faults: [{ match: passing(PICTURE, 12), on: "both", kind: "reset" }], pictures: true, program: true },
+  "wallpaper-silent": { path: "/?scene=dune#about", ms: 14000, faults: [{ match: /\/scenes\//, on: "main", kind: "hang" }], pictures: true, program: true },
+  "film-silent": { path: "/", ms: 16000, faults: [{ match: COVER, on: "main", kind: "hang" }], film: true, program: true },
+  "film-cut": { path: "/", ms: 28000, rate: 2000, faults: [{ match: COVER, on: "main", kind: "cut", after: 1500000 }], film: true, program: true },
+  "film-stall": { path: "/", ms: 32000, rate: 2000, faults: [{ match: COVER, on: "main", kind: "stall", after: 1500000 }], film: true, program: true },
+  "film-gone": { path: "/", ms: 14000, faults: [{ match: FILM, on: "both", kind: "reset" }], film: "poster", program: true },
+  "program-silent": { path: "/", ms: 16000, faults: [{ match: PROGRAM, on: "main", kind: "hang" }], film: true, program: true },
+  "program-404": { path: content, ms: 14000, faults: [{ match: PROGRAM, on: "main", kind: "status", status: 404 }], pictures: true, program: true },
+  "program-gone": { path: "/", ms: 22000, faults: [{ match: PROGRAM, on: "both", kind: "reset" }], film: true, program: false },
+  "all-silent": { path: "/", ms: 24000, faults: [{ match: ANY, on: "main", kind: "hang" }], film: true, program: true },
+  "all-silent-content": { path: content, ms: 34000, faults: [{ match: ANY, on: "main", kind: "hang" }], pictures: true, program: true },
+  "one-in-ten": { path: content, ms: 44000, faults: [{ match: some(0.1), on: "both", kind: "hang" }, { match: some(0.1), on: "both", kind: "reset" }], pictures: true, program: true },
+  "slow-250": { path: "/", ms: 20000, rate: 250, film: true, program: true },
+  "slow-700": { path: "/", ms: 16000, rate: 700, film: true, program: true },
+  "slow-content": { path: content, ms: 45000, rate: 120, pictures: "still coming", program: true },
+};
+const chosen = Object.entries(cases).filter(([name]) => name === "walk" || !only || only.split(",").includes(name));
+const nets = {};
+let port = 4200;
+const beacon = '<script src="http://127.0.0.1:8123/beacon.js"></script>';
+for (const [name, plan] of chosen) {
+  const net = await serve({ dist, main: port, backup: port + 1, page: (html) => html.replace("<head>", `<head>${beacon}`) });
+  if (plan.rate) net.limit(plan.rate);
+  if (plan.faults) net.faults.push(...plan.faults);
+  nets[name] = net;
+  plan.port = port;
+  port += 2;
+}
+console.log(`${chosen.length} cases on ports 4200 to ${port - 1}`);
+
+const started = Date.now(), log = `${out}/log.txt`, cmd = { id: 0 };
+const write = (text) => appendFileSync(log, `${((Date.now() - started) / 1000).toFixed(1)} ${text}\n`);
+const names = Object.fromEntries(chosen.map(([name, plan]) => [String(plan.port), name]));
+createServer((request, response) => {
+  const cut = request.url.indexOf("?"), path = cut < 0 ? request.url : request.url.slice(0, cut), rest = cut < 0 ? "" : decodeURIComponent(request.url.slice(cut + 1));
+  const head = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "cache-control": "no-store" };
+  const answer = (body = "", type = "text/plain") => { response.writeHead(body ? 200 : 204, { ...head, "content-type": type }); response.end(body || undefined); };
+  if (request.method === "OPTIONS") return answer();
+  if (path === "/log") { write(rest.replace(/^@(\d+) /, (all, at) => `[${names[at] ?? at}] `)); return answer(); }
+  if (path === "/go") { cmd.id += 1; cmd.url = rest; delete cmd.js; write(`GO ${rest}`); return answer(); }
+  if (path === "/run") { cmd.id += 1; cmd.js = rest; delete cmd.url; write(`RUN ${rest}`); return answer(); }
+  if (path === "/cmd") return answer(JSON.stringify(cmd), "application/json");
+  if (path === "/cases") return answer(JSON.stringify(chosen.map(([name, plan]) => ({ name, url: `http://127.0.0.1:${plan.port}${plan.path}`, ms: plan.ms }))), "application/json");
+  if (path === "/beacon.js") return answer(readFileSync(new URL("./beacon.js", import.meta.url), "utf8"), "application/javascript");
+  if (path === "/other") return answer(`<!doctype html><meta name="viewport" content="width=device-width"><title>Another page</title>${beacon}<h1>Another page</h1>`, "text/html");
+  if (path === "/requests") {
+    writeFileSync(`${out}/requests.json`, JSON.stringify(Object.fromEntries(Object.entries(nets).map(([name, net]) => [name, net.log.map((e) => [e.at, e.server, e.path, e.range, e.status ?? "", e.sent, e.fault])]))));
+    return answer("written");
+  }
+  if (path === "/shot") {
+    const parts = [];
+    request.on("data", (part) => parts.push(part)).on("end", () => { writeFileSync(`${out}/${rest.replace(/[^\w.-]/g, "_")}.png`, Buffer.concat(parts)); answer(); });
+    return;
+  }
+  response.writeHead(404, head); response.end();
+}).listen(8123, "127.0.0.1", () => console.log("the page's and the test's own server listens on 8123"));

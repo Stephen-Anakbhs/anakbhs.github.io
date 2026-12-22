@@ -1,0 +1,184 @@
+// Every picture of the site comes through here (components/ui/Picture.tsx shows them). A picture has a stand-in
+// inside the page's script, is fetched by hand from two servers until it is here (delivery.ts), is looked at
+// before it is shown, and stays in the browser for the next visit. So a frame is never empty, the browser never
+// draws its broken-picture mark, and a picture seen once does not depend on the line again.
+//
+// All of them are fetched soon after the page has opened, nearest the screen first, not as they scroll into
+// view: by the time the visitor gets there they are there. Only the animated figures, megabytes each, wait
+// until they are close, one after the other, and a film that is short of its next seconds goes before them all.
+import { pictures, type PictureEntry } from "virtual:site-media";
+import { cover } from "./cover";
+import { deliver, forget, here, keep, kept, tidy, type Wanted } from "./delivery";
+import { getView, onViewChange } from "./siteView";
+import { fault } from "./trouble";
+
+/** The distance of a picture the visitor has just asked for: it waits for nothing. */
+export const ASKED_FOR = -2;
+const LIGHT_AT_ONCE = 6;
+const LIGHT_BESIDE_FILM = 2; // once a film has had the line to itself for so long:
+const FILM_ALONE = 6000; // ms
+const HEAVY_AT_ONCE = 3; // on the screen; one while they are only close
+const HEAVY_WITHIN = 2; // screens
+const FRUGAL_WITHIN = 1; // screens, where the visitor has asked for less traffic
+const CLEAR = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+// Two by two pixels, two of them clear.
+const AVIF = "data:image/avif;base64,AAAAHGZ0eXBhdmlmAAAAAG1pZjFhdmlmbWlhZgAAAXBtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAADRpbG9jAAAAAERAAAIAAQAAAAABlAABAAAAAAAAACIAAgAAAAABtgABAAAAAAAAABoAAAA4aWluZgAAAAAAAgAAABVpbmZlAgAAAAABAABhdjAxAAAAABVpbmZlAgAAAAACAABhdjAxAAAAAA5waXRtAAAAAAABAAAAr2lwcnAAAACKaXBjbwAAAAxhdjFDgSACAAAAABRpc3BlAAAAAAAAAAIAAAACAAAAEHBpeGkAAAAAAwgICAAAAAxhdjFDgQAcAAAAAA5waXhpAAAAAAEIAAAAOGF1eEMAAAAAdXJuOm1wZWc6bXBlZ0I6Y2ljcDpzeXN0ZW1zOmF1eGlsaWFyeTphbHBoYQAAAAAdaXBtYQAAAAAAAAACAAEDgQIDAAIEhAIFhgAAABppcmVmAAAAAAAAAA5hdXhsAAIAAQABAAAARG1kYXQSAAoHOAA20BDQaTIVHEJi5OAAFgAAAJA1jjxwLadgRO7AEgAKBBgAPlUyEBsAAAEQz/uwPQdCtkjjaH0=";
+
+const avifOf = (path: string) => path.replace(/\.(webp|png|jpe?g)$/, ".avif");
+const later = (work: () => void) => { if ("requestIdleCallback" in window) window.requestIdleCallback(work, { timeout: 4000 }); else setTimeout(work, 1200); };
+
+/** Whether the browser can draw what lies at this address. */
+function looks(url: string) {
+  return new Promise<boolean>((resolve) => {
+    const image = new Image();
+    // A tab in the background may put this off for as long as it likes: then the page takes the picture as it is.
+    const timer = window.setTimeout(resolve, 6000, true);
+    const answer = (seen: boolean) => { window.clearTimeout(timer); resolve(seen); };
+    image.onload = () => {
+      if (!image.naturalWidth) return answer(false);
+      // Decoded now, so that it does not hold up the frame it appears in.
+      window.setTimeout(answer, 1500, true);
+      image.decode?.().then(() => answer(true), () => answer(true));
+    };
+    image.onerror = () => answer(false);
+    image.src = url;
+  });
+}
+
+let avif: Promise<boolean> | undefined;
+// Apple's engine (on an iPhone: every browser) loses the clear pixels of an animated AVIF (WebKit bug 275906).
+const animatedAvif = typeof navigator !== "undefined" && !(/AppleWebKit/i.test(navigator.userAgent) && !/(?:Chrome|Chromium)\/|Android/i.test(navigator.userAgent));
+
+/** What the build knows of a picture; nothing for one that scripts/media.mjs has not seen. */
+export const pictureOf = (path: string): PictureEntry | undefined => pictures[path];
+/** The stand-in to show meanwhile. */
+export const standIn = (path: string) => pictures[path]?.mini ?? CLEAR;
+
+const arrived = new Map<string, string>();
+/** Where the picture is, once it is here. */
+export const pictureAt = (path: string) => arrived.get(path);
+
+async function bring(path: string, waiting: () => void): Promise<string> {
+  const entry = pictures[path];
+  const formats: Wanted[] = [{ path, version: entry?.v ?? "", bytes: entry?.b ?? 0 }];
+  if (entry?.av && (entry.animated ? animatedAvif : await (avif ??= looks(AVIF)))) formats.unshift({ path: avifOf(path), version: entry.av, bytes: entry.ab ?? 0 });
+  for (const file of formats) {
+    const before = await kept(file);
+    if (before) {
+      const url = URL.createObjectURL(before);
+      if (await looks(url)) return url;
+      URL.revokeObjectURL(url);
+      await forget(file);
+    }
+    const { blob, exact } = await deliver(file, waiting);
+    const url = URL.createObjectURL(blob);
+    if (await looks(url)) {
+      if (exact) later(() => void keep(file, blob));
+      return url;
+    }
+    URL.revokeObjectURL(url);
+  }
+  return path; // not one this browser reads from memory: let it try by itself
+}
+
+// ---------- Who goes first ----------
+type Place = { /** Screens away from what is on screen; -1: before all others; ASKED_FOR: now. */ distance: () => number; tell: (url: string) => void };
+type Errand = { path: string; heavy: boolean; begun: boolean; places: Set<Place> };
+const errands = new Map<string, Errand>();
+let light = 0, heavy = 0, timer = 0;
+let contentShown = getView() === "content";
+const films = new Set([cover.hungry]);
+let takenSince = 0;
+
+/** Lets a film go first for as long as `hungry` says that it needs the line. Returns a way to end that. */
+export function giveWay(hungry: () => boolean) {
+  films.add(hungry);
+  return () => { films.delete(hungry); schedule(); };
+}
+
+/** How far an element is from the screen, in screens. */
+export function screensAway(element: Element) {
+  const { top, bottom } = element.getBoundingClientRect();
+  const height = window.innerHeight || 1;
+  return top > height ? (top - height) / height : bottom < 0 ? -bottom / height : 0;
+}
+
+function schedule(delay = 0) {
+  if (timer && delay) return;
+  window.clearTimeout(timer);
+  timer = window.setTimeout(next, delay);
+}
+
+function next() {
+  timer = 0;
+  const waiting = Array.from(errands.values()).filter((errand) => !errand.begun && errand.places.size)
+    .map((errand) => ({ errand, at: Math.min(...Array.from(errand.places, (place) => place.distance())) })).sort((a, b) => a.at - b.at);
+  if (!waiting.length) return;
+  const taken = Array.from(films).some((hungry) => hungry());
+  const now = performance.now();
+  takenSince = taken ? takenSince || now : 0;
+  const most = !taken ? LIGHT_AT_ONCE : now - takenSince > FILM_ALONE ? LIGHT_BESIDE_FILM : 0;
+  const onContent = getView() === "content";
+  const frugal = Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
+  for (const { errand, at } of waiting) {
+    if (at <= ASKED_FOR) { run(errand); continue; }
+    if (errand.heavy || (frugal && at > FRUGAL_WITHIN)) continue;
+    // What is on the screen is small and goes even before a film.
+    if (light < (onContent && at <= 0 ? LIGHT_AT_ONCE : most)) run(errand);
+  }
+  if (contentShown && !taken && !light) {
+    const nearest = waiting.find(({ errand, at }) => errand.heavy && !errand.begun && at <= HEAVY_WITHIN);
+    if (nearest && heavy < (nearest.at <= 0 ? HEAVY_AT_ONCE : 1)) run(nearest.errand);
+  }
+  if (taken) schedule(400);
+}
+
+function run(errand: Errand) {
+  errand.begun = true;
+  if (errand.heavy) heavy += 1; else light += 1;
+  let holding = true;
+  // A file that is not to be had for the moment does not keep the others waiting.
+  const letGo = () => {
+    if (!holding) return;
+    holding = false;
+    if (errand.heavy) heavy -= 1; else light -= 1;
+    schedule();
+  };
+  void bring(errand.path, letGo).then((url) => {
+    arrived.set(errand.path, url);
+    errands.delete(errand.path);
+    letGo();
+    errand.places.forEach((place) => { try { place.tell(url); } catch (error) { fault(error); } });
+  });
+}
+
+/** Asks for a picture on behalf of one place on the page. `tell` receives its address once it is here (at once,
+ * if it is already). Returns a way to take the question back. */
+export function seek(path: string, distance: () => number, tell: (url: string) => void) {
+  const url = arrived.get(path);
+  if (url) { tell(url); return () => {}; }
+  let errand = errands.get(path);
+  if (!errand) errands.set(path, errand = { path, heavy: Boolean(pictures[path]?.animated), begun: false, places: new Set() });
+  const place: Place = { distance, tell };
+  errand.places.add(place);
+  schedule();
+  return () => { errand.places.delete(place); };
+}
+
+/** The picture before everything else: the visitor has just asked for it, or is about to. */
+export const fetchNow = (path: string) => new Promise<string>((resolve) => { seek(path, () => ASKED_FOR, resolve); });
+
+if (typeof window !== "undefined") {
+  onViewChange(() => { contentShown ||= getView() === "content"; schedule(); });
+  const moved = () => schedule(150);
+  window.addEventListener("scroll", moved, { passive: true });
+  window.addEventListener("resize", moved, { passive: true });
+  window.setTimeout(() => later(() => {
+    const current = new Set<string>();
+    for (const [path, { v, b, av, ab }] of Object.entries(pictures)) {
+      current.add(here({ path, version: v, bytes: b }));
+      if (av) current.add(here({ path: avifOf(path), version: av, bytes: ab ?? 0 }));
+    }
+    void tidy(current);
+  }), 20_000);
+}

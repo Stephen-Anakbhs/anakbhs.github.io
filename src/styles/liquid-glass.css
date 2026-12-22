@@ -149,6 +149,9 @@
    specular rim faces the light. Hovering moves that light toward the pointer. */
 @property --glass-light-angle { syntax: "<angle>"; inherits: true; initial-value: -45deg; }
 @property --glass-glow { syntax: "<number>"; inherits: true; initial-value: 0; }
+/* The same starting values for browsers that cannot register one (Firefox before 128, Safari before 16.4):
+   a background or a rim made of a value that was never set paints nothing. */
+:root { --glass-light-angle: -45deg; --glass-glow: 0; --brand-on: 0; }
 :root { --glass-spring: linear(0, 0.2 3.5%, 0.6 9%, 0.97 17%, 1.07 24%, 1.06 30%, 1.01 40%, 0.99 50%, 1 64%, 1); }
 
 .liquid-surface[data-glass-optics="lens"] {
@@ -322,13 +325,19 @@
 .icon-control[data-brand]:is(:hover, :has(:focus-visible)) .social-glass .glass-action { color: var(--brand-ink, var(--glass-ink)); }
 .icon-control[data-brand] { --tooltip-tint: linear-gradient(var(--brand-angle, 135deg), var(--brand-a), var(--brand-b) 36%, var(--brand-c) 66%, var(--brand-d)); }
 .icon-control[data-brand="email"] { --brand-angle: 90deg; --brand-a: rgba(66, 133, 244, 0.62); --brand-b: rgba(234, 67, 53, 0.56); --brand-c: rgba(251, 188, 4, 0.6); --brand-d: rgba(52, 168, 83, 0.6); }
-.social-glass[data-glass-optics="lens"] .liquid-engine > .glass::after {
-  --tint-amount: calc(min(max(var(--glass-glow), var(--brand-on)), 1) * 100%);
-  --glass-tint: linear-gradient(var(--brand-angle, 135deg),
-    color-mix(in srgb, var(--brand-a, transparent) var(--tint-amount), transparent),
-    color-mix(in srgb, var(--brand-b, transparent) var(--tint-amount), transparent) 36%,
-    color-mix(in srgb, var(--brand-c, transparent) var(--tint-amount), transparent) 66%,
-    color-mix(in srgb, var(--brand-d, transparent) var(--tint-amount), transparent));
+@supports (color: color-mix(in srgb, red, red)) {
+  .social-glass[data-glass-optics="lens"] .liquid-engine > .glass::after {
+    --tint-amount: calc(min(max(var(--glass-glow), var(--brand-on)), 1) * 100%);
+    --glass-tint: linear-gradient(var(--brand-angle, 135deg),
+      color-mix(in srgb, var(--brand-a, transparent) var(--tint-amount), transparent),
+      color-mix(in srgb, var(--brand-b, transparent) var(--tint-amount), transparent) 36%,
+      color-mix(in srgb, var(--brand-c, transparent) var(--tint-amount), transparent) 66%,
+      color-mix(in srgb, var(--brand-d, transparent) var(--tint-amount), transparent));
+  }
+}
+/* Without color-mix (browsers from before 2023) the color comes at once instead of fading in. */
+@supports not (color: color-mix(in srgb, red, red)) {
+  .icon-control[data-brand]:is(:hover, :has(:focus-visible)) .social-glass[data-glass-optics="lens"] .liquid-engine > .glass::after { --glass-tint: var(--tooltip-tint); }
 }
 .social-glass .glass-action:is(:hover, :active) { background: transparent; }
 @media (hover: hover) {

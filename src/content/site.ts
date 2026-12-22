@@ -28,29 +28,28 @@ export type PublicationAuthor = {
   corresponding?: boolean;
 };
 
-export type ImageSources = { src: string; srcSet?: string; width?: number; height?: number };
 
+/** Pictures go by their file; sizes, smaller formats, stand-ins and the first frames of the animated ones are in
+ * media.json (scripts/media.mjs). Where there are several sizes of a picture, the page picks (ui/Picture.tsx). */
 export type PublicationPreview = {
   width: number;
   height: number;
-  thumb: string;
-  thumbSrcSet?: string;
+  thumbs: string[];
   full: string;
-  avifThumb?: string;
-  avifFull?: string;
 };
 
-const publicationImages = (name: string, width: number, height: number, thumbWidths: [number, number], largeThumb = false): PublicationPreview => ({
+const publicationImages = (name: string, width: number, height: number, thumbSizes = [640, 880]): PublicationPreview => ({
   width, height,
-  thumb: `/media/derived/${name}.thumb-${largeThumb ? 880 : 640}.webp`,
-  thumbSrcSet: largeThumb ? undefined : `/media/derived/${name}.thumb-640.webp ${thumbWidths[0]}w, /media/derived/${name}.thumb-880.webp ${thumbWidths[1]}w`,
+  thumbs: thumbSizes.map((size) => `/media/derived/${name}.thumb-${size}.webp`),
+  full: `/media/derived/${name}.full.webp`,
+});
+const publicationLoop = (name: string, width: number, height: number): PublicationPreview => ({
+  width, height,
+  thumbs: [`/media/derived/${name}.thumb.webp`],
   full: `/media/derived/${name}.full.webp`,
 });
 
-const logoImages = (name: string): ImageSources => ({
-  src: `/media/derived/${name}.logo-2x.webp`,
-  srcSet: `/media/derived/${name}.logo-2x.webp 2x, /media/derived/${name}.logo-3x.webp 3x`,
-});
+const logoImages = (name: string) => [2, 3].map((times) => `/media/derived/${name}.logo-${times}x.webp`);
 
 export type Publication = {
   id: string;
@@ -59,8 +58,9 @@ export type Publication = {
   venue: string;
   year?: string;
   award?: string;
+  /** The original the page's own versions (`preview`) were made from. */
   image: string;
-  preview?: PublicationPreview;
+  preview: PublicationPreview;
   selected?: boolean;
   links?: { label: string; href: string }[];
   /** Small project logo shown before the title. */
@@ -89,11 +89,12 @@ export type ShowcaseItem = {
   points?: InlineContent[];
   /** Stacked-alpha film: color above, alpha below (TransparentVideo). */
   film?: { card: string; detail: string; poster: string };
+  /** The originals, and the page's own versions of them. */
   image: string;
-  imageSources?: ImageSources;
+  imageFiles?: string[];
   imageFit?: "cover" | "contain";
   detailImage: string;
-  detailSources?: ImageSources;
+  detailFile?: string;
   video?: string;
   href?: string;
   /** The project's page in the design portfolio. */
@@ -106,7 +107,7 @@ export type Membership = {
   period: string;
   body: string;
   logo?: string;
-  logoSources?: ImageSources;
+  logoFiles?: string[];
   links: { label: string; href: string }[];
 };
 
@@ -116,7 +117,7 @@ export type CareerEntry = {
   institution: string;
   href: string;
   logo: string;
-  logoSources?: ImageSources;
+  logoFiles?: string[];
   role: string;
   group: string;
   groupHref?: string;
@@ -151,10 +152,6 @@ export const site = {
   name: "Renjun Gao",
   shortName: "Renjun Gao",
   hero: {
-    media: {
-      poster: "/media/hero-video-poster.webp",
-      video: "/media/hero-background-1080p.mp4"
-    },
     title: "Hi, I'm Renjun (Stephen) Gao.",
     prefix: "Work on",
     words: [
@@ -224,6 +221,7 @@ export const site = {
       institution: "University of Southern California",
       href: "https://www.usc.edu/",
       logo: "/media/logos/psi-lab.svg",
+      logoFiles: logoImages("psi-lab"),
       role: "Research Assistant",
       group: "Physical Superintelligence Lab",
       groupHref: "https://psi-lab.ai/",
@@ -246,7 +244,7 @@ export const site = {
       institution: "Tsinghua University",
       href: "https://air.tsinghua.edu.cn/en/",
       logo: "/media/logos/tsinghua-air-transparent-hq.webp",
-      logoSources: logoImages("tsinghua-air-transparent-hq"),
+      logoFiles: logoImages("tsinghua-air-transparent-hq"),
       role: "Research Assistant",
       group: "Institute for AI Industry Research, DISCOVER Lab",
       groupHref: "https://www.discover-lab.com/",
@@ -258,7 +256,7 @@ export const site = {
       institution: "Macau University of Science and Technology",
       href: "https://www.must.edu.mo/",
       logo: "/media/logos/must-highres.png",
-      logoSources: logoImages("must-highres"),
+      logoFiles: logoImages("must-highres"),
       role: "Research Assistant",
       group: "Phase-Field & Computational Fluid Dynamics Team",
       groupHref: "https://cfdyang521.github.io/",
@@ -272,7 +270,7 @@ export const site = {
       institution: "Macau University of Science and Technology",
       href: "https://www.must.edu.mo/",
       logo: "/media/logos/must-highres.png",
-      logoSources: logoImages("must-highres"),
+      logoFiles: logoImages("must-highres"),
       role: "B.S. in Computer Science",
       group: "Faculty of Innovation Engineering",
       groupHref: "https://fie.must.edu.mo/",
@@ -357,13 +355,7 @@ export const site = {
       nameColors: ["#b8312b", "#c4930f", "#2553a6"],
       // Transparent loop: Blender build -> matched cut to the real hand -> eight grasps -> 33-grasp taxonomy -> visual teleoperation.
       image: "/media/derived/pub-brick-but-agile-anim.full.webp",
-      preview: {
-        width: 1440, height: 810,
-        thumb: "/media/derived/pub-brick-but-agile-anim.thumb.webp",
-        full: "/media/derived/pub-brick-but-agile-anim.full.webp",
-        avifThumb: "/media/derived/pub-brick-but-agile-anim.thumb.avif",
-        avifFull: "/media/derived/pub-brick-but-agile-anim.full.avif"
-      },
+      preview: publicationLoop("pub-brick-but-agile-anim", 1440, 810),
       selected: true,
       links: [
         { label: "Website", href: "https://bba.renjun.one/" },
@@ -383,8 +375,12 @@ export const site = {
       ],
       venue: "In submission",
       image: "/media/pub-gesturefuse-transparent.webp",
-      preview: publicationImages("pub-gesturefuse-transparent", 3163, 1487, [636, 887]),
-      selected: true
+      preview: publicationImages("pub-gesturefuse-transparent", 3163, 1487),
+      selected: true,
+      links: [
+        { label: "Website", href: "https://gesturefuse.renjun.one/" },
+        { label: "Paper", href: "https://arxiv.org/abs/2611.41058" }
+      ]
     },
     {
       id: "MC",
@@ -398,7 +394,7 @@ export const site = {
       ],
       venue: "In submission",
       image: "/media/pub-marscanon-transparent.webp",
-      preview: publicationImages("pub-marscanon-transparent", 3519, 2153, [626, 881])
+      preview: publicationImages("pub-marscanon-transparent", 3519, 2153)
     },
     {
       id: "RSC",
@@ -412,7 +408,7 @@ export const site = {
       year: "2026",
       award: "Outstanding Student Paper",
       image: "/media/pub-rsc-gesturenet-transparent.webp",
-      preview: publicationImages("pub-rsc-gesturenet-transparent", 5643, 2397, [638, 864]),
+      preview: publicationImages("pub-rsc-gesturenet-transparent", 5643, 2397),
       selected: true,
       links: [
         { label: "Paper", href: "https://arxiv.org/pdf/2608.02200" },
@@ -425,13 +421,7 @@ export const site = {
       authors: [{ name: "Sheng Su" }, { name: "Renjun Gao" }, { name: "Dongting Cai" }, { name: "Xiangjie Kong" }, { name: "Junxiang Yang", corresponding: true }],
       venue: "ACM Transactions on Graphics (TOG), under review",
       image: "/media/derived/pub-high-order-tog-reconstruction.full.webp",
-      preview: {
-        width: 1440, height: 720,
-        thumb: "/media/derived/pub-high-order-tog-reconstruction.thumb.webp",
-        full: "/media/derived/pub-high-order-tog-reconstruction.full.webp",
-        avifThumb: "/media/derived/pub-high-order-tog-reconstruction.thumb.avif",
-        avifFull: "/media/derived/pub-high-order-tog-reconstruction.full.avif"
-      },
+      preview: publicationLoop("pub-high-order-tog-reconstruction", 1440, 720),
       selected: true
     },
     {
@@ -442,13 +432,7 @@ export const site = {
       venue: "Computers & Mathematics with Applications (CAMWA), vol. 202, pp. 88-112",
       year: "2026",
       image: "/media/pub-lagrange-rotation.webp",
-      preview: {
-        width: 1440, height: 550,
-        thumb: "/media/derived/pub-lagrange-rotation.thumb.webp",
-        full: "/media/derived/pub-lagrange-rotation.full.webp",
-        avifThumb: "/media/derived/pub-lagrange-rotation.thumb.avif",
-        avifFull: "/media/derived/pub-lagrange-rotation.full.avif"
-      },
+      preview: publicationLoop("pub-lagrange-rotation", 1440, 550),
       selected: true,
       links: [
         { label: "Code", href: "https://github.com/cfdyang521/C-3PO/tree/main" },
@@ -462,7 +446,7 @@ export const site = {
       venue: "Communications in Nonlinear Science and Numerical Simulation (CNSNS), vol. 143, 108649",
       year: "2025",
       image: "/media/pub-two-lower-bounds.png",
-      preview: publicationImages("pub-two-lower-bounds", 2153, 1604, [651, 894]),
+      preview: publicationImages("pub-two-lower-bounds", 2153, 1604),
       links: [{ label: "Paper", href: "https://doi.org/10.1016/j.cnsns.2025.108649" }]
     },
     {
@@ -472,13 +456,7 @@ export const site = {
       venue: "Engineering with Computers",
       year: "2025",
       image: "/media/derived/pub-shape-transformation-sequence.full.webp",
-      preview: {
-        width: 1440, height: 720,
-        thumb: "/media/derived/pub-shape-transformation-sequence.thumb.webp",
-        full: "/media/derived/pub-shape-transformation-sequence.full.webp",
-        avifThumb: "/media/derived/pub-shape-transformation-sequence.thumb.avif",
-        avifFull: "/media/derived/pub-shape-transformation-sequence.full.avif"
-      },
+      preview: publicationLoop("pub-shape-transformation-sequence", 1440, 720),
       selected: true,
       links: [{ label: "Paper", href: "https://doi.org/10.1007/s00366-025-02215-y" }]
     },
@@ -489,7 +467,7 @@ export const site = {
       venue: "Computers & Mathematics with Applications (CAMWA), vol. 189, pp. 1-23",
       year: "2025",
       image: "/media/pub-shell-bdf2.png",
-      preview: publicationImages("pub-shell-bdf2", 1404, 831, [642, 936], true),
+      preview: publicationImages("pub-shell-bdf2", 1404, 831, [880]),
       links: [{ label: "Paper", href: "https://doi.org/10.1016/j.camwa.2025.03.022" }]
     },
     {
@@ -499,7 +477,7 @@ export const site = {
       venue: "Communications in Nonlinear Science and Numerical Simulation (CNSNS), vol. 151, 109104",
       year: "2025",
       image: "/media/pub-leapfrog-reconstruction.png",
-      preview: publicationImages("pub-leapfrog-reconstruction", 1401, 717, [635, 891]),
+      preview: publicationImages("pub-leapfrog-reconstruction", 1401, 717),
       links: [{ label: "Paper", href: "https://doi.org/10.1016/j.cnsns.2025.109104" }]
     },
     {
@@ -518,7 +496,7 @@ export const site = {
       award: "Best Student Paper Finalist",
       image: "/media/lc4dvit.png",
       selected: true,
-      preview: publicationImages("lc4dvit", 2590, 1224, [656, 876]),
+      preview: publicationImages("lc4dvit", 2590, 1224),
       links: [
         { label: "Website", href: "https://charlescsyyy.github.io/LC4-DViT/" },
         { label: "Paper", href: "https://arxiv.org/pdf/2511.22812" },
@@ -539,7 +517,7 @@ export const site = {
       venue: "IEEE International Geoscience and Remote Sensing Symposium (IGARSS)",
       year: "2026",
       image: "/media/pub-mvt-transparent.webp",
-      preview: publicationImages("pub-mvt-transparent", 4139, 1314, [630, 882]),
+      preview: publicationImages("pub-mvt-transparent", 4139, 1314),
       links: [
         { label: "Website", href: "https://charlescsyyy.github.io/MVT/" },
         { label: "Paper", href: "https://arxiv.org/pdf/2509.18693" },
@@ -555,9 +533,9 @@ export const site = {
       body:
         "I designed this 1:20 model of the bus I rode to school in Macau. It uses more than 4,000 LEGO parts, and seven phone-controlled motors let it drive, steer, kneel at the curb, and open all three doors inward.",
       image: "/media/hero-bus.jpg",
-      imageSources: { src: "/media/derived/hero-bus.thumb-640.webp", srcSet: "/media/derived/hero-bus.thumb-640.webp 641w, /media/derived/hero-bus.thumb-960.webp 976w" },
+      imageFiles: ["/media/derived/hero-bus.thumb-640.webp", "/media/derived/hero-bus.thumb-960.webp"],
       detailImage: "/media/lego-bus-collage.png",
-      detailSources: { src: "/media/derived/lego-bus-collage.full.webp", width: 2020, height: 1482 },
+      detailFile: "/media/derived/lego-bus-collage.full.webp",
       video: "https://www.youtube.com/embed/_EOPROm5bpk?start=178",
       href: "https://www.youtube.com/watch?v=_EOPROm5bpk&t=178s",
       portfolio: "https://portfolio.renjun.one/projects/macau-51a-bus/"
@@ -582,17 +560,17 @@ export const site = {
       body: "I independently designed and developed Brick But Agile, including its motor control, camera teleoperation, and tendon simulation. Eight motors drive 18 joint axes. The hand reproduces all 33 grasps in the GRASP taxonomy and can pinch a single 1 × 2 brick.",
       portfolio: "https://portfolio.renjun.one/projects/brick-but-agile/",
       image: "/media/project-hand.png",
-      imageSources: { src: "/media/derived/project-hand.thumb-640.webp", srcSet: "/media/derived/project-hand.thumb-640.webp 654w, /media/derived/project-hand.thumb-960.webp 707w" },
+      imageFiles: ["/media/derived/project-hand.thumb-640.webp", "/media/derived/project-hand.thumb-960.webp"],
       imageFit: "contain",
       detailImage: "/media/pub-brick-but-agile.png",
-      detailSources: { src: "/media/derived/pub-brick-but-agile.full.webp", width: 1600, height: 510 }
+      detailFile: "/media/derived/pub-brick-but-agile.full.webp"
     }
   ] satisfies ShowcaseItem[],
   memberships: [
     {
       title: "乐构英雄会 / Heroes Club LUG",
       logo: "/media/logos/heroes-club-cutout.png",
-      logoSources: logoImages("heroes-club-cutout"),
+      logoFiles: logoImages("heroes-club-cutout"),
       subtitle: "Recognized LEGO User Group, Shanghai",
       period: "Dec. 2022 - Present",
       links: [
@@ -605,7 +583,7 @@ export const site = {
     {
       title: "福乐方块 / FULLBRICK LUG",
       logo: "/media/logos/fullbrick-transparent.png",
-      logoSources: logoImages("fullbrick-transparent"),
+      logoFiles: logoImages("fullbrick-transparent"),
       subtitle: "Recognized LEGO User Group, Fujian",
       period: "Dec. 2021 - Present",
       links: [{ label: "LEGO community directory", href: "https://fancolab.lego.com/communities" }],

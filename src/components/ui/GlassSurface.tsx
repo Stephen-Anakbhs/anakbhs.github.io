@@ -8,6 +8,7 @@ import { surfaceAppearance, useGlassProfile } from '../../content/glassStore';
 import type { GlassType } from '../../content/glassSchema';
 import { useScene } from '../../content/scenes';
 import { reducedMotion } from "../../lib/reducedMotion";
+import { Boundary } from "./Boundary";
 
 // Supplying both positions disables the library's per-mousemove state updates.
 const staticPointer = { x: 0, y: 0 };
@@ -123,7 +124,8 @@ export function GlassSurface({ children, className = "", style, material = "cont
     <div {...attributes} ref={surface} className={`liquid-surface ${className}`} data-tone={tone}
       data-material={material} data-glass-type={componentType} data-glass-enabled="true" data-glass-over-light={appearance.overLight}
       data-glass-optics={lens ? "lens" : undefined} data-glass-pressable={pressable || undefined} style={variables}>
-      <LiquidGlass
+      {/* Should the glass break, what lies on it stays. */}
+      <Boundary instead={<div className="liquid-engine"><div className="glass" style={{ padding: appearance.padding }}><div>{children}</div></div></div>}><LiquidGlass
         blurAmount={Math.max(0, (appearance.blurPx - (appearance.overLight ? 12 : 4)) / 32)}
         saturation={appearance.saturation}
         cornerRadius={appearance.cornerRadius}
@@ -139,7 +141,7 @@ export function GlassSurface({ children, className = "", style, material = "cont
         className="liquid-engine"
         padding={appearance.padding}
         style={{ position: "relative", top: "auto", left: "auto" }}
-      >{children}</LiquidGlass>
+      >{children}</LiquidGlass></Boundary>
     </div>
   );
 }

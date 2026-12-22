@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { site } from "../../content/site";
-import type { LiquidLens } from "liquid-gl";
+import liquidGL, { type LiquidLens } from "liquid-gl";
 import { useGlassProfile } from '../../content/glassStore';
 import { rgba, type GlassProfile } from '../../content/glassSchema';
+import { afterFirstFrame, cover, whenEven } from '../../lib/cover';
+import { fontsReady } from '../../lib/fonts';
 import { getView } from '../../lib/siteView';
 import { useReducedMotion } from '../../lib/reducedMotion';
 import { coverShade, keepLensBackdrop, liveBackdrop, stackVeils } from './lensBackdrop';
@@ -120,7 +122,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
 
   useEffect(() => {
     let disposed = false;
-    if (simpleMaterial) return;
+    if (simpleMaterial) return whenEven(cover.settle);
     let video: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement | null = null;
     let videoFrame = 0;
     let animationFrame = 0;
@@ -194,7 +196,8 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       if (!(event.target instanceof HTMLImageElement) || event.target.closest(liveBackdrop ? 'dialog, .sheet-picture, .site-backdrop' : 'dialog, .sheet-picture')) return;
       needsCapture = true;
       clearTimeout(captureTimer);
-      captureTimer = window.setTimeout(recapture, 300);
+      // Under the cover the page's pictures arrive one after another while the film plays: one snapshot for all.
+      captureTimer = window.setTimeout(recapture, getView() === 'cover' ? 1200 : 300);
     };
     // A new scene or look recolors the content: photograph it soon, and once more when its colors have settled.
     const onContentChange = () => {
@@ -233,9 +236,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
     const header = nav.current?.closest('.site-header');
     header?.addEventListener('pointermove', onPointer, { passive: true });
     header?.addEventListener('pointerleave', onPointer, { passive: true });
-    const initialize = async () => {
-      const { default: liquidGL } = await import("liquid-gl");
-      await document.fonts.ready;
+    const initialize = () => {
       if (disposed || !nav.current) return;
       // Keep the original navigation shader and its fluid interaction intact.
       const instance = liquidGL({
@@ -274,11 +275,24 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       backdrop = null;
       lens.current?.destroy();
       lens.current = null;
-      void initialize();
+      initialize();
     };
-    void initialize();
+    // The lens is the last and heaviest thing the page makes when it starts (lib/cover.ts).
+    const stops = [whenEven((slow) => {
+      if (!slow) cover.settle();
+      let asked = false;
+      stops.push(fontsReady(() => {
+        if (asked) { onContentChange(); return; }
+        asked = true;
+        stops.push(afterFirstFrame(() => {
+          initialize();
+          if (slow) stops.push(whenEven(cover.settle, () => Boolean(lens.current?.renderer?.hasTexture)));
+        }, 0, 1500));
+      }));
+    })];
     return () => {
       disposed = true;
+      stops.forEach((stop) => stop());
       lensCanvas?.removeEventListener('webglcontextlost', onContextLost);
       lensCanvas?.removeEventListener('webglcontextrestored', onContextRestored);
       stopVideo();

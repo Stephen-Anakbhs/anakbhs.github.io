@@ -1,0 +1,122 @@
+import XCTest
+
+// Real touches on the site in Mobile Safari, photographed as the whole screen. Pages after the first are opened by the page
+// itself (probe/beacon.js asks the log server where to go), so everything happens in one tab; what the page has on it is in
+// the same log.
+final class Drive: XCTestCase {
+    let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+    let log = "http://127.0.0.1:8123"
+    var started = false
+    var web: XCUIElement { safari.webViews.firstMatch }
+
+    @discardableResult
+    func get(_ path: String) -> Data? {
+        guard let url = URL(string: log + path) else { return nil }
+        return try? Data(contentsOf: url)
+    }
+    func encoded(_ text: String) -> String { text.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? text }
+    func note(_ text: String) { print("STEP", text); get("/log?" + encoded("STEP " + text)) }
+    func run(_ js: String, wait seconds: UInt32 = 3) { get("/run?" + encoded(js)); sleep(seconds) }
+
+    func shot(_ name: String) {
+        let data = XCUIScreen.main.screenshot().pngRepresentation
+        if let url = URL(string: "\(log)/shot?\(encoded(name))") {
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.httpBody = data
+            let done = expectation(description: "upload \(name)")
+            URLSession.shared.dataTask(with: request) { _, _, _ in done.fulfill() }.resume()
+            wait(for: [done], timeout: 20)
+        }
+        note("shot \(name)")
+    }
+
+    func open(_ full: String) {
+        note("open \(full)")
+        if started { get("/go?" + encoded(full)); return }
+        if #available(iOS 16.4, *) { XCUIDevice.shared.system.open(URL(string: full)!) }
+        started = true
+    }
+
+    func drag(_ from: CGFloat, _ to: CGFloat, speed: CGFloat = 1500, at x: CGFloat = 0.5) {
+        let start = safari.coordinate(withNormalizedOffset: CGVector(dx: x, dy: from))
+        let end = safari.coordinate(withNormalizedOffset: CGVector(dx: x, dy: to))
+        start.press(forDuration: 0.02, thenDragTo: end, withVelocity: XCUIGestureVelocity(rawValue: speed), thenHoldForDuration: 0)
+    }
+
+    /// Taps the first element whose label starts with `prefix`, first scrolling it clear of the bars.
+    @discardableResult
+    func tap(_ prefix: String, wait seconds: UInt32 = 5, scrollTries: Int = 3) -> Bool {
+        let element = web.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+        guard element.waitForExistence(timeout: 8) else { note("missing \(prefix)"); return false }
+        let window = safari.windows.firstMatch.frame
+        let band = window.insetBy(dx: 0, dy: min(110, window.height / 4))
+        var tries = 0
+        while tries < scrollTries && !band.contains(CGPoint(x: element.frame.midX, y: element.frame.midY)) {
+            let below = element.frame.midY > band.maxY
+            drag(below ? 0.7 : 0.35, below ? 0.45 : 0.6, speed: 500)
+            sleep(2)
+            tries += 1
+        }
+        note("tap \(element.label.prefix(70)) at \(element.frame)")
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        sleep(seconds)
+        return true
+    }
+
+    struct Case: Decodable { let name: String; let url: String; let ms: Int }
+
+    func testWalk() {
+        continueAfterFailure = true
+        XCUIDevice.shared.orientation = .portrait
+        let part = ProcessInfo.processInfo.environment["PART"] ?? "all"
+        guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data) else { note("no cases"); return }
+        // Past Safari's first-run screens: the walk's page once, unphotographed.
+        if let first = cases.first { open(first.url); sleep(12); safari.activate(); sleep(2) }
+        if part != "faults" { walk(cases[0]) }
+        if part != "walk" {
+            for item in cases where item.name != "walk" {
+                open(item.url)
+                sleep(UInt32(item.ms / 1000))
+                shot("f-\(item.name)")
+            }
+        }
+        get("/requests")
+        note("end")
+    }
+
+    func walk(_ first: Case) {
+        open(first.url + "?scene=stone")
+        sleep(2); shot("w01-cover-early")
+        sleep(6); shot("w02-cover")
+        drag(0.78, 0.3); sleep(1); shot("w03-lifting"); sleep(5); shot("w04-about")
+        for index in 0..<16 { drag(0.8, 0.28, speed: 900); sleep(2); if index % 2 == 1 { shot("w05-down-\(index)") } }
+        note("status bar"); safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.012)).tap(); sleep(4); shot("w06-top")
+        run("location.hash = '#publications'", wait: 5); shot("w07-publications")
+        if tap("Enlarge image: ", wait: 5) {
+            shot("w08-lightbox")
+            if !tap("Close image preview", wait: 3, scrollTries: 0) { run("document.querySelector('dialog[open] button[aria-label^=Close]')?.click()") }
+        }
+        run("location.hash = '#projects'", wait: 5); shot("w09-projects")
+        if tap("Open project", wait: 5) {
+            shot("w10-project"); sleep(4); shot("w11-project-later")
+            drag(0.75, 0.4, speed: 700); sleep(2); shot("w12-project-scrolled")
+            if !tap("Close project", wait: 3, scrollTries: 0) { run("document.querySelector('dialog[open] button[aria-label^=Close]')?.click()") }
+        }
+        run("location.hash = '#honors'", wait: 5); shot("w13-honors")
+        note("home button"); XCUIDevice.shared.press(.home); sleep(8); safari.activate(); sleep(3); shot("w14-back-from-home-screen")
+        run("location.hash = '#home'", wait: 6); shot("w15-cover-again")
+        note("home button"); XCUIDevice.shared.press(.home); sleep(20); safari.activate(); sleep(4); shot("w16-cover-after-20-s-away")
+        run("location.href = 'http://127.0.0.1:8123/other'", wait: 5)
+        run("history.back()", wait: 6); shot("w17-back-from-another-page")
+        run("location.href = '/publications?scene=stone'", wait: 7); shot("w18-publication-list")
+        run("history.back()", wait: 6); shot("w19-back-again")
+        run("location.hash = '#about'", wait: 5)
+        for index in 0..<6 { if tap("Domain randomization", wait: 3, scrollTries: 0) { shot("w20-scene-\(index)") } }
+        XCUIDevice.shared.orientation = .landscapeLeft; sleep(5); shot("w21-landscape")
+        run("location.hash = '#publications'", wait: 5); shot("w22-landscape-publications")
+        run("location.hash = '#home'", wait: 6); shot("w23-landscape-cover")
+        XCUIDevice.shared.orientation = .portrait; sleep(5); shot("w24-portrait-cover")
+        drag(0.78, 0.3); sleep(5); shot("w25-lifted-again")
+    }
+}

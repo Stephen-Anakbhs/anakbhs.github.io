@@ -8,7 +8,8 @@
     "build": "vite build && node scripts/copy-404.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "check:ui": "node scripts/verify-site.mjs"
+    "check:ui": "node scripts/verify-site.mjs",
+    "backup": "node scripts/backup.mjs"
   },
   "dependencies": {
     "@liquid-dom/react": "0.1.1",

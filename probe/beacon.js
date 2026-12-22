@@ -1,0 +1,53 @@
+// For the test only: twice a second the page tells the log server what is on it, and it does what the test asks.
+(() => {
+  const tell = window.fetch.bind(window), port = location.port;
+  const send = (text) => tell(`http://127.0.0.1:8123/log?${encodeURIComponent(`@${port} ${text}`)}`, { mode: "no-cors" }).catch(() => {});
+  addEventListener("error", (event) => {
+    const target = event.target;
+    send(target && target !== window ? `LOST ${(target.currentSrc || target.src || target.href || target.tagName).slice(0, 160)}` : `ERROR ${event.message} ${(event.filename || "").split("/").pop()}:${event.lineno}`);
+  }, true);
+  addEventListener("unhandledrejection", (event) => send(`REJECTED ${event.reason?.name} ${event.reason?.message}`));
+  for (const type of ["pageshow", "pagehide"]) addEventListener(type, (event) => send(`${type} persisted=${event.persisted}`));
+  document.addEventListener("visibilitychange", () => send(`visibility ${document.visibilityState}`));
+  send(`OPEN ${location.pathname}${location.search}${location.hash} ${navigator.userAgent.replace(/.*(Version\/\S+).*/, "$1")} linear=${CSS.supports("animation-timing-function", "linear(0, 1)")} mix=${CSS.supports("color", "color-mix(in srgb, red, red)")} has=${CSS.supports("selector(:has(a))")} secure=${isSecureContext} dpr=${devicePixelRatio} ${innerWidth}x${innerHeight}`);
+  const file = (url) => (url || "").split("/").pop().split("?")[0].slice(0, 60);
+  let before = "";
+  const report = () => {
+    const root = document.documentElement, hero = document.querySelector("video.hero-video");
+    // a figure's still is fetched only where its film does not play
+    const images = [...document.querySelectorAll(".site-shell img, .hero img")].filter((img) => !img.closest(".sheet-picture") && !img.matches(".hero-photo") && !(/anim|still/.test(img.dataset.file || "") && img.dataset.arrived === undefined));
+    const away = images.filter((img) => img.dataset.file && img.dataset.arrived === undefined);
+    const inView = (element) => { const box = element.getBoundingClientRect(); return box.width > 0 && box.bottom > 0 && box.top < innerHeight; };
+    const wall = document.querySelector(".site-backdrop img"), dialog = document.querySelector("dialog[open]");
+    const state = {
+      at: Math.round(performance.now()), app: Boolean(window.rgApp), view: root.dataset.view, y: Math.round(scrollY), h: root.scrollHeight, hash: location.hash,
+      total: images.filter((img) => img.dataset.file).length, arrived: images.filter((img) => img.dataset.file && img.dataset.arrived !== undefined).length,
+      away: away.slice(0, 5).map((img) => file(img.dataset.file)), awayInView: away.filter(inView).length,
+      broken: images.filter((img) => img.complete && img.getAttribute("src") && !img.naturalWidth).map((img) => file(img.dataset.file || img.getAttribute("src"))).slice(0, 5),
+      film: hero && { t: Math.round(hero.currentTime * 100) / 100, paused: hero.paused, ready: hero.readyState, src: file(hero.currentSrc), from: (hero.currentSrc.match(/:(\d+)\//) || [])[1], error: hero.error?.code, drawn: hero.dataset.drawn ?? hero.parentElement?.dataset.state, opacity: getComputedStyle(hero).opacity },
+      shown: Boolean(window.rgCover?.showing), fallback: Boolean(document.querySelector(".hero-fallback, .hero-fallback-layer canvas")),
+      films: [...document.querySelectorAll(".site-shell video, dialog[open] video")].map((video) => ({ f: file(video.currentSrc), t: Math.round(video.currentTime * 10) / 10, p: video.paused, r: video.readyState, v: inView(video) })).slice(0, 6),
+      wall: wall ? (wall.dataset.arrived !== undefined && wall.naturalWidth > 1000 ? "here" : `stand-in ${wall.naturalWidth}`) : "none", scene: root.dataset.scene,
+      lens: (() => { const r = window.__liquidGLRenderer__; return r ? `${r.backend?.kind ?? "gl"}${r._backendFailed ? " failed" : ""}` : "none"; })(),
+      glass: document.querySelector(".hero h1")?.dataset.glass, note: document.getElementById("boot-note")?.hidden === false, plain: Boolean(document.querySelector("body > .plain-page, .plain-page")?.offsetHeight),
+      dialog: dialog?.className, hidden: document.hidden,
+    };
+    send(`STATE ${JSON.stringify(state)}`);
+  };
+  setInterval(report, 500);
+  // The test moves the page through the log server, so everything stays in one tab.
+  let done = 0;
+  try { done = Number(sessionStorage.getItem("probe-cmd") || 0); } catch { /* then every page starts anew */ }
+  let first = true;
+  setInterval(() => {
+    tell("http://127.0.0.1:8123/cmd", { cache: "no-store" }).then((response) => response.json()).then((cmd) => {
+      if (first && !done) { done = cmd.id; first = false; return; } // a page on a new port has no memory: it is where the last order sent it
+      first = false;
+      if (cmd.id <= done) return;
+      done = cmd.id;
+      try { sessionStorage.setItem("probe-cmd", String(done)); } catch { /* see above */ }
+      if (cmd.url) location.href = cmd.url;
+      else { try { const value = (0, eval)(cmd.js); send(`RAN ${String(value).slice(0, 200)}`); } catch (error) { send(`RAN AND FAILED ${error.message}`); } }
+    }).catch(() => {});
+  }, 250);
+})();

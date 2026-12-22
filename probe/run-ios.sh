@@ -1,0 +1,59 @@
+#!/bin/bash
+# Builds the site, serves it with faults, boots a simulator and walks the site with real touches.
+# bash probe/run-ios.sh <iOS version prefix | newest> <device name> <walk | faults | all> [case,case]
+set -u
+WANT="$1"; DEVICE="$2"; PART="$3"; ONLY="${4:-}"
+OUT="$PWD/output/probe"
+mkdir -p "$OUT"
+limit() { local seconds="$1"; shift; perl -e 'alarm shift; exec @ARGV' "$seconds" "$@"; }
+say() { echo "[$(date +%H:%M:%S)] $*"; }
+xcodebuild -version; sw_vers | head -3
+npm ci >/dev/null 2>&1; npm run build 2>&1 | tail -2
+say "built"
+
+pick() { python3 - "$WANT" <<'PY'
+import json, subprocess, sys
+want = sys.argv[1]
+runtimes = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'runtimes', '-j']))['runtimes']
+ios = [r for r in runtimes if r['platform'] == 'iOS' and r['isAvailable'] and (want == 'newest' or r['version'].startswith(want))]
+print(sorted(ios, key=lambda r: [int(p) for p in r['version'].split('.')])[-1]['identifier'] if ios else '')
+PY
+}
+RT=$(pick)
+if [ -z "$RT" ]; then
+  say "no iOS $WANT here; asking Apple for it"
+  limit 1200 xcodebuild -downloadPlatform iOS -buildVersion "$WANT" 2>&1 | tail -3
+  RT=$(pick)
+fi
+if [ -z "$RT" ]; then
+  brew install xcodesorg/made/xcodes 2>&1 | tail -1
+  limit 1500 xcodes runtimes install "iOS $WANT" 2>&1 | tail -5
+  RT=$(pick)
+fi
+xcrun simctl list runtimes | tee "$OUT/runtimes.txt"
+if [ -z "$RT" ]; then say "no runtime for $WANT"; exit 0; fi
+
+brew install xcodegen 2>&1 | tail -1
+( cd probe/ui && xcodegen generate 2>&1 | tail -1 )
+node probe/net.mjs dist "$OUT" "$ONLY" > "$OUT/net.txt" 2>&1 &
+sleep 2; cat "$OUT/net.txt"
+
+xcrun simctl list devicetypes | grep -q "^$DEVICE (" || { say "no $DEVICE"; xcrun simctl list devicetypes | grep -i -E "iphone|ipad" | tail -30; DEVICE=$(xcrun simctl list devicetypes | grep -E "^iPhone" | tail -1 | sed 's/ (com.*//'); }
+say "$RT on $DEVICE, $PART"
+echo "$RT on $DEVICE, $PART" > "$OUT/device.txt"
+UDID=$(xcrun simctl create "probe" "$DEVICE" "$RT")
+xcrun simctl boot "$UDID"; limit 400 xcrun simctl bootstatus "$UDID" -b >/dev/null
+say "booted"
+walk() {
+  rm -rf "$OUT/result.xcresult"
+  ( cd probe/ui && TEST_RUNNER_PART="$PART" limit 2100 xcodebuild test -project Drive.xcodeproj -scheme Drive \
+      -destination "platform=iOS Simulator,id=$UDID" -resultBundlePath "$OUT/result.xcresult" CODE_SIGNING_ALLOWED=NO 2>&1 \
+      | tee "$OUT/xcodebuild.txt" | grep -E "STEP|error:|Test Case|\*\* TEST|failed|Failed" | cut -c1-220 | tail -200 ) || say "ui test ended $?"
+}
+walk
+if grep -q -E "failed to initialize for UI testing|Timed out while loading Accessibility" "$OUT/xcodebuild.txt"; then say "the UI test runner did not start; once more"; walk; fi
+curl -s "http://127.0.0.1:8123/requests"; echo
+tail -40 "$OUT/xcodebuild.txt" > "$OUT/xcodebuild-end.txt"; rm -rf "$OUT/xcodebuild.txt" "$OUT/result.xcresult"
+limit 60 xcrun simctl shutdown "$UDID"
+say "done"; ls "$OUT" | head -80
+exit 0

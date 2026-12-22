@@ -1,0 +1,29 @@
+/* The page on paper or saved as a PDF: black on white, every section, no glass, no wallpaper, no controls. */
+@media print {
+  @page { margin: 14mm 12mm; }
+  :root { color-scheme: light !important; } /* a dark background sets it to dark, and the paper's margins with it */
+  html, body, .site-shell { height: auto !important; min-height: 0 !important; background: #fff !important; }
+  .site-shell { --text: #1d2126 !important; --muted: #34383f !important; --dim: #444951 !important; --line: #c9ccd0 !important; padding: 0 !important; color: #1d2126 !important; }
+
+  .site-header, .site-backdrop, .hero, .cover-sheet, .scroll-cue, .os-scrollbar, .sheet-picture, .glass-dialog, .glass-defs,
+  .honor-dots, .awards-toggle-row, .publication-index-link, .showcase-arrow, #boot-note, #root ~ canvas { display: none !important; }
+  main, .site-footer { visibility: visible !important; }
+  main::before { display: block; margin-bottom: 18px; font: 700 30px/1.2 var(--font-heading); content: "Renjun (Stephen) Gao"; }
+
+  .site-shell *, .site-shell *::before, .site-shell *::after { box-shadow: none !important; text-shadow: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .site-shell :is(h1, h2, h3, p, li, time, figcaption, strong, a, .publication-me) { color: #1d2126 !important; }
+  .site-shell .publication-info span[style] { filter: none !important; }
+  .liquid-surface, .liquid-surface::after, .liquid-engine > .glass, .liquid-engine > .glass::after, .section-body::before { background: none !important; }
+  .liquid-surface > span, .liquid-engine > svg, .glass__warp { display: none !important; }
+  .liquid-surface { border: 1px solid #c9ccd0; }
+  .site-shell .section-heading :is(h1, h2) { background: none !important; -webkit-text-fill-color: currentColor; filter: none !important; font-size: 24px; }
+
+  .awards-more { display: block !important; opacity: 1 !important; }
+  .awards-more > .awards-list { overflow: visible !important; }
+  .awards-list p { overflow: visible !important; font-size: 16px !important; white-space: normal !important; }
+
+  .page-section, .page-section.publication-section, .subpage { min-height: 0; padding: 18px 0 !important; }
+  .section-heading { margin-bottom: 14px !important; break-after: avoid; }
+  .publication-item, .career-entry, .news-list li, .showcase-card, .honor-card, .awards-list li, .membership-list > * { break-inside: avoid; }
+  .site-shell :is(img, video, canvas, .brand-icon) { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}

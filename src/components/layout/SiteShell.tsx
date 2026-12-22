@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { Menu, X } from "lucide-react";
 import { site } from "../../content/site";
+import { Boundary } from "../ui/Boundary";
 import { GlassSurface } from "../ui/GlassSurface";
 import { LiquidNavigation } from "./LiquidNavigation";
 import { GlassScrollbar } from "./GlassScrollbar";
@@ -146,8 +147,10 @@ export function SiteShell({ children }: PropsWithChildren) {
   return (
     <div className="site-shell">
       <a className="skip-link" href="#main-content" data-liquid-ignore="">Skip to content</a>
-      <SceneBackdrop />
-      <GlassScrollbar tone={darkScene ? "light" : "dark"} />
+      <Boundary><SceneBackdrop /></Boundary>
+      <Boundary onBreak={() => document.documentElement.removeAttribute("data-overlayscrollbars-initialize")}>
+        <GlassScrollbar tone={darkScene ? "light" : "dark"} />
+      </Boundary>
       <header className={`site-header${scrolled ? " is-scrolled" : ""}`} data-tone={darkScene ? "dark" : tone} data-menu-open={menuOpen} data-liquid-ignore="" aria-label="Primary navigation"
         onKeyDown={(event) => {
           if (event.key === "Escape" && menuOpen) {
@@ -155,7 +158,7 @@ export function SiteShell({ children }: PropsWithChildren) {
             menuButton.current?.focus();
           }
         }}>
-        <SceneButton tone={darkScene ? "dark" : tone} />
+        <Boundary><SceneButton tone={darkScene ? "dark" : tone} /></Boundary>
         {location.pathname !== "/" && (
           <Link className="brand" to="/#home" aria-label={`${site.name} home`}>
             {site.shortName}
@@ -163,7 +166,13 @@ export function SiteShell({ children }: PropsWithChildren) {
         )}
         <div id="site-navigation" className="nav-reveal" inert={!menuOpen} aria-hidden={!menuOpen}>
           <GlassSurface material="navigation" className="header-navigation" tone={darkScene ? "dark" : tone} data-open={menuOpen}>
-            <LiquidNavigation tone={darkScene ? "dark" : tone} activeSection={activeSection} onSelect={selectSection} open={menuOpen} />
+            <Boundary instead={<nav className="nav-links" aria-label="Sections">
+              {site.nav.map(({ id, href, label }) => (
+                <Link key={id} to={href} className={activeSection === id ? "active" : undefined} onClick={() => selectSection(id)}><span className="nav-label">{label}</span></Link>
+              ))}
+            </nav>}>
+              <LiquidNavigation tone={darkScene ? "dark" : tone} activeSection={activeSection} onSelect={selectSection} open={menuOpen} />
+            </Boundary>
           </GlassSurface>
         </div>
         <GlassSurface material="navigation" glassType="toggle" className="header-toggle" tone={darkScene ? "dark" : tone}>

@@ -110,26 +110,31 @@ export function createCoverRenderer(canvas: HTMLCanvasElement) {
   gl.attachShader(program, compile(gl.VERTEX_SHADER, VERTEX));
   gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAGMENT));
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-  gl.useProgram(program);
 
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const position = gl.getAttribLocation(program, "a_position");
-  gl.enableVertexAttribArray(position);
-  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-
+  // The browser compiles the program beside everything else until it is asked about it, and then the page waits
+  // for it: so not until it is needed.
   const at = (name: string) => gl.getUniformLocation(program, name);
-  const uniforms = {
-    hasSource: at("u_hasSource"), size: at("u_size"), scale: at("u_scale"), buffer: at("u_buffer"), cover: at("u_cover"), shade: at("u_shade"),
-    seeThrough: at("u_seeThrough"), edge: at("u_edge"), glass: at("u_glass"), clear: at("u_clear"), overhang: at("u_overhang"), bevel: at("u_bevel"),
+  const open = () => {
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    gl.useProgram(program);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const position = gl.getAttribLocation(program, "a_position");
+    gl.enableVertexAttribArray(position);
+    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return {
+      hasSource: at("u_hasSource"), size: at("u_size"), scale: at("u_scale"), buffer: at("u_buffer"), cover: at("u_cover"), shade: at("u_shade"),
+      seeThrough: at("u_seeThrough"), edge: at("u_edge"), glass: at("u_glass"), clear: at("u_clear"), overhang: at("u_overhang"), bevel: at("u_bevel"),
+    };
   };
+  let uniforms: ReturnType<typeof open> = null;
   let layout: CoverLayout | null = null;
   let uploaded: CoverSource | null = null;
   let lost = false;
@@ -142,7 +147,12 @@ export function createCoverRenderer(canvas: HTMLCanvasElement) {
       lost = true;
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     },
+    prepare() {
+      if (!lost && !uniforms && !(uniforms = open())) lost = true;
+    },
     layout(next: CoverLayout) {
+      renderer.prepare();
+      if (!uniforms) return;
       layout = next;
       uploaded = null;
       const width = Math.max(1, Math.round(next.width * next.scale));
@@ -161,7 +171,7 @@ export function createCoverRenderer(canvas: HTMLCanvasElement) {
       gl.uniform1f(uniforms.overhang, bevel * 3);
     },
     draw(edge: number, glass: number, clear: number) {
-      if (lost || !layout) return false;
+      if (lost || !layout || !uniforms) return false;
       const source = layout.source;
       if (source && (uploaded !== source || layout.live)) {
         try {
@@ -193,6 +203,8 @@ export function releaseCoverRenderer(canvas: HTMLCanvasElement) {
 export type CoverRenderer = {
   readonly lost: boolean;
   release(): void;
+  /** Gets the compiled program ready to draw; layout() does it otherwise. */
+  prepare(): void;
   layout(next: CoverLayout): void;
   draw(edge: number, glass: number, clear: number): boolean;
 };

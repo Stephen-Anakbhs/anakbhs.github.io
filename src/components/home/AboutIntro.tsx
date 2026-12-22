@@ -1,8 +1,8 @@
 import { site } from "../../content/site";
-import { retryOnce } from "../../lib/retryImage";
 import { GlassIconLink } from "../ui/GlassIconLink";
 import { GlassSurface } from "../ui/GlassSurface";
 import { InlineText } from "../ui/InlineText";
+import { Picture } from "../ui/Picture";
 import { SectionBody } from "../ui/SectionBody";
 import { SectionHeading } from "../ui/SectionHeading";
 
@@ -25,7 +25,7 @@ export function AboutIntro() {
         </div>
       </div>
       <GlassSurface material="media" glassType="portrait" className="about-portrait">
-        <img src="/media/profile-lego-exhibition.jpg" alt="Renjun Gao at a LEGO exhibition" loading="lazy" decoding="async" width={481} height={571} onError={retryOnce} />
+        <Picture files={["/media/profile-lego-exhibition.jpg"]} alt="Renjun Gao at a LEGO exhibition" width={481} height={571} />
       </GlassSurface>
       </SectionBody>
     </>

@@ -5,8 +5,10 @@ import { CareerList } from "../components/home/CareerList";
 import { Hero } from "../components/home/Hero";
 import { AwardsList, HonorsGallery } from "../components/home/Honors";
 import { MembershipList } from "../components/home/MembershipList";
+import { PlainCover } from "../components/home/PlainCover";
 import { ProjectGallery } from "../components/portfolio/ProjectGallery";
 import { PublicationList } from "../components/research/PublicationList";
+import { Boundary } from "../components/ui/Boundary";
 import { GlassSurface } from "../components/ui/GlassSurface";
 import { InlineText } from "../components/ui/InlineText";
 import { SectionBody } from "../components/ui/SectionBody";
@@ -16,13 +18,13 @@ import { site } from "../content/site";
 export function HomePage() {
   return (
     <>
-    <Hero />
+    <Boundary instead={<PlainCover />}><Hero /></Boundary>
     <main id="main-content" tabIndex={-1}>
-      <section className="page-section about-band" id="about" data-nav-section="about">
+      <Boundary><section className="page-section about-band" id="about" data-nav-section="about">
         <AboutIntro />
-      </section>
+      </section></Boundary>
 
-      <section className="page-section news-section" id="news" data-nav-section="about">
+      <Boundary><section className="page-section news-section" id="news" data-nav-section="about">
         <SectionHeading title="News" />
         <SectionBody>
         <ul className="news-list">
@@ -39,9 +41,9 @@ export function HomePage() {
           ))}
         </ul>
         </SectionBody>
-      </section>
+      </section></Boundary>
 
-      <section className="page-section publication-section" id="publications" data-nav-section="publications">
+      <Boundary><section className="page-section publication-section" id="publications" data-nav-section="publications">
         <div className="section-inner">
           <span id="research" className="anchor-alias" aria-hidden="true" />
           <SectionHeading title="Selected Publications" />
@@ -56,9 +58,9 @@ export function HomePage() {
           </div>
           </SectionBody>
         </div>
-      </section>
+      </section></Boundary>
 
-      <section className="page-section image-showcase" id="projects" data-nav-section="projects">
+      <Boundary><section className="page-section image-showcase" id="projects" data-nav-section="projects">
         <SectionHeading title="Projects" />
         <SectionBody className="media-body">
           <ProjectGallery items={site.showcase} />
@@ -70,30 +72,30 @@ export function HomePage() {
             </GlassSurface>
           </div>
         </SectionBody>
-      </section>
+      </section></Boundary>
 
-      <section className="page-section experience-section" id="experience" data-nav-section="about">
+      <Boundary><section className="page-section experience-section" id="experience" data-nav-section="about">
         <SectionHeading title="Experience" />
         <SectionBody><CareerList items={site.experience.filter((item) => !item.hidden)} /></SectionBody>
-      </section>
+      </section></Boundary>
 
-      <section className="page-section education-section" id="education" data-nav-section="about">
+      <Boundary><section className="page-section education-section" id="education" data-nav-section="about">
         <SectionHeading title="Education" />
         <SectionBody><CareerList items={site.education} /></SectionBody>
-      </section>
+      </section></Boundary>
 
-      <section className="page-section awards-section" id="awards" data-nav-section="about">
+      <Boundary><section className="page-section awards-section" id="awards" data-nav-section="about">
         <SectionHeading title="Honors & Awards" />
         <SectionBody className="media-body">
           <HonorsGallery honors={site.honors} />
           <AwardsList awards={site.awards} />
         </SectionBody>
-      </section>
+      </section></Boundary>
 
-      <section className="page-section membership-section" id="membership" data-nav-section="about">
+      <Boundary><section className="page-section membership-section" id="membership" data-nav-section="about">
         <SectionHeading title="Membership" />
         <SectionBody><MembershipList items={site.memberships} /></SectionBody>
-      </section>
+      </section></Boundary>
 
       {site.portfolio.length > 0 && (
         <section className="page-section portfolio-section" id="portfolio" data-nav-section="about">

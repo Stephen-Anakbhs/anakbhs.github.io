@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from "react";
+import { fontsReady } from "../../lib/fonts";
 
 // Text as frosted glass over the hero video, the way the lock-screen clock sits on an iOS
 // wallpaper. The element keeps its text (for readers, search and selection) but draws it
@@ -7,13 +8,29 @@ import { useEffect, type RefObject } from "react";
 // the browser's wrapping and fonts, and repaints as the text changes.
 const pixelScale = () => Math.min(window.devicePixelRatio || 1, 2);
 
+// Browsers set to resist fingerprinting (Tor, LibreWolf, a setting in Firefox) hand back a blank sheet or noise
+// for a canvas, which would turn the lettering into a block. They keep the plain letters.
+let faithful: boolean | undefined;
+function readsBackFaithfully() {
+  if (faithful !== undefined) return faithful;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 8;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return faithful = false;
+  context.fillRect(0, 0, 4, 8);
+  const { data } = context.getImageData(0, 0, 8, 8);
+  faithful = true;
+  for (let pixel = 0; pixel < 64; pixel += 1) if ((data[pixel * 4 + 3] > 127) !== (pixel % 8 < 4)) faithful = false;
+  return faithful;
+}
+
 function paintGlyphs(element: HTMLElement, box: DOMRect) {
-  if (!box.width || !box.height) return null;
+  if (!box.width || !box.height || !readsBackFaithfully()) return null;
   const scale = pixelScale();
   const canvas = document.createElement("canvas");
   canvas.width = Math.ceil(box.width * scale);
   canvas.height = Math.ceil(box.height * scale);
-  const context = canvas.getContext("2d");
+  const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) return null;
   context.scale(scale, scale);
   context.fillStyle = "#fff";
@@ -57,9 +74,8 @@ export function useGlassText(ref: RefObject<HTMLElement | null>) {
       element.dataset.glass = "";
     };
     const schedule = () => { if (!frame && !disposed) frame = requestAnimationFrame(draw); };
-    void document.fonts.ready.then(schedule);
     // The font can arrive after the first paint without changing the box.
-    document.fonts.addEventListener("loadingdone", schedule);
+    const stopFonts = fontsReady(schedule);
     const size = new ResizeObserver(schedule);
     size.observe(element);
     const text = new MutationObserver(schedule);
@@ -67,7 +83,7 @@ export function useGlassText(ref: RefObject<HTMLElement | null>) {
     return () => {
       disposed = true;
       cancelAnimationFrame(frame);
-      document.fonts.removeEventListener("loadingdone", schedule);
+      stopFonts();
       size.disconnect();
       text.disconnect();
       delete element.dataset.glass;

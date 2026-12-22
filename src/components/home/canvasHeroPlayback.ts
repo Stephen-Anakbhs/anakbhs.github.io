@@ -1,12 +1,38 @@
 import type { HeroFrameMessage } from './heroFrameWorker';
+import workerUrl from './heroFrameWorker?worker&url';
+import { deliver, here, pause, there, WAITS } from '../../lib/delivery';
+import { filmAt, firstFilm } from '../../lib/film';
 
-/** Decode ahead off-thread, then hand over each original frame on its media timestamp. */
-export async function playDecodedFrames(
-  src: string, signal: AbortSignal, start: number,
-  present: (frame: VideoFrame, endTime: number, item: HeroFrameMessage, drawMs: number) => void,
-) {
-  if (signal.aborted) return;
-  const worker = new Worker(new URL('./heroFrameWorker.ts', import.meta.url), { type: 'module' });
+type Present = (frame: VideoFrame, endTime: number, item: HeroFrameMessage, drawMs: number) => void;
+
+/** The line's fault, not the film's: worth another try. */
+class LineError extends Error {}
+
+const SILENT = 6000; // ms without a frame after which the line counts as lost
+let workerAt = workerUrl; // this site's own, or a copy fetched by hand once that one has failed
+
+/** Decode ahead off-thread, then hand over each original frame on its media timestamp. A line that fails or falls
+ * silent is not the end of it: it goes on from the frame it had reached, by turns from the two servers. */
+export async function playDecodedFrames(paths: string[], signal: AbortSignal, start: number, present: Present) {
+  const film = filmAt(firstFilm(paths));
+  for (let round = 0; !signal.aborted; round++) {
+    const from = start;
+    try {
+      await playFrom((round % 2 ? there : here)(film), signal, start, (frame, endTime, item, drawMs) => {
+        start = endTime;
+        present(frame, endTime, item, drawMs);
+      });
+    } catch (error) {
+      if (signal.aborted) return;
+      if (!(error instanceof LineError)) throw error;
+      if (start !== from) round = 0;
+      if (round % 2) await pause(WAITS[Math.min((round + 1) / 2, WAITS.length - 1)]);
+    }
+  }
+}
+
+async function playFrom(src: string, signal: AbortSignal, start: number, present: Present) {
+  const worker = new Worker(workerAt, { type: 'module' });
   const capacity = 12;
   const queue: HeroFrameMessage[] = [];
   let failure: Error | undefined;
@@ -15,14 +41,25 @@ export async function playDecodedFrames(
   let timer = 0;
   const stop = () => { worker.terminate(); clearTimeout(timer); wake?.(); releaseWait?.(); };
   signal.addEventListener('abort', stop, { once: true });
-  worker.onmessage = (event: MessageEvent<HeroFrameMessage | { error: string }>) => {
-    if ('error' in event.data) failure = new Error(event.data.error);
+  worker.onmessage = (event: MessageEvent<HeroFrameMessage | { error: string; final: boolean }>) => {
+    if ('error' in event.data) failure = event.data.final ? new Error(event.data.error) : new LineError(event.data.error);
     else if (signal.aborted) event.data.frame.close();
     else queue.push(event.data);
     wake?.();
   };
-  worker.onerror = (event) => { failure = new Error(event.message || 'Frame worker failed'); wake?.(); };
-  const waitForData = () => new Promise<void>(resolve => { wake = resolve; });
+  let workerLost = false;
+  worker.onerror = (event) => { workerLost = true; failure = new LineError(event.message || 'Frame worker failed'); wake?.(); };
+  /** Resolves with the next message from the worker. */
+  const waitForData = (since: number) => new Promise<void>(resolve => {
+    const silence = window.setTimeout(() => {
+      failure ??= new LineError('No frame for a long time');
+      resolve();
+    }, Math.max(0, since + SILENT - performance.now()));
+    wake = () => { clearTimeout(silence); resolve(); };
+  });
+  const fill = async (since: number) => {
+    while (!signal.aborted && !failure && queue.length < capacity) await waitForData(since);
+  };
   const waitUntil = (deadline: number): Promise<void> => {
     if (signal.aborted || performance.now() >= deadline) return Promise.resolve();
     return new Promise<void>(resolve => {
@@ -38,12 +75,20 @@ export async function playDecodedFrames(
   try {
     worker.postMessage({ type: 'start', src: new URL(src, location.href).href, start, capacity });
     // A short queue absorbs bursty worker delivery without dropping frames or slowing playback.
-    while (!signal.aborted && !failure && queue.length < capacity) await waitForData();
+    await fill(performance.now());
     let origin: number | undefined;
     let drawMs = 0;
     while (!signal.aborted) {
-      if (failure) throw failure;
-      if (!queue.length) { await waitForData(); continue; }
+      if (failure && !queue.length) throw failure;
+      if (!queue.length) {
+        const since = performance.now();
+        await waitForData(since);
+        if (performance.now() - since < 250) continue;
+        // The line has fallen behind. Collect a supply again and go on from here, not hurrying to catch up.
+        await fill(since);
+        origin = undefined;
+        continue;
+      }
       const item = queue.shift()!;
       worker.postMessage({ type: 'next' });
       try {
@@ -61,12 +106,15 @@ export async function playDecodedFrames(
     for (const item of queue) item.frame.close();
     worker.onmessage = null;
     worker.onerror = null;
+    if (workerLost && workerAt === workerUrl && !signal.aborted) {
+      workerAt = URL.createObjectURL((await deliver({ path: workerUrl, version: '', bytes: 0 })).blob);
+    }
   }
 }
 
 /** The hero's opaque picture on a plain 2D canvas, also kept for the navigation glass to sample. */
 export async function playCanvasHero(
-  canvas: HTMLCanvasElement, src: string, signal: AbortSignal, start: number,
+  canvas: HTMLCanvasElement, paths: string[], signal: AbortSignal, start: number,
   onFrame: (time: number) => void,
 ) {
   if (signal.aborted) return;
@@ -77,7 +125,7 @@ export async function playCanvasHero(
   canvas.dataset.mediaOpaque = 'true';
   let frames = 0;
   try {
-    await playDecodedFrames(src, signal, start, (frame, endTime, item, drawMs) => {
+    await playDecodedFrames(paths, signal, start, (frame, endTime, item, drawMs) => {
       if (canvas.width !== frame.displayWidth) canvas.width = frame.displayWidth;
       if (canvas.height !== frame.displayHeight) canvas.height = frame.displayHeight;
       context.drawImage(frame, 0, 0, canvas.width, canvas.height);

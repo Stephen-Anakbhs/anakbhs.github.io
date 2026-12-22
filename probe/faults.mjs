@@ -1,0 +1,145 @@
+// A stand-in for GitHub Pages and for the backup host, with faults on demand. Real sockets, real HTTP cache, ranges.
+//   const net = await serve({ dist, main: 4394, backup: 4395 });
+//   net.faults.push({ match: /logo/, on: "main", kind: "reset", times: 1 });
+// h2: true serves HTTP/2 over TLS as the real hosts do (own certificate: ignoreHTTPSErrors), all requests of a page on one line
+// kinds: drop (h2: the whole connection is cut, all that travels on it with it) · freeze (h2: this connection falls silent for good) · hang (accepts, never answers) · mute (headers, then nothing) · reset (connection dropped) ·
+//        cut (stops after `after` bytes and drops the line) · stall (stops after `after` bytes, line stays open) ·
+//        updated (a whole file, but another one than the page expects) · status (answers `status`) · html (200 with a web page) · wrong (right length, other bytes)
+// net.limit(kilobytes a second, main and backup share it), net.log: every request
+import { createServer } from "node:http";
+import { createSecureServer } from "node:http2";
+import { createHash } from "node:crypto";
+import { readFileSync, existsSync, statSync } from "node:fs";
+import { join, extname, normalize } from "node:path";
+import { gzipSync } from "node:zlib";
+
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".avif": "image/avif", ".mp4": "video/mp4", ".webm": "video/webm", ".woff2": "font/woff2", ".ico": "image/x-icon", ".txt": "text/plain" };
+const text = /\.(html|js|css|json|svg|txt)$/;
+
+export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 = false, realBackup = false, page = (html) => html }) {
+  const scheme = h2 ? "https" : "http";
+  const faults = [];
+  const log = [];
+  let budget = Infinity, perSecond = Infinity;
+  const queue = [];
+  const zipped = new Map(), tags = new Map();
+  const started = Date.now();
+  let ticked = performance.now();
+  const refill = setInterval(() => {
+    // by the clock: a timer of 20 ms comes every 31 on Windows
+    const now = performance.now(), passed = (now - ticked) / 1000;
+    ticked = now;
+    if (perSecond === Infinity) { budget = Infinity; } else budget = Math.min(perSecond * 0.15, budget + perSecond * passed);
+    // one packet to each waiting response in turn, as a line shared by several connections
+    let turns = queue.length * 400;
+    while (budget > 0 && queue.length && turns-- > 0) { const next = queue.shift(); const used = next(); if (used) { budget -= used; } }
+  }, 20);
+
+  const find = (server, path) => {
+    const index = faults.findIndex((f) => (f.on ?? "both") !== "none" && ((f.on ?? "both") === "both" || f.on === server) && f.match.test(path) && (f.times ?? Infinity) > 0);
+    if (index < 0) return null;
+    const fault = faults[index];
+    if (fault.times !== undefined) fault.times -= 1;
+    return fault;
+  };
+
+  const handler = (server) => (request, response) => {
+    const url = new URL(request.url, "http://x");
+    let path = decodeURIComponent(url.pathname);
+    const entry = { at: Date.now() - started, server, path: path + url.search, range: request.headers.range ?? "", method: request.method, sent: 0, fault: "" };
+    log.push(entry);
+    const base = { "access-control-allow-origin": "*", "accept-ranges": "bytes" };
+    if (server === "backup") Object.assign(base, { "access-control-allow-origin": request.headers.origin ?? "*", "access-control-allow-credentials": "true", vary: "Origin", "timing-allow-origin": "*", "access-control-expose-headers": "content-range, content-length", "access-control-allow-headers": "range" });
+    if (request.method === "OPTIONS") { response.writeHead(204, base); response.end(); return; }
+    // the backup keeps pictures under their version: /<version>/media/x.png, and the program under /a/assets/…
+    if (server === "backup") path = path.replace(/^\/[^/]+/, "");
+    const fault = find(server, path);
+    entry.fault = fault?.kind ?? "";
+    const answer = () => {
+      if (request.stream?.session?.frozen) return;
+      if (fault?.kind === "freeze") { if (request.stream) request.stream.session.frozen = true; return; }
+      if (fault?.kind === "hang") return;
+      if (fault?.kind === "drop") { (request.stream?.session ?? request.socket).destroy(); return; }
+      if (fault?.kind === "reset") { if (request.stream) request.stream.close(2); else request.socket.destroy(); return; }
+      if (fault?.kind === "status") { response.writeHead(fault.status ?? 503, base); response.end("no"); return; }
+      if (fault?.kind === "html") { response.writeHead(200, { ...base, "content-type": "text/html" }); response.end("<!doctype html><title>Sign in to this network</title>"); return; }
+      let file = normalize(join(dist, path));
+      if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
+      let status = 200;
+      if (!existsSync(file)) { status = 404; file = join(dist, "404.html"); if (!existsSync(file)) { response.writeHead(404, base); response.end(); return; } }
+      let body = readFileSync(file);
+      // the build names the real backup host; here it is the second port
+      if (!realBackup && /\.(html|js)$/.test(file)) body = Buffer.from(body.toString("utf8").replaceAll("https://renjun-media.pages.dev", `${scheme}://127.0.0.1:${backup}`));
+      if (/\.html$/.test(file)) body = Buffer.from(page(body.toString("utf8")));
+      const made = `${file} ${statSync(file).mtimeMs}`;
+      if (!tags.has(made)) tags.set(made, `"${createHash("sha1").update(body).digest("hex").slice(0, 16)}"`);
+      if (fault?.kind === "wrong") { body = Buffer.from(body); for (let i = Math.floor(body.length * 0.3); i < body.length; i += 1) body[i] = (body[i] + 91) & 255; }
+      if (fault?.kind === "updated") body = Buffer.concat([body, Buffer.alloc(16)]);
+      const headers = { ...base, "content-type": TYPES[extname(file).toLowerCase()] ?? "application/octet-stream", "cache-control": server === "main" ? "max-age=600" : "public, max-age=31536000, immutable", etag: tags.get(made) };
+      if (status === 200 && request.headers["if-none-match"] === tags.get(made)) { response.writeHead(304, headers); response.end(); entry.status = 304; return; }
+      const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? "");
+      if (status === 200 && range) {
+        const from = Number(range[1]), to = range[2] ? Math.min(Number(range[2]), body.length - 1) : body.length - 1;
+        if (from >= body.length) { response.writeHead(416, { ...headers, "content-range": `bytes */${body.length}` }); response.end(); return; }
+        headers["content-range"] = `bytes ${from}-${to}/${body.length}`;
+        body = body.subarray(from, to + 1);
+        status = 206;
+      } else if (text.test(file) && /gzip/.test(request.headers["accept-encoding"] ?? "")) {
+        const key = `${file} ${statSync(file).mtimeMs}${fault ? "!" : ""}`;
+        if (!zipped.has(key)) zipped.set(key, gzipSync(body));
+        body = zipped.get(key);
+        headers["content-encoding"] = "gzip";
+      }
+      headers["content-length"] = body.length;
+      entry.status = status;
+      entry.size = body.length;
+      response.writeHead(status, headers);
+      if (request.method === "HEAD") { response.end(); return; }
+      if (fault?.kind === "mute") { response.flushHeaders(); return; }
+      const end = fault && (fault.kind === "cut" || fault.kind === "stall") ? Math.min(fault.after ?? 0, body.length) : body.length;
+      let at = 0;
+      let open = true;
+      response.on("close", () => { open = false; });
+      const send = () => {
+        if (!open || request.stream?.session?.frozen) return 0;
+        if (at >= end) {
+          if (end < body.length) { if (fault.kind === "cut") { if (request.stream) request.stream.close(2); else request.socket.destroy(); } } else response.end();
+          return 0;
+        }
+        if ((response.stream?.writableLength ?? response.writableLength) > 262144) { queue.push(send); return 0; }
+        const piece = body.subarray(at, Math.min(end, at + (perSecond === Infinity ? 262144 : 1440)));
+        at += piece.length;
+        entry.sent = at;
+        response.write(piece);
+        queue.push(send);
+        return piece.length;
+      };
+      if (perSecond === Infinity && end === body.length) { entry.sent = body.length; response.end(body); } else queue.push(send);
+    };
+    if (latency) setTimeout(answer, latency); else answer();
+  };
+  const sessions = new Set();
+  const open = (server, port) => new Promise((done, fail) => {
+    const made = h2
+      ? createSecureServer({ key: readFileSync(new URL("./tls-key.pem", import.meta.url)), cert: readFileSync(new URL("./tls-cert.pem", import.meta.url)), allowHTTP1: true }, handler(server))
+      : createServer(handler(server));
+    if (h2) made.on("session", (session) => { sessions.add(session); session.on("close", () => sessions.delete(session)); session.on("error", () => {}); });
+    made.keepAliveTimeout = 5000;
+    made.on("error", fail);
+    made.listen(port, "127.0.0.1", () => done(made));
+  });
+  const servers = [await open("main", main), await open("backup", backup)];
+  return {
+    faults, log, base: `${scheme}://127.0.0.1:${main}/`,
+    limit(kilobytes) { perSecond = kilobytes ? kilobytes * 1000 : Infinity; budget = kilobytes ? 0 : Infinity; },
+    clear() { faults.length = 0; log.length = 0; },
+    async close() { clearInterval(refill); for (const session of sessions) session.destroy(); for (const s of servers) { s.closeAllConnections?.(); await Promise.race([new Promise((r) => s.close(r)), new Promise((r) => setTimeout(r, 1500))]); } },
+  };
+}
+
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split(/[\\/]/).pop())) {
+  const [dist, main = "4394", backup = "4395", kilobytes = "0"] = process.argv.slice(2);
+  const net = await serve({ dist, main: Number(main), backup: Number(backup) });
+  net.limit(Number(kilobytes));
+  console.log(`serving ${dist} at ${net.base} and 127.0.0.1:${backup}`);
+}

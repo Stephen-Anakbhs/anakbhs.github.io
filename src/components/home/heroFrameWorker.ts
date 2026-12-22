@@ -12,8 +12,10 @@ export type HeroFrameMessage = {
 type Command = { type: 'start'; src: string; start: number; capacity: number } | { type: 'next' };
 const worker = self as unknown as {
   onmessage: (event: MessageEvent<Command>) => void;
-  postMessage(message: HeroFrameMessage | { error: string }, transfer?: Transferable[]): void;
+  postMessage(message: HeroFrameMessage | { error: string; final: boolean }, transfer?: Transferable[]): void;
 };
+/** The film itself cannot be read here; any other failure is the line's. */
+class Unreadable extends Error {}
 let credits = 0;
 let resume: (() => void) | undefined;
 
@@ -21,19 +23,20 @@ worker.onmessage = ({ data }) => {
   if (data.type === 'next') { credits++; resume?.(); return; }
   credits = data.capacity;
   void decode(data.src, data.start).catch((error: unknown) => {
-    worker.postMessage({ error: error instanceof Error ? error.message : String(error) });
+    const final = error instanceof Unreadable || (error instanceof DOMException && /^(Encoding|NotSupported|Data)Error$/.test(error.name));
+    worker.postMessage({ error: error instanceof Error ? error.message : String(error), final });
   });
 };
 
 async function decode(src: string, start: number) {
-  if (typeof VideoDecoder === 'undefined') throw new Error('Worker VideoDecoder is not supported');
+  if (typeof VideoDecoder === 'undefined') throw new Unreadable('Worker VideoDecoder is not supported');
   const input = new Input({ formats: [MP4], source: new UrlSource(src, {
     maxCacheSize: 16 * 1024 * 1024,
     getRetryDelay: attempt => attempt < 2 ? 0.5 : null,
   }) });
   try {
     const track = await input.getPrimaryVideoTrack();
-    if (!track || !await track.canDecode()) throw new Error('Original H.264 cannot be decoded');
+    if (!track || !await track.canDecode()) throw new Unreadable('Original H.264 cannot be decoded');
     // Leaving Home on the last frame saves its end timestamp, not a decodable frame.
     if (start > 0 && start >= await track.computeDuration() - 1e-6) start = 0;
     // WebKit's default decoder produced bursty frames in the fallback regression.
@@ -58,7 +61,7 @@ async function decode(src: string, start: number) {
           } catch (error) { frame.close(); throw error; }
         } finally { sample.close(); requestedAt = performance.now(); }
       }
-      if (lastEnd <= start) throw new Error('Video contains no decodable frames');
+      if (lastEnd <= start) throw new Unreadable('Video contains no decodable frames');
       offset += lastEnd;
       start = 0;
       loop++;

@@ -28,7 +28,7 @@ export function lensMap(width: number, height: number, radius: number, bezel = l
   const canvas = document.createElement("canvas");
   canvas.width = cw;
   canvas.height = ch;
-  const context = canvas.getContext("2d");
+  const context = canvas.getContext("2d", { willReadFrequently: true }); // read back at once: no business of the graphics card
   if (!context) return "";
   const image = context.createImageData(cw, ch);
   const pixels = new Uint32Array(image.data.buffer);

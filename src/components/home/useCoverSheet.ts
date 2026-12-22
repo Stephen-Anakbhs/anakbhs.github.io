@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import type liquidGL from "liquid-gl";
+import liquidGL from "liquid-gl";
+import { afterFirstFrame, cover } from "../../lib/cover";
 import { closeMotion, openMotion, reducedMotion } from "../ui/glassMorph";
 import { getView, isCoverHash, onViewChange, pageTop, setView } from "../../lib/siteView";
+import { fault } from "../../lib/trouble";
 import { coverBox, createCoverRenderer, releaseCoverRenderer, type CoverRenderer, type CoverSource } from "./coverSheetRenderer";
 
 // The way between the homepage's two pages, the cover and the content (siteView.ts). The hero
@@ -78,10 +80,11 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       document.body.append(element);
     }
     let disposed = false;
+    let broken = false;
     let renderer: CoverRenderer | null = null;
     let returnRenderer: CoverRenderer | null = null;
     let returnLive = false;
-    let painter: Painter | null = null;
+    const painter: Painter | null = typeof liquidGL.painter?.measure === "function" ? liquidGL.painter : null;
     let snapshot: { canvas: HTMLCanvasElement; key: string } | null = null;
     let mode: Mode = "lift";
     let phase: Phase = "idle";
@@ -106,14 +109,19 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     let samples: { time: number; offset: number }[] = [];
     let drag: { id: number; touch: boolean; mode: Mode; x: number; y: number; base: number; travel: number } | null = null;
 
-    // Compile both renderers and load the page painter ahead of the first gesture so it does not hitch.
-    const warm = window.setTimeout(() => {
-      renderer ??= createCoverRenderer(canvas);
-      returnRenderer ??= createCoverRenderer(sheet);
-    }, 400);
-    void import("liquid-gl").then(({ default: module }) => {
-      if (!disposed && typeof module.painter?.measure === "function") painter = module.painter;
-    });
+    // Compile both renderers ahead of the first gesture so it does not hitch, once the film shows and the
+    // navigation's glass, which is on the screen already, has been made.
+    let warm = 0;
+    const stopWarming = afterFirstFrame(() => {
+      const steps = [
+        () => { renderer ??= createCoverRenderer(canvas); },
+        () => { returnRenderer ??= createCoverRenderer(sheet); },
+        () => renderer?.prepare(),
+        () => returnRenderer?.prepare(),
+      ];
+      const next = () => { steps.shift()?.(); if (steps.length) warm = window.setTimeout(next, 250); };
+      next();
+    }, 900, 4000);
 
     const free = () => !root.classList.contains("glass-dialog-open")
       && !(phoneLayout.matches && document.querySelector('.site-header[data-menu-open="true"]'));
@@ -124,6 +132,8 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     const pickSource = (): CoverSource | null => {
       const video = hero.querySelector<HTMLVideoElement>("video.hero-video");
       if (video && video.readyState >= 2 && !video.error) return video;
+      const still = hero.querySelector<HTMLCanvasElement>("canvas.hero-still");
+      if (still) return still;
       const fallback = hero.querySelector<HTMLCanvasElement>("canvas.hero-fallback");
       if (fallback && fallback.dataset.mediaReady !== "false") return fallback;
       const photo = hero.querySelector<HTMLImageElement>("img.hero-photo");
@@ -220,10 +230,15 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       offset = 0;
       velocity = 0;
       samples = [];
+      returnLive = false;
+      height = Math.max(1, mode === "return" ? window.innerHeight : hero.getBoundingClientRect().height);
+      anchorY = window.scrollY;
+      try { prepareGlass(); } catch (error) { fault(error); } // the page turns over without it
+    };
+    const prepareGlass = () => {
       const width = window.innerWidth;
       if (mode === "return") {
-        height = window.innerHeight;
-        anchorY = window.scrollY;
+        cover.prepare();
         const shot = takeSnapshot();
         if (shot) {
           if (returnRenderer?.lost) returnRenderer = null;
@@ -234,7 +249,6 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
         return;
       }
       const box = hero.getBoundingClientRect();
-      height = Math.max(1, box.height);
       if (renderer?.lost) renderer = null;
       renderer ??= createCoverRenderer(canvas);
       const style = overlay ? getComputedStyle(overlay) : null;
@@ -439,9 +453,14 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       }
       // Touch momentum can carry the page on under a returning sheet; hold it where the sheet started.
       if (mode === "return" && phase !== "idle") hold(anchorY);
-      render();
-      if (phase === "commit" && offset >= height) { finish(); return; }
+      // Whatever becomes of the picture, the page never stays half turned over.
+      try { render(); } catch (error) { if (!broken) fault(error); broken = true; }
+      if (phase === "commit" && offset >= height) {
+        try { finish(); } catch (error) { fault(error); finished(); }
+        return;
+      }
       if (phase !== "idle") frame = requestAnimationFrame(tick);
+      else followAddress(currentHash); // Back or Forward while the sheet was held or springing back
     };
     const run = () => {
       if (frame) return;
@@ -703,6 +722,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       disposed = true;
       followHash.current = () => {};
       stopView();
+      stopWarming();
       window.clearTimeout(warm);
       window.clearTimeout(anchorTimer);
       cancelAnimationFrame(frame);
