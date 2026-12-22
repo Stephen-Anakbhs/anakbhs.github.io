@@ -1,15 +1,17 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { X } from "lucide-react";
+import { ASKED_FOR, fetchNow, pictureAt, seek, standIn } from "../../lib/pictures";
 import { boxOf, closeMotion, containBox, currentTransform, flip, openMotion, reducedMotion, shrink, useMorphDialog, veils, type Box } from "./glassMorph";
 import { fullGlass } from "./glassQuality";
 import { lensMap } from "./lensMap";
 import "../../styles/glass-dialog.css";
 
 export type PreviewImage = {
+  /** The large picture's file. */
   src: string;
-  avif?: string;
+  /** What the page shows of it at the moment: the sheet grows out of that, and the large picture comes in over it. */
   thumbnail?: string;
-  natural?: { width: number; height: number };
+  natural: { width: number; height: number };
   alt: string;
   origin?: HTMLElement | null;
   /** Several photos of one item: dots under the figure (and the arrow keys) switch between them. */
@@ -18,33 +20,20 @@ export type PreviewImage = {
   onSlide?: (index: number) => void;
 };
 
-export type PreviewSlide = { src: string; thumbnail?: string; natural: { width: number; height: number }; alt?: string; caption?: string };
+/** `src` and `thumbnail` name files. */
+export type PreviewSlide = { src: string; thumbnail: string; natural: { width: number; height: number }; alt?: string; caption?: string };
 
-type PreparedPreview = { picture: HTMLImageElement; ready: boolean; promise: Promise<boolean> };
-const preparedPreviews = new Map<string, PreparedPreview>();
+const prepared = new Map<string, HTMLImageElement>(); // held, so that they stay decoded
 
-/** Called by static-image intent handlers; animated formats are selected only by the open picture. */
-export function preparePreview(src: string): Promise<boolean> {
-  if (!src) return Promise.resolve(false);
-  const existing = preparedPreviews.get(src);
-  if (existing) return existing.promise;
+/** Fetches a large picture ahead of the click that is about to ask for it: the viewer then opens sharp. */
+export function preparePreview(path: string) {
+  if (prepared.has(path)) return;
   const picture = new Image();
-  picture.decoding = "async";
-  picture.src = src;
-  const prepared: PreparedPreview = {
-    picture,
-    ready: false,
-    promise: picture.decode().then(() => {
-      prepared.ready = true;
-      return true;
-    }, () => {
-      if (preparedPreviews.get(src) === prepared) preparedPreviews.delete(src);
-      return false;
-    }),
-  };
-  preparedPreviews.set(src, prepared);
-  return prepared.promise;
+  prepared.set(path, picture);
+  void fetchNow(path).then((url) => { picture.src = url; return picture.decode(); }).catch(() => undefined);
 }
+
+const background = (address: string | undefined) => (address ? `url(${JSON.stringify(address)})` : "none");
 
 type Layout = { sheet: Box; card: Box; caption: Box; close: Box; radius: number };
 
@@ -105,7 +94,7 @@ export function ImageLightbox({ image, onClose }: { image: PreviewImage | null; 
   const veilRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const paperRef = useRef<HTMLDivElement>(null);
-  const figureRef = useRef<HTMLPictureElement>(null);
+  const figureRef = useRef<HTMLSpanElement>(null);
   const fullRef = useRef<HTMLImageElement>(null);
   const captionRef = useRef<HTMLParagraphElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -114,14 +103,13 @@ export function ImageLightbox({ image, onClose }: { image: PreviewImage | null; 
   const layout = useRef<Layout | null>(null);
   const naturalRef = useRef<{ width: number; height: number } | null>(null);
   const revealRef = useRef<Animation | null>(null);
-  const thumbnail = image?.natural ? image.thumbnail : undefined;
-  const thumbnailBackground = thumbnail ? `url(${JSON.stringify(thumbnail)})` : "none";
+  const loading = useRef({ reveal: () => {}, stop: () => {} });
+  const settled = useRef(false);
   const dotsRef = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<{ image: PreviewImage | null; index: number }>({ image: null, index: 0 });
   const slides = image?.slides && image.slides.length > 1 ? image.slides : undefined;
   const index = picked.image === image ? picked.index : image?.slide ?? 0;
   const shown = slides?.[index];
-  const switching = useRef(false);
 
   const apply = (next: Layout) => {
     layout.current = next;
@@ -148,47 +136,55 @@ export function ImageLightbox({ image, onClose }: { image: PreviewImage | null; 
     return { frame, paper, figure: containBox(paper, natural.width, natural.height), background: getComputedStyle(thumbnail).backgroundColor };
   };
 
-  useLayoutEffect(() => {
-    const picture = figureRef.current;
-    const full = fullRef.current;
-    if (!image || !picture || !full) return;
-    let cancelled = false;
-    let settled = false;
-    let mapTimer: number | undefined;
-    // Only prepared static resources bypass the thumbnail; native picture owns animated format selection.
-    let fullReady = !image.avif && Boolean(preparedPreviews.get(image.src)?.ready) && full.complete && full.naturalWidth > 0;
-    picture.style.backgroundImage = thumbnailBackground;
-    full.style.opacity = thumbnail && !fullReady ? "0" : "1";
-
-    const revealFull = () => {
-      if (cancelled || !settled || !fullReady || state.current.closing || !dialogRef.current?.open) return;
-      if (full.style.opacity === "1" || reducedMotion()) {
-        full.style.opacity = "1";
-        picture.style.backgroundImage = "none";
-        return;
-      }
+  // Puts the large picture over its thumbnail (the figure's background) once it is here, decoded, and the sheet has
+  // come to rest. However long the line takes, the viewer shows the thumbnail meanwhile.
+  const load = (path: string, thumbnail: string | undefined) => {
+    const picture = figureRef.current!, full = fullRef.current!;
+    loading.current.stop();
+    let over = false, ready = false;
+    const reveal = () => {
+      if (over || !ready || !settled.current || state.current.closing || !dialogRef.current?.open || full.style.opacity === "1") return;
       full.style.opacity = "1";
-      const animation = full.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: "linear" });
-      revealRef.current = animation;
-      void animation.finished.then(() => {
-        if (cancelled || state.current.closing) return;
+      if (reducedMotion()) { picture.style.backgroundImage = "none"; return; }
+      const fade = full.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: "linear" });
+      revealRef.current = fade;
+      void fade.finished.then(() => {
+        if (over || state.current.closing) return;
         picture.style.backgroundImage = "none";
         revealRef.current = null;
       }, () => undefined);
     };
+    full.removeAttribute("src");
+    full.dataset.file = path;
+    delete full.dataset.arrived;
+    const leave = seek(path, () => ASKED_FOR, (url) => {
+      full.src = url;
+      full.dataset.arrived = "";
+      ready = full.complete && full.naturalWidth > 0;
+      if (!ready) void full.decode().catch(() => undefined).then(() => { ready = true; reveal(); });
+    });
+    loading.current = { reveal, stop: () => { over = true; leave(); revealRef.current?.cancel(); revealRef.current = null; } };
+    full.style.opacity = ready ? "1" : "0";
+    picture.style.backgroundImage = ready ? "none" : background(thumbnail);
+  };
+
+  useLayoutEffect(() => {
+    const picture = figureRef.current;
+    if (!image || !picture) return;
+    let cancelled = false;
+    let mapTimer: number | undefined;
+    settled.current = false;
 
     const markSettled = () => {
       if (cancelled || state.current.closing || !dialogRef.current?.open) return;
-      settled = true;
+      settled.current = true;
       dialogRef.current.dataset.settled = "";
-      revealFull();
+      loading.current.reveal();
     };
 
     const open = () => {
-      if (cancelled) return;
-      if (fullReady) picture.style.backgroundImage = "none";
       show(image.origin);
-      const natural = image.natural ?? { width: full.naturalWidth || 16, height: full.naturalHeight || 9 };
+      const natural = image.natural;
       naturalRef.current = natural;
       const source = sourceBoxes(image.origin, natural);
       const next = finalLayout(natural, captionRef.current!, closeRef.current!.offsetWidth);
@@ -213,21 +209,12 @@ export function ImageLightbox({ image, onClose }: { image: PreviewImage | null; 
       ]).then(completed => { if (completed) markSettled(); });
     };
 
-    // A decoded on-page thumbnail starts immediately; legacy callers still wait for their full image.
-    if (thumbnail) open();
-    void full.decode().then(() => {
-      if (cancelled) return;
-      fullReady = true;
-      if (thumbnail) revealFull();
-      else open();
-    }, () => {
-      if (!thumbnail) open();
-    });
+    load(image.src, image.thumbnail);
+    open();
     return () => {
       cancelled = true;
       clearTimeout(mapTimer);
-      revealRef.current?.cancel();
-      revealRef.current = null;
+      loading.current.stop();
     };
   }, [image]);
 
@@ -251,15 +238,11 @@ export function ImageLightbox({ image, onClose }: { image: PreviewImage | null; 
   const goTo = (next: number) => {
     const dialog = dialogRef.current;
     const picture = figureRef.current;
-    const full = fullRef.current;
     const from = layout.current;
-    if (!slides || !image || next === index || !dialog?.open || state.current.closing || !from || !picture || !full) return;
+    if (!slides || !image || next === index || !dialog?.open || state.current.closing || !from || !picture) return;
     const target = slides[next];
-    revealRef.current?.cancel();
-    revealRef.current = null;
-    picture.style.backgroundImage = target.thumbnail ? `url(${JSON.stringify(target.thumbnail)})` : "none";
-    full.style.opacity = target.thumbnail ? "0" : "1";
-    switching.current = true;
+    settled.current = true; // the new photo comes in while the sheet is still changing its shape
+    load(target.src, pictureAt(target.thumbnail) ?? standIn(target.thumbnail));
     setPicked({ image, index: next });
     image.onSlide?.(next);
     naturalRef.current = target.natural;
@@ -284,30 +267,6 @@ export function ImageLightbox({ image, onClose }: { image: PreviewImage | null; 
     ]);
   };
 
-  // After a switch, show the full image once it has decoded, then drop the thumbnail behind it.
-  useEffect(() => {
-    if (!switching.current) return;
-    switching.current = false;
-    const picture = figureRef.current;
-    const full = fullRef.current;
-    if (!picture || !full) return;
-    let cancelled = false;
-    const reveal = () => {
-      if (cancelled || state.current.closing) return;
-      full.style.opacity = "1";
-      if (reducedMotion()) { picture.style.backgroundImage = "none"; return; }
-      const fade = full.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, easing: "linear" });
-      revealRef.current = fade;
-      void fade.finished.then(() => { if (!cancelled) picture.style.backgroundImage = "none"; }, () => undefined);
-    };
-    const decode = () => void full.decode().then(reveal, () => { if (!cancelled && !state.current.closing) full.style.opacity = "1"; });
-    // Firefox resolves decode() at once with the previous photo while the new one is still downloading, so the
-    // photo is shown only once the element holds it (a <picture> with sources picks its own URL: decode as before).
-    const wanted = new URL(full.getAttribute("src") ?? "", location.href).href;
-    if (picture.querySelector("source") || (full.complete && full.naturalWidth > 0 && full.currentSrc === wanted)) decode();
-    else full.addEventListener("load", decode, { once: true });
-    return () => { cancelled = true; full.removeEventListener("load", decode); };
-  }, [index]);
 
   const requestClose = () => {
     const dialog = dialogRef.current;
@@ -367,12 +326,10 @@ export function ImageLightbox({ image, onClose }: { image: PreviewImage | null; 
             <span className="glass-sheet-tint" />
           </div>
           <div className="lightbox-paper" ref={paperRef} />
-          <picture className="lightbox-figure" ref={figureRef}
-            style={{ backgroundImage: thumbnailBackground, backgroundSize: "100% 100%", backgroundPosition: "center", backgroundRepeat: "no-repeat" }}>
-            {image.avif && <source type="image/avif" srcSet={image.avif} />}
-            <img ref={fullRef} src={shown?.src ?? image.src} alt={shown?.alt ?? image.alt} decoding="async"
-              style={{ display: "block", width: "100%", height: "100%", maxWidth: "none", objectFit: "fill", borderRadius: "inherit", opacity: thumbnail ? 0 : 1 }} />
-          </picture>
+          <span className="lightbox-figure" ref={figureRef} style={{ backgroundSize: "100% 100%", backgroundPosition: "center", backgroundRepeat: "no-repeat" }}>
+            <img ref={fullRef} alt={shown?.alt ?? image.alt} decoding="async"
+              style={{ display: "block", width: "100%", height: "100%", maxWidth: "none", objectFit: "fill", borderRadius: "inherit" }} />
+          </span>
           <p className="lightbox-caption" ref={captionRef} aria-hidden="true">{shown?.caption ?? image.alt}</p>
           {slides && <div className="lightbox-dots" ref={dotsRef} role="group" aria-label="Photos">
             {slides.map((slide, i) => (

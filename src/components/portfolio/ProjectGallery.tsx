@@ -7,9 +7,9 @@ import { fullGlass } from "../ui/glassQuality";
 import { lensMap } from "../ui/lensMap";
 import { preparePreview } from "../ui/ImageLightbox";
 import { InlineText } from "../ui/InlineText";
+import { Picture } from "../ui/Picture";
 import { TransparentVideo } from "../ui/TransparentVideo";
-import { useContentShown } from "../../lib/siteView";
-import { retryOnce } from "../../lib/retryImage";
+import { pictureOf } from "../../lib/pictures";
 import "../../styles/glass-dialog.css";
 
 type Selection = { project: ShowcaseItem; origin: HTMLElement | null };
@@ -18,20 +18,18 @@ type Selection = { project: ShowcaseItem; origin: HTMLElement | null };
 const variants = {
   projects: {
     grid: "showcase-grid", label: "Selected projects", open: "Open project", close: "Close project", track: "project",
-    sizes: "(max-width: 640px) calc(100vw - 40px), (max-width: 740px) min(480px, calc(100vw - 48px)), (max-width: 920px) calc((100vw - 96px) / 3), min(358px, calc((100vw - 136px) / 3))",
   },
   portfolio: {
     grid: "portfolio-grid", label: "Portfolio", open: "Open", close: "Close", track: "portfolio",
-    sizes: "(max-width: 860px) calc((100vw - 52px) / 2), min(270px, calc((100vw - 196px) / 4))",
   },
 };
 type Variant = (typeof variants)[keyof typeof variants];
+const detailOf = (item: ShowcaseItem) => item.detailFile ?? item.detailImage;
 
 // Memoised so opening or closing the dialog does not re-render every glass card.
 // The whole card opens the project; the button inside is what keyboards and screen readers reach.
-// Under the cover the pictures wait (see useContentShown); the card keeps its shape meanwhile.
-const ProjectCard = memo(function ProjectCard({ item, variant, paused, load, onOpen }: { item: ShowcaseItem; variant: Variant; paused: boolean; load: boolean; onOpen: (item: ShowcaseItem, origin: HTMLElement | null) => void }) {
-  const prepare = () => { if (!item.film) void preparePreview(item.detailSources?.src ?? item.detailImage); };
+const ProjectCard = memo(function ProjectCard({ item, variant, paused, onOpen }: { item: ShowcaseItem; variant: Variant; paused: boolean; onOpen: (item: ShowcaseItem, origin: HTMLElement | null) => void }) {
+  const prepare = () => { if (!item.film) preparePreview(detailOf(item)); };
   return (
     <article className="showcase-card" data-track-item={`${variant.track}:${item.id}`} onClick={(event) => onOpen(item, event.currentTarget)}>
       <GlassSurface material="media" className="showcase-media" padding="0px">
@@ -46,9 +44,8 @@ const ProjectCard = memo(function ProjectCard({ item, variant, paused, load, onO
           data-fit={item.imageFit || "cover"}
         >
           {item.film
-            ? load && <TransparentVideo className="showcase-film" src={item.film.card} poster={item.film.poster} alt={item.title} active={!paused} />
-            : <img src={load ? item.imageSources?.src ?? item.image : undefined} srcSet={load ? item.imageSources?.srcSet : undefined} sizes={variant.sizes}
-                alt={item.title} loading="lazy" decoding="async" onError={retryOnce} />}
+            ? <TransparentVideo className="showcase-film" src={item.film.card} poster={item.film.poster} alt={item.title} active={!paused} />
+            : <Picture files={item.imageFiles ?? [item.image]} alt={item.title} />}
         </button>
       </GlassSurface>
       <div className="showcase-caption">
@@ -75,7 +72,6 @@ export function ProjectGallery({ items, kind = "projects" }: { items: ShowcaseIt
   const mapRef = useRef<SVGFEImageElement>(null);
   const filterId = `project-lens-${useId().replace(/:/g, "")}`;
   const project = selection?.project;
-  const load = useContentShown();
 
   const sourceBox = (origin: HTMLElement | null | undefined): Box | null => {
     if (!origin?.isConnected) return null;
@@ -129,7 +125,7 @@ export function ProjectGallery({ items, kind = "projects" }: { items: ShowcaseIt
   return (
     <>
       <div className={variant.grid} aria-label={variant.label}>
-        {items.map((item) => <ProjectCard key={item.id} item={item} variant={variant} paused={Boolean(item.film && selection)} load={load} onOpen={openProject} />)}
+        {items.map((item) => <ProjectCard key={item.id} item={item} variant={variant} paused={Boolean(item.film && selection)} onOpen={openProject} />)}
       </div>
       <dialog className="glass-dialog project-dialog" ref={dialogRef} data-liquid-ignore=""
         aria-labelledby={project ? `${variant.track}-${project.id}-title` : undefined}
@@ -155,9 +151,8 @@ export function ProjectGallery({ items, kind = "projects" }: { items: ShowcaseIt
                       poster={project.film.poster} alt={project.title} />
                   </div>
                 : <div className="project-detail-media" data-kind="image">
-                    <img className="project-detail-image" src={project.detailSources?.src ?? project.detailImage}
-                      srcSet={project.detailSources?.srcSet} width={project.detailSources?.width} height={project.detailSources?.height}
-                      alt={project.title} />
+                    <Picture className="project-detail-image" files={[detailOf(project)]} later={-2} width={pictureOf(detailOf(project))?.w}
+                      height={pictureOf(detailOf(project))?.h} alt={project.title} />
                   </div>}
               <header className="project-detail-heading">
                 <h2 id={`${variant.track}-${project.id}-title`}>{project.title}</h2>

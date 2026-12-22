@@ -4,6 +4,8 @@ import { site, type HonorHighlight } from "../../content/site";
 import { GlassSurface } from "../ui/GlassSurface";
 import { ImageLightbox, preparePreview, type PreviewImage } from "../ui/ImageLightbox";
 import { Emoji } from "../ui/InlineText";
+import { Picture } from "../ui/Picture";
+import { fontsReady } from "../../lib/fonts";
 import { reducedMotion } from "../../lib/reducedMotion";
 
 type Award = (typeof site.awards)[number];
@@ -38,7 +40,7 @@ const HonorCard = memo(function HonorCard({ honor, onPreview }: { honor: HonorHi
   const frameRef = useRef<HTMLButtonElement>(null);
   const { index, setIndex, setHeld } = useSlideshow(honor.images.length, frameRef);
   const current = honor.images[index];
-  const prepare = () => { void preparePreview(current.full); };
+  const prepare = () => preparePreview(current.full);
   return (
     <figure className="honor-card" data-track-item={`honor:${honor.id}`}
       onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}
@@ -67,8 +69,8 @@ const HonorCard = memo(function HonorCard({ honor, onPreview }: { honor: HonorHi
           })}
         >
           {honor.images.map((image, i) => (
-            <img key={image.thumb} src={image.thumb} alt={i === index ? image.alt ?? honor.title : ""} data-fit={image.fit ?? honor.fit}
-              data-active={i === index ? "" : undefined} loading="lazy" decoding="async" />
+            <Picture key={image.thumb} files={[image.thumb]} later={i === index ? 0 : 0.5} alt={i === index ? image.alt ?? honor.title : ""}
+              data-fit={image.fit ?? honor.fit} data-active={i === index ? "" : undefined} />
           ))}
           {honor.images.map((image, i) => image.label && (
             <span key={`label-${image.thumb}`} className="honor-label" data-active={i === index ? "" : undefined} aria-hidden="true">
@@ -121,8 +123,8 @@ function useOneLine(container: RefObject<HTMLElement | null>, lines: string, var
       frame = requestAnimationFrame(fit);
     });
     observer.observe(probe);
-    void document.fonts?.ready.then(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); });
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+    const stopFonts = fontsReady(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); });
+    return () => { stopFonts(); observer.disconnect(); cancelAnimationFrame(frame); };
   }, []);
 }
 

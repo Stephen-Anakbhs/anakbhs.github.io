@@ -28,7 +28,6 @@ export type PublicationAuthor = {
   corresponding?: boolean;
 };
 
-export type ImageSources = { src: string; srcSet?: string; width?: number; height?: number };
 
 /** Pictures go by their file; sizes, smaller formats, stand-ins and the first frames of the animated ones are in
  * media.json (scripts/media.mjs). Where there are several sizes of a picture, the page picks (ui/Picture.tsx). */
@@ -59,8 +58,9 @@ export type Publication = {
   venue: string;
   year?: string;
   award?: string;
+  /** The original the page's own versions (`preview`) were made from. */
   image: string;
-  preview?: PublicationPreview;
+  preview: PublicationPreview;
   selected?: boolean;
   links?: { label: string; href: string }[];
   /** Small project logo shown before the title. */
@@ -89,11 +89,12 @@ export type ShowcaseItem = {
   points?: InlineContent[];
   /** Stacked-alpha film: color above, alpha below (TransparentVideo). */
   film?: { card: string; detail: string; poster: string };
+  /** The originals, and the page's own versions of them. */
   image: string;
-  imageSources?: ImageSources;
+  imageFiles?: string[];
   imageFit?: "cover" | "contain";
   detailImage: string;
-  detailSources?: ImageSources;
+  detailFile?: string;
   video?: string;
   href?: string;
   /** The project's page in the design portfolio. */
@@ -536,9 +537,9 @@ export const site = {
       body:
         "I designed this 1:20 model of the bus I rode to school in Macau. It uses more than 4,000 LEGO parts, and seven phone-controlled motors let it drive, steer, kneel at the curb, and open all three doors inward.",
       image: "/media/hero-bus.jpg",
-      imageSources: { src: "/media/derived/hero-bus.thumb-640.webp", srcSet: "/media/derived/hero-bus.thumb-640.webp 641w, /media/derived/hero-bus.thumb-960.webp 976w" },
+      imageFiles: ["/media/derived/hero-bus.thumb-640.webp", "/media/derived/hero-bus.thumb-960.webp"],
       detailImage: "/media/lego-bus-collage.png",
-      detailSources: { src: "/media/derived/lego-bus-collage.full.webp", width: 2020, height: 1482 },
+      detailFile: "/media/derived/lego-bus-collage.full.webp",
       video: "https://www.youtube.com/embed/_EOPROm5bpk?start=178",
       href: "https://www.youtube.com/watch?v=_EOPROm5bpk&t=178s",
       portfolio: "https://portfolio.renjun.one/projects/macau-51a-bus/"
@@ -563,10 +564,10 @@ export const site = {
       body: "I independently designed and developed Brick But Agile, including its motor control, camera teleoperation, and tendon simulation. Eight motors drive 18 joint axes. The hand reproduces all 33 grasps in the GRASP taxonomy and can pinch a single 1 × 2 brick.",
       portfolio: "https://portfolio.renjun.one/projects/brick-but-agile/",
       image: "/media/project-hand.png",
-      imageSources: { src: "/media/derived/project-hand.thumb-640.webp", srcSet: "/media/derived/project-hand.thumb-640.webp 654w, /media/derived/project-hand.thumb-960.webp 707w" },
+      imageFiles: ["/media/derived/project-hand.thumb-640.webp", "/media/derived/project-hand.thumb-960.webp"],
       imageFit: "contain",
       detailImage: "/media/pub-brick-but-agile.png",
-      detailSources: { src: "/media/derived/pub-brick-but-agile.full.webp", width: 1600, height: 510 }
+      detailFile: "/media/derived/pub-brick-but-agile.full.webp"
     }
   ] satisfies ShowcaseItem[],
   memberships: [

@@ -10,6 +10,8 @@ import { pictures, type PictureEntry } from "virtual:site-media";
 import { deliver, forget, here, keep, kept, tidy, type Wanted } from "./delivery";
 import { getView, onViewChange } from "./siteView";
 
+/** The distance of a picture the visitor has just asked for: it waits for nothing. */
+export const ASKED_FOR = -2;
 const LIGHT_AT_ONCE = 6;
 const HEAVY_WITHIN = 2; // screens
 const FRUGAL_WITHIN = 1; // screens, where the visitor has asked for less traffic
@@ -75,14 +77,14 @@ async function bring(path: string, waiting: () => void): Promise<string> {
 }
 
 // ---------- Who goes first ----------
-type Place = { /** Screens away from what is on screen; below zero: before everything else. */ distance: () => number; tell: (url: string) => void };
+type Place = { /** Screens away from what is on screen; -1: before all others; ASKED_FOR: now. */ distance: () => number; tell: (url: string) => void };
 type Errand = { path: string; heavy: boolean; begun: boolean; places: Set<Place> };
 const errands = new Map<string, Errand>();
 let light = 0, heavy = 0, timer = 0;
 let contentShown = getView() === "content";
 let lineTaken = () => false;
 
-/** While `taken` says so, nothing but the most pressing is fetched: the cover's film needs the line. */
+/** While `taken` says so, nothing is fetched but what the visitor asks for: the cover's film needs the line. */
 export function giveWay(taken: () => boolean) {
   lineTaken = taken;
   schedule();
@@ -108,16 +110,13 @@ function next() {
   if (!waiting.length) return;
   const taken = lineTaken();
   const frugal = Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
-  let lighterFirst = light > 0;
   for (const { errand, at } of waiting) {
-    if (errand.heavy) continue;
-    if (at >= 0 && (taken || (frugal && at > FRUGAL_WITHIN))) continue;
-    if (light >= LIGHT_AT_ONCE) { lighterFirst = true; break; }
-    lighterFirst = true;
+    if (at <= ASKED_FOR) { run(errand); continue; }
+    if (errand.heavy || taken || light >= LIGHT_AT_ONCE || (frugal && at > FRUGAL_WITHIN)) continue;
     run(errand);
   }
-  if (contentShown && !lighterFirst && heavy === 0) {
-    const nearest = waiting.find(({ errand, at }) => errand.heavy && at <= HEAVY_WITHIN);
+  if (contentShown && !taken && !light && !heavy) {
+    const nearest = waiting.find(({ errand, at }) => errand.heavy && !errand.begun && at <= HEAVY_WITHIN);
     if (nearest) run(nearest.errand);
   }
   if (taken) schedule(400);
@@ -155,8 +154,8 @@ export function seek(path: string, distance: () => number, tell: (url: string) =
   return () => { errand.places.delete(place); };
 }
 
-/** The picture before everything else, for something the visitor has just asked for. */
-export const fetchNow = (path: string) => new Promise<string>((resolve) => { seek(path, () => -2, resolve); });
+/** The picture before everything else: the visitor has just asked for it, or is about to. */
+export const fetchNow = (path: string) => new Promise<string>((resolve) => { seek(path, () => ASKED_FOR, resolve); });
 
 if (typeof window !== "undefined") {
   onViewChange(() => { contentShown ||= getView() === "content"; schedule(); });

@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { getScene, onSceneGlass, type Scene } from "../content/scenes";
 import { inLookEditor } from "./lookEditor";
+import { pictureAt } from "./pictures";
+import SheetPictureWorker from "./sheetPictureWorker?worker&inline";
 import { onSiteLook, SHEET_SATURATION, sheetBlurOf } from "./siteLook";
 
 // What a reading sheet shows of the wallpaper behind it (readability.css, the "sheets" look).
@@ -38,7 +40,7 @@ let made: Made[] = []; // most recently used last
 let making = false;
 let changedAt = -Infinity; // when the scene last changed
 let fadeTimer = 0, resizeTimer = 0;
-const arrived = new Set<string>(); // scenes whose wallpaper this page has loaded
+
 const listeners = new Set<() => void>();
 
 /** CSS px per wallpaper pixel: the wallpaper covers the window. */
@@ -84,7 +86,7 @@ function update() {
   }
   // The same sheet in a resized window keeps its picture until the new one is there; any other stops here.
   if (current && (current.scene !== scene.id || current.blur !== blur)) show(null, false);
-  if (arrived.has(scene.id)) void make(scene, blur, scale);
+  if (pictureAt(scene.image)) void make(scene, blur, scale);
 }
 
 async function make(scene: Scene, blur: number, scale: number) {
@@ -97,7 +99,7 @@ async function make(scene: Scene, blur: number, scale: number) {
       if ("requestIdleCallback" in window) window.requestIdleCallback(() => resolve(), { timeout: 1200 });
       else setTimeout(resolve, 200);
     });
-    const picture = await filter(scene.image, blur / scale);
+    const picture = await filter(pictureAt(scene.image)!, blur / scale);
     if (picture) {
       const url = URL.createObjectURL(picture);
       const image = new Image();
@@ -114,7 +116,7 @@ async function make(scene: Scene, blur: number, scale: number) {
 
 function filter(src: string, blur: number) {
   return new Promise<Blob | null>((resolve) => {
-    const worker = new Worker(new URL("./sheetPictureWorker.ts", import.meta.url), { type: "module" });
+    const worker = new SheetPictureWorker(); // part of this script: one file less that can be missing
     const finish = (picture: Blob | null) => { worker.terminate(); resolve(picture); };
     worker.onmessage = ({ data }) => {
       if (data.unsupported) able = false;
@@ -127,8 +129,7 @@ function filter(src: string, blur: number) {
 
 /** The scene's wallpaper is on the page (or, fetched ahead of a click, about to be). */
 export function wallpaperArrived(scene: Scene) {
-  if (!able) return;
-  arrived.add(scene.id);
+  if (!able || !pictureAt(scene.image)) return;
   if (scene.id === getScene().id) { update(); return; }
   const blur = sheetBlurOf(scene.id);
   if (blur === null || !listeners.size) return;

@@ -6,7 +6,7 @@ import { inLookEditor } from "./lookEditor";
 // render, refreshed from the dashboard's public config, and re-applied whenever the scene changes.
 // ?look=…&calm=… previews one treatment on every scene without saving it (with ?scene=… to pick the wallpaper).
 // Inside the dashboard's live editor the dashboard posts the unsaved config instead (see lookEditor.ts).
-const ENDPOINT = "https://stats.renjun.one/site-config";
+const ENDPOINTS = ["https://stats.renjun.one/site-config", "https://renjun-stats.pages.dev/site-config"];
 const EDITOR_ORIGINS = import.meta.env.DEV ? ["https://stats.renjun.one", "http://127.0.0.1:8789"] : ["https://stats.renjun.one"];
 const LOOKS = new Set(["none", "vibrancy", "calm", "sheets"]);
 const CACHE_KEY = "rg-look";
@@ -14,7 +14,22 @@ const CACHE_KEY = "rg-look";
 type Appearance = { look: string; calm: number; clarity?: number; transparency?: number };
 type Config = Appearance & { scenes?: Record<string, Appearance> };
 
-let config: Config = { look: "none", calm: 100 };
+// The dashboard's choices when this was built. A visitor whose line does not reach the dashboard sees these; what it
+// says today replaces them. New scenes belong in both.
+const DEFAULTS: Config = {
+  look: "none", calm: 100,
+  scenes: {
+    stone: { look: "calm", calm: 50, clarity: 65, transparency: 100 },
+    glacier: { look: "sheets", calm: 100, clarity: 80, transparency: 70 },
+    dune: { look: "calm", calm: 100, clarity: 50, transparency: 60 },
+    "silver-crystal": { look: "sheets", calm: 100, clarity: 50, transparency: 60 },
+    "night-sea": { look: "sheets", calm: 100, clarity: 90, transparency: 65 },
+    silk: { look: "calm", calm: 75, clarity: 50, transparency: 60 },
+    labradorite: { look: "sheets", calm: 100, clarity: 100, transparency: 60 },
+  },
+};
+
+let config = DEFAULTS;
 let preview: Appearance | null = null;
 let sceneId = "";
 const listeners = new Set<() => void>();
@@ -62,7 +77,8 @@ function percent(value: unknown) {
 function configFrom(value: unknown): Config | null {
   const v = value as Config | null;
   if (!v || typeof v.look !== "string") return null;
-  return { look: v.look, calm: Number(v.calm), scenes: v.scenes && typeof v.scenes === "object" ? v.scenes : undefined };
+  // A scene the dashboard does not know yet keeps the look it was made with.
+  return { look: v.look, calm: Number(v.calm), scenes: { ...DEFAULTS.scenes, ...(v.scenes && typeof v.scenes === "object" ? v.scenes : {}) } };
 }
 
 // Live editor: { type: "rg-look", config, scene? } from the dashboard sets the look (and the wallpaper) at once,
@@ -79,12 +95,21 @@ function followEditor() {
 }
 
 function cached(): Config | null {
-  try {
-    const value = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
-    return value && typeof value.look === "string" ? value : null;
-  } catch {
-    return null;
+  try { return configFrom(JSON.parse(localStorage.getItem(CACHE_KEY) || "null")); } catch { return null; }
+}
+
+/** The dashboard's public config, from whichever of its two addresses answers. */
+async function ask() {
+  for (const endpoint of ENDPOINTS) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    try {
+      const response = await fetch(endpoint, { signal: controller.signal, cache: "no-cache" });
+      const next = response.ok ? configFrom(await response.json()) : null;
+      if (next) return next;
+    } catch { /* the other one */ } finally { clearTimeout(timer); }
   }
+  return null; // the last known or built-in look stays
 }
 
 export function initSiteLook() {
@@ -98,17 +123,10 @@ export function initSiteLook() {
   onSceneGlass((scene) => { sceneId = scene.id; apply(); });
   if (inLookEditor) return followEditor();
   if (preview) return;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4000);
-  fetch(ENDPOINT, { signal: controller.signal, cache: "no-cache" })
-    .then((response) => (response.ok ? response.json() : null))
-    .then((value) => {
-      const next = configFrom(value);
-      if (!next) return;
-      config = next;
-      apply();
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify(config)); } catch { /* private mode */ }
-    })
-    .catch(() => { /* keep the cached or default look */ })
-    .finally(() => clearTimeout(timer));
+  void ask().then((next) => {
+    if (!next) return;
+    config = next;
+    apply();
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify(config)); } catch { /* private mode */ }
+  });
 }

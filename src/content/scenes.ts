@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { inLookEditor } from "../lib/lookEditor";
+import { fetchNow, pictureAt, seek, standIn } from "../lib/pictures";
 
 // "Domain randomization": each scene pairs a wallpaper with a heading glass tint and font. Every wallpaper
 // is cropped to the same 2560x1520 frame, which the heading glass aligns to (liquidHeading.ts).
@@ -57,12 +58,16 @@ let current: Scene = typeof window === "undefined" ? scenes[0] : opening();
 const listeners = new Set<() => void>();
 const glassListeners = new Set<(scene: Scene) => void>();
 
+/** What the glass headings are filled with: the wallpaper, or its stand-in while it is on its way. */
+const showWall = (scene: Scene) => document.documentElement.style.setProperty("--scene-wall", `url("${pictureAt(scene.image) ?? standIn(scene.image)}")`);
+
 /** Page-wide attributes and variables; called before the first render so the opening scene never flashes. */
 export function applyScene(scene: Scene = current) {
   const root = document.documentElement;
   root.dataset.scene = scene.id;
   root.dataset.sceneMode = scene.mode;
-  root.style.setProperty("--scene-wall", `url("${scene.image}")`);
+  showWall(scene);
+  if (!pictureAt(scene.image)) seek(scene.image, () => -1, () => { if (scene === current) showWall(scene); });
   root.style.setProperty("--scene-base", scene.base);
   root.style.setProperty("--scene-glass", scene.glass);
   if (scene.headingFont === "system") root.style.removeProperty("--scene-heading-font");
@@ -96,11 +101,11 @@ export function nextScene(from: Scene = current): Scene {
   return bags[mode].pop()!;
 }
 
+const LONGEST = 1500; // ms a click waits for its wallpaper; after that the scene comes in on the stand-in
+
+/** Resolves when the scene can come in: with its wallpaper here, or without it where the line is slow. */
 export function preloadScene(scene: Scene) {
-  const image = new Image();
-  image.decoding = "async";
-  image.src = scene.image;
-  return image.decode().catch(() => undefined);
+  return Promise.race([fetchNow(scene.image), new Promise((resolve) => { window.setTimeout(resolve, LONGEST); })]);
 }
 
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };

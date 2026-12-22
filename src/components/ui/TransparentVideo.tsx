@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { reducedMotion } from "../../lib/reducedMotion";
 import { getView, onViewChange } from "../../lib/siteView";
+import { Picture } from "./Picture";
 import "../../styles/transparent-video.css";
 
 // A film with a real alpha channel that plays the same everywhere. No video format carries alpha in
@@ -281,8 +282,7 @@ export function TransparentVideo({ src, poster, alt, className = "", active = tr
 
   return (
     <span ref={host} className={`transparent-video ${className}`} data-playing={playing}>
-      <img className="transparent-video-poster" src={poster} alt={alt} draggable={false} loading="lazy" decoding="async"
-        data-shown={!playing} />
+      <Picture className="transparent-video-poster" files={[poster]} alt={alt} draggable={false} data-shown={!playing} />
       <video ref={video} className="transparent-video-source" muted playsInline loop preload="none" disablePictureInPicture
         disableRemotePlayback tabIndex={-1} aria-hidden="true" data-liquid-ignore="" />
     </span>
