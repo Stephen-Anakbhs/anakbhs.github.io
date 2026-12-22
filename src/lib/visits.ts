@@ -1,6 +1,9 @@
 // Private visitor log (Cloudflare Worker + D1, see HANDOFF.md). Per page view it records the device and
 // network context, then what the visitor does: seconds on each section and on each paper/project/career entry,
 // scroll depth, clicks, opened dialogs, copied text, embedded-video focus, errors and load timing.
+// The landing view is told first by the script in index.html, before the app has loaded, so somebody who leaves early or
+// whose app never starts is in the log; this module tells it again with more detail under the same number (the log keeps
+// one row) and repeats it until an answer says it arrived.
 // Only on the live domain (or a local endpoint given by VITE_VISITS_ENDPOINT), so ordinary dev runs are not logged.
 // Open https://renjun.one/?me once in a browser to mark it as the owner's (hidden in the log by default).
 import { inLookEditor } from "./lookEditor";
@@ -22,8 +25,14 @@ type Dwell = { kind: string; label: string; ms: number };
 type Seg = { place: string; t: number; ms: number; activeMs: number };
 type View = {
   pid: string; vid: string; start: number; visibleSince: number | null; visibleMs: number; activeMs: number;
+  unsent: string; // the note of this view, until it has arrived
   scroll: number; events: Ev[]; logged: number; errors: number; dwell: Map<string, Dwell>; seg: Seg | null; lastSent: string;
 };
+
+type First = { pid: string; vid: string; urls: string[]; send: (body: string) => Promise<string>; sent: Promise<string> };
+const first = LOCAL_ENDPOINT ? undefined : (window as unknown as { rgFirst?: First }).rgFirst;
+let target = ENDPOINT;             // the address that answered; where the batches go
+first?.sent.then((url) => { target = url; }, () => {});
 
 let current: View | null = null;
 let firstView = true;              // only the landing view carries the external referrer and query
@@ -48,9 +57,18 @@ function storage(key: string, value?: string | null) {
 function send(payload: Record<string, unknown>) {
   const body = JSON.stringify(payload);
   try {
-    if (navigator.sendBeacon?.(ENDPOINT, body)) return;
+    if (navigator.sendBeacon?.(target, body)) return;
   } catch { /* fall through */ }
-  fetch(ENDPOINT, { method: "POST", body, keepalive: true, mode: "no-cors" }).catch(() => {});
+  fetch(target, { method: "POST", body, keepalive: true, mode: "no-cors" }).catch(() => {});
+}
+
+// Tells the view, and keeps it to be told again until the answer comes back.
+function tell(view: View) {
+  const body = view.unsent;
+  if (!body) return;
+  const way = first ? first.send(body) : fetch(ENDPOINT, { method: "POST", body, keepalive: true })
+    .then((response) => { if (!response.ok) throw new Error("not recorded"); return ENDPOINT; });
+  way.then((url) => { target = url; view.unsent = ""; }, () => {});
 }
 
 function push(event: Omit<Ev, "t"> & { t?: number }) {
@@ -84,6 +102,11 @@ function flush(final = false) {
   if (!view) return;
   tick();
   if (final) closeSeg(view);
+  if (view.unsent) {
+    // No answer can be waited for when the page is going: both addresses get it.
+    if (final) (first?.urls ?? [ENDPOINT]).forEach((url) => { try { navigator.sendBeacon?.(url, view.unsent); } catch { /* ignore */ } });
+    else tell(view);
+  }
   if (final && view.visibleSince !== null) {
     view.visibleMs += Date.now() - view.visibleSince;
     view.visibleSince = null;
@@ -345,13 +368,13 @@ export async function trackPageView(path: string) {
     const params = new URLSearchParams(location.search);
     if (params.has("me")) storage("rg-owner", "1");
     if (params.has("notme")) storage("rg-owner", null);
-    const vid = storage("rg-vid") ?? storage("rg-vid", randomId()) ?? randomId();
+    const vid = first?.vid ?? storage("rg-vid") ?? storage("rg-vid", randomId()) ?? randomId();
     if (current) {
       push({ type: "route", target: path });
       flush(true);
     }
     const now = Date.now();
-    current = { pid: randomId(), vid, start: now, visibleSince: document.visibilityState === "visible" ? now : null, visibleMs: 0,
+    current = { pid: (firstView && first?.pid) || randomId(), vid, unsent: "", start: now, visibleSince: document.visibilityState === "visible" ? now : null, visibleMs: 0,
       activeMs: 0, scroll: 0, events: [], logged: 0, errors: 0, dwell: new Map(), seg: null, lastSent: "" };
     lastTick = now;
     lastInteraction = now;
@@ -360,14 +383,15 @@ export async function trackPageView(path: string) {
     firstView = false;
     // A share tag (?s=… or utm_source=…) beats WeChat's own share marker (?from=timeline / groupmessage / singlemessage).
     const tag = params.get("s") || params.get("utm_source") || (params.get("from") ? `wechat:${params.get("from")}` : "");
-    const pid = current.pid;
+    const view = current;
     const ch = await Promise.race([highEntropy, new Promise<null>((resolve) => setTimeout(() => resolve(null), 300))]);
-    send({
-      kind: "view", pid, vid, owner: storage("rg-owner") === "1", path,
+    view.unsent = JSON.stringify({
+      kind: "view", pid: view.pid, vid, owner: storage("rg-owner") === "1", path,
       ref: landing && document.referrer && !document.referrer.startsWith(location.origin) ? document.referrer : "",
       query: landing ? clip(location.search + location.hash, 300) : clip(location.hash, 300), tag: landing ? clip(tag, 80) : "",
       lang: navigator.language, screen: `${screen.width}x${screen.height}`,
       tz: Intl.DateTimeFormat().resolvedOptions().timeZone, env: environment(ch),
     });
+    tell(view);
   } catch { /* the log must never break the site */ }
 }

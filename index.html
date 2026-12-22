@@ -8,6 +8,35 @@
       document.documentElement.dataset.view = location.pathname === "/" && /^(#|#home)?$/.test(location.hash) ? "cover" : "content";
       history.scrollRestoration = "manual";
     </script>
+    <script>
+      // Continued in lib/visits.ts.
+      (() => { try {
+        if (!/^(www\.)?renjun\.one$/.test(location.hostname) || (parent !== window && /[?&]editor=look(&|$)/.test(location.search))) return;
+        const urls = ["https://stats.renjun.one/v", "https://renjun-stats.pages.dev/v"];
+        const send = (body) => new Promise((done, fail) => {
+          let open = 2, second = false;
+          const go = (url) => fetch(url, { method: "POST", body, keepalive: true, credentials: "omit", referrerPolicy: "strict-origin" })
+            .then((r) => { if (!r.ok) throw 0; clearTimeout(timer); done(url); }).catch(() => { open--; other(); if (!open) fail(); });
+          const other = () => { if (!second) { second = true; clearTimeout(timer); go(urls[1]); } };
+          const timer = setTimeout(other, 4000);
+          go(urls[0]);
+        });
+        const id = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, "0")).join("");
+        const keep = (key, value) => { try { if (value === null) localStorage.removeItem(key); else if (value) localStorage.setItem(key, value); return localStorage.getItem(key); } catch { return null; } };
+        const q = new URLSearchParams(location.search);
+        if (q.has("me")) keep("rg-owner", "1");
+        if (q.has("notme")) keep("rg-owner", null);
+        const pid = id(), vid = keep("rg-vid") || keep("rg-vid", id()) || id(), ref = document.referrer;
+        const first = window.rgFirst = { pid, vid, urls, send };
+        first.sent = send(JSON.stringify({ kind: "view", pid, vid, owner: keep("rg-owner") === "1", path: location.pathname,
+          ref: ref && !ref.startsWith(location.origin) ? ref : "", query: (location.search + location.hash).slice(0, 300),
+          tag: (q.get("s") || q.get("utm_source") || (q.get("from") ? "wechat:" + q.get("from") : "")).slice(0, 80),
+          lang: navigator.language, screen: screen.width + "x" + screen.height, tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          env: JSON.stringify({ langs: navigator.languages?.join(","), vp: innerWidth + "x" + innerHeight, dpr: devicePixelRatio,
+            touch: navigator.maxTouchPoints, cores: navigator.hardwareConcurrency }) }));
+        first.sent.catch(() => {});
+      } catch { /* the page comes first */ } })();
+    </script>
     <style>html { background: #d2d4d4; } html[data-view="cover"] { background: #05080a; }</style>
     <title>Renjun Gao</title>
     <meta name="description" content="I'm Renjun (Stephen) Gao (高仁俊). I'm passionate about robotics, and I'm a professional LEGO Technic MOC (My Own Creation) designer in China." />
@@ -39,6 +68,7 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript><img src="https://stats.renjun.one/line.png" alt="" width="1" height="1" referrerpolicy="no-referrer-when-downgrade" /></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
