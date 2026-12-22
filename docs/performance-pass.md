@@ -322,17 +322,18 @@ Lens (`vendor/liquid-gl/README.md`, "Local integration notes"; `src/components/l
 - The lens tint is laid over the glass as a veil; the upstream shader multiplied by it, so a white tint did
   nothing. The veil stacks the cover's shade, the bar's fill and the selection tint.
 
-Quality tiers (`src/components/ui/glassQuality.ts`):
+Quality tiers (`src/components/ui/glassQuality.ts`): unchanged from before this pass. Two additions were
+live for a few hours on 2026-12-22 and were taken out the same evening, because the owner rejected them:
+they bought speed by removing the glass. Do not bring them back without the owner asking.
 
-- Software rendering (graphics acceleration switched off, remote desktop, virtual machine): lite from the
-  start, a plain pill instead of the shader lens, sheets without live blur (`html[data-glass-render]`).
-  With `--disable-gpu`: 22-34 callbacks per second and 62-84 % of frames over 28 ms before, 43-58 and
-  3-12 % now. On a dark page the pill is denser and edged with a bright line inside a dark one
-  (`src/styles/liquid-glass.css`): a single hairline was lost in Night Sea's ripples.
-- A graphics card that cannot keep up: frames are counted while the reader scrolls, 180 at a time; more than
-  a quarter over 28 ms in two counts running drops the refraction pass and is remembered for a week
-  (`localStorage` key `rg-glass-slow`). `?glass=full|lite` still forces a tier. On the integrated graphics
-  above the page stays full.
+- A "software rendering" tier (graphics acceleration switched off): it replaced the shader lens with a
+  plain pill and the sheets' live blur with a denser plain fill. With `--disable-gpu` it scrolled at 43-58
+  callbacks per second against 22-34 before, but the page no longer looked like liquid glass.
+- A measured step-down: frames counted while scrolling, and the refraction pass dropped for a week when a
+  quarter of them ran late.
+
+A browser with graphics acceleration off draws every blur and the lens shader on the processor. The site
+keeps its glass there; the smooth fix on such a machine is the browser's own setting.
 
 Animated publication thumbnails (`public/media/derived/pub-*.thumb.avif`, the four with alpha):
 

@@ -6,7 +6,6 @@ import { useGlassProfile } from '../../content/glassStore';
 import { rgba, type GlassProfile } from '../../content/glassSchema';
 import { getView } from '../../lib/siteView';
 import { useReducedMotion } from '../../lib/reducedMotion';
-import { softwareRendering } from '../ui/glassQuality';
 import { coverShade, keepLensBackdrop, stackVeils } from './lensBackdrop';
 
 type Bounds = { left: number; width: number };
@@ -86,9 +85,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
 
   useEffect(() => {
     const preference = window.matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)");
-    // Without a graphics card behind the browser the shader would be drawn by the processor every frame:
-    // the selection keeps its plain pill there (liquid-glass.css).
-    const update = () => setSimpleMaterial(preference.matches || softwareRendering);
+    const update = () => setSimpleMaterial(preference.matches);
     update();
     preference.addEventListener("change", update);
     return () => preference.removeEventListener("change", update);
