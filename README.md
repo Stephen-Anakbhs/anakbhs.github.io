@@ -55,6 +55,21 @@ The second server is a copy of the published files on Cloudflare Pages
 commit and run `npm run backup`: without it the second server still answers, by fetching the
 new files from the site itself, but cannot stand in for a site that is down.
 
+## When Something Is Missing
+
+The page holds without its program: `scripts/plain-page.ts` writes everything it says into
+`index.html` as plain text, for visitors without scripts and wherever the program does not
+arrive or cannot run. A part that breaks takes only itself away (`src/components/ui/Boundary.tsx`)
+and is reported with the visit (`src/lib/trouble.ts`). Printing has a sheet of its own
+(`src/styles/print.css`).
+
+Browsers from early 2022 on are supported (`build.target` in `vite.config.ts`). Newer CSS
+needs something to fall back on: a value with `var()` in it that a browser does not know takes
+the whole declaration with it. The two `@font-face` rules stay in their own `<style>` in
+`index.html`; next to other rules they make the text flicker when the window is resized.
+
+## Authors
+
 Each author has a full `name`, with optional `equalContribution` and `corresponding`
 flags rendered as superscript `*` and dagger markers. Submitted papers are labeled separately
 from published work in their venue text.

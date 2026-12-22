@@ -132,10 +132,11 @@
         const over = () => window.rgApp || document.querySelector(".plain-page");
         function watch() {
           if (over()) return;
-          const now = performance.now(), files = ["navigation", "resource"].flatMap((type) => performance.getEntriesByType(type));
+          const now = performance.now(), files = ["navigation", "resource"].flatMap((type) => performance.getEntriesByType(type))
+            .filter((file) => file.transferSize !== 0); // what came out of the cache, or from elsewhere, says nothing about the line
           const [film, ago] = window.rgCover?.arrived() ?? [0, Infinity];
-          const bytes = files.reduce((sum, file) => sum + file.transferSize, film);
-          const last = Math.max(now - ago, ...files.map((file) => file.responseEnd));
+          const bytes = files.reduce((sum, file) => sum + (file.transferSize || 0), film);
+          const last = Math.max(0, now - ago, ...files.map((file) => file.responseEnd));
           const pace = Math.max(40, ...files.map((file) => (file.transferSize > 2e4 ? file.transferSize / (file.responseEnd - file.startTime) : 0))); // KB a second, at the best
           if (bytes > 1.5e6 || now - last > Math.max(2500, 3e5 / pace) || now > 40000) return next();
           timer = setTimeout(watch, 500);
