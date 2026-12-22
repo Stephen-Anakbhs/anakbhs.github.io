@@ -107,6 +107,28 @@ async function genuine({ version, bytes }: Wanted, { parts, size }: Held) {
   return Array.from(digest.subarray(0, 5), (byte) => byte.toString(16).padStart(2, "0")).join("") === version;
 }
 
+/** Whether a file that is not the expected one is at least a whole one: each kind says how long it is, or how it ends. */
+async function whole(file: Blob) {
+  const word = async (at: number) => new DataView(await file.slice(at, at + 4).arrayBuffer());
+  try {
+    if (file.type === "image/webp") return (await word(4)).getUint32(0, true) + 8 <= file.size;
+    if (file.type === "font/woff2") return (await word(8)).getUint32(0) <= file.size;
+    if (file.type === "image/png") return (await word(file.size - 8)).getUint32(0) === 0x49454e44;
+    if (file.type === "image/avif") {
+      let at = 0;
+      for (let length = 8; at < file.size && length > 7; at += length) length = (await word(at)).getUint32(0);
+      return at <= file.size;
+    }
+    if (file.type === "image/jpeg") {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let at = bytes.length - 1;
+      while (at > 0 && !(bytes[at - 1] === 0xff && (bytes[at] === 0xd9 || bytes[at] === 0xda))) at -= 1;
+      return bytes[at] === 0xd9; // the last thing in it is the end of a picture, not the beginning of one
+    }
+    return true;
+  } catch { return false; }
+}
+
 /** One round: one server, the other once that one fails or falls silent, and each once more should both have fallen
  * silent. The first to finish wins. It fails with whatever whole file there was, if it was only not the right one. */
 function round(file: Wanted, held: Held, tries: number, rest: Rest, waiting?: () => void) {
@@ -181,9 +203,10 @@ export async function deliver(file: Wanted, waiting?: () => void, otherwise?: ()
     } catch (reason) {
       const other = reason as Held;
       if (!(reason instanceof Error) && other?.size) {
-        // The site has been updated since this page was opened: after another look, what there is will do.
+        // The site has been updated since this page was opened: after another look, what there is will do, if it is whole.
         held = nothing;
-        if (++odd > 1) return { blob: new Blob(other.parts, { type }), exact: false };
+        const blob = new Blob(other.parts, { type });
+        if (++odd > 1 && await whole(blob)) return { blob, exact: false };
       }
     }
   }

@@ -11,6 +11,8 @@ import { join } from "node:path";
 import { BlobSource, EncodedPacketSink, Input, MP4 } from "mediabunny";
 import { build, type Plugin } from "vite";
 import { site } from "../src/content/site";
+// @ts-expect-error -- a plain script, also run by hand
+import { coarse } from "./film-chunks.mjs";
 import { plainPage } from "./plain-page";
 
 /** A second server with the same files (cloudflare/media-backup): /<version>/<path>, or /a/<path> for the build's own files. */
@@ -71,6 +73,7 @@ export function siteMedia(): Plugin[] {
       }));
       const films = Object.fromEntries(await Promise.all(filesIn("media", /\.mp4$/).map(async (path) => {
         const [v, b] = stamp(path);
+        if (coarse(read(path))) this.warn(`${path} starts late on iPhones and in Safari: node scripts/film-chunks.mjs public${path}`);
         return [path, { v, b, ...await needs(read(path)) }] as const;
       })));
       const fonts = Object.fromEntries(filesIn("fonts", /\.woff2$/).map((path) => [path, stamp(path)]));
