@@ -112,7 +112,8 @@ try {
     try {
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, ...profile.options });
       const page = await context.newPage();
-      page.on('pageerror', error => report.errors.push({ engine, message: error.message }));
+      // "Access control checks": WebKit's words for requests a page gives up when it is reloaded or left; no script on the page hears of them.
+      page.on('pageerror', error => { if (!/due to access control checks\.$/.test(error.message)) report.errors.push({ engine, message: error.message }); });
       await page.route('**/__perf_animation', route => route.fulfill({ contentType: 'text/html', body: '<html><body style="margin:0;background:#d2d4d4"></body></html>' }));
       for (const format of appOnly || profile.appOnly ? [] : ['avif', 'webp']) for (const size of ['thumb', 'full']) {
         await page.goto(`${base}/__perf_animation`);

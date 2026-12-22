@@ -30,7 +30,8 @@ for (const [target, engine, options] of targets) {
   const context = await browser.newContext({ ...options, reducedMotion: "no-preference" });
   const page = await context.newPage();
   const errors = [], broken = [], requested = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  // "Access control checks": WebKit's words for requests a page gives up when it is reloaded or left; no script on the page hears of them.
+  page.on("pageerror", (error) => { if (!/due to access control checks\.$/.test(error.message)) errors.push(error.message); });
   page.on("console", (message) => { if (message.type() === "error" && !expected(message.text()) && !deliberate(message.location().url)) errors.push(message.text().slice(0, 200)); });
   page.on("request", (request) => requested.push(request.url()));
   page.on("response", (response) => { if (response.status() >= 400 && !deliberate(response.url())) broken.push(`${response.status()} ${response.url()}`); });
