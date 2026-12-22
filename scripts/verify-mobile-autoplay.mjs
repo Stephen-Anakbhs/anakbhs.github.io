@@ -79,7 +79,7 @@ for (const [name, engine] of [['chrome', chromium], ['webkit', webkit]]) {
       try {
         let delayed = false;
         if (viewport.width === 390) {
-          await page.route('**/media/hero-background-1080p.mp4', async route => {
+          await page.route('**/media/hero-background-1080p.mp4*', async route => {
             if (!delayed) { delayed = true; await new Promise(resolve => setTimeout(resolve, 900)); }
             await route.continue();
           });

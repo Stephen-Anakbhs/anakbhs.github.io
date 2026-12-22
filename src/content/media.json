@@ -598,9 +598,9 @@
  "/media/scenes/aurora.webp": {
   "w": 2560,
   "h": 1520,
-  "from": "7e9a8b6b542a",
+  "from": "3c6df7644d03",
   "avif": 1,
-  "mini": "data:image/webp;base64,UklGRo4AAABXRUJQVlA4IIIAAABwBQCdASowABwAPqVCmkmmJCKhOrZoAMAUiUAYz4oXV2wjNUJN8IPvvCPziflB3yk5ww+AAP78qQgRURmU/JpS6MVvriXXid/jihQq+ogP2gpjGbsB3EVJNaUQAowtDTb6jr7lhQY/8EnLS65t7lQm6AEVp3H62q0l+ZeP5E8kdygA"
+  "mini": "data:image/webp;base64,UklGRoIAAABXRUJQVlA4IHYAAACwBQCdASowABwAPqFCmkmmJCKhOrmYAMAUCWMAuDBdVDEYCFGrFpw/m7oMtH3wT+DjZA5ie0AA/v0DcMpyeE/fdjF6Ut2aPSsNPSqYH/Uw9xWI+JVjELUbGSyev51Van30YH5Zem/LRfRper0ydbAaSJk4AAAA"
  },
  "/media/scenes/dawn.webp": {
   "w": 2560,
@@ -664,9 +664,9 @@
  "/media/scenes/ridge.webp": {
   "w": 2560,
   "h": 1520,
-  "from": "b28a38510b52",
+  "from": "5dadac546b3d",
   "avif": 1,
-  "mini": "data:image/webp;base64,UklGRpwAAABXRUJQVlA4IJAAAACQBgCdASowABwAPqVCm0mmI6KhOrZoAMAUiWUAwNwWbum2D2Q+9Dwo5YQ09necFq2E4Iqn1jrBRC9TJ1AAAP7XN9Bk01Dde2rV+u42tg0Cwe7OWnI+wxGHIBGyDGHvVCerBFfhEm1b7Y+h6rvkygMC9E30eUKWFhAe6uq2ExPxFvD4taY5rPKVAUSEEa5zQAA="
+  "mini": "data:image/webp;base64,UklGRooAAABXRUJQVlA4IH4AAACQBQCdASowABwAPrFImkmnJCIhNVQMAOAWCWcAvKQKA9PUvTqKt4uR9i6DeYWuSqiXjyYIAAD7fYBS9epXw1NtqL8s93wrCePUUUfxGKHSzBPSpRfscBWT0gXQQorRDTeL9HEhs0VXKaGNwxs9b+nZO5/+iMSfGJKcEWHIAAA="
  },
  "/media/scenes/rose-cloud.webp": {
   "w": 2560,

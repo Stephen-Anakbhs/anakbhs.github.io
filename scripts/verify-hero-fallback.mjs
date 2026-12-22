@@ -9,7 +9,8 @@ await mkdir(output, { recursive: true });
 const report = { base, headed: process.env.FALLBACK_HEADED === '1', cases: [], errors: [] };
 for (const [name, engine] of [['chrome', chromium], ['webkit', webkit]]) {
   if (!engines.includes(name)) continue;
-  const browser = await engine.launch({ headless: process.env.FALLBACK_HEADED !== '1', ...(name === 'chrome' ? { channel: 'chrome' } : {}) });
+  // Branded Chrome started with its own profile trips Cold Turkey on the owner's Windows machine.
+  const browser = await engine.launch({ headless: process.env.FALLBACK_HEADED !== '1', ...(name === 'chrome' ? { channel: process.platform === 'win32' ? 'chromium' : 'chrome' } : {}) });
   try {
     for (const scenario of ['denied', 'pending', 'resolved-but-stalled', 'full-loop']) {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });

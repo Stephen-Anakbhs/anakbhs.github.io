@@ -62,6 +62,17 @@ async function watchAnimation(page, selector, duration = 6600) {
   }, duration);
 }
 
+// The page shows its pictures from memory (src/lib/pictures.ts), so their addresses say nothing about them:
+// `data-file` names the picture and the first bytes tell which of its formats this browser was given.
+async function shownPicture(page, selector) {
+  return page.locator(selector).evaluate(async image => {
+    const head = new Uint8Array(await (await fetch(image.currentSrc)).arrayBuffer(), 0, 12);
+    const text = String.fromCharCode(...head);
+    return { file: image.dataset.file, format: text.startsWith('RIFF') ? 'webp' : text.slice(4, 8) === 'ftyp' ? 'avif' : text };
+  });
+}
+const pathOf = url => new URL(url).pathname;
+
 function verify(result) {
   assert(result.samples.every(s => s.painted > 100 && s.cornerAlpha.every(a => a === 0)), 'Transparent corners and visible model pixels');
 }
@@ -96,7 +107,8 @@ try {
   for (const profile of profiles) {
     if (onlyProfiles && !onlyProfiles.includes(profile.engine)) continue;
     const { engine, launcher } = profile;
-    const browser = await launcher.launch({ headless: true, ...(launcher === chromium ? { channel: 'chrome' } : {}) });
+    // Branded Chrome started with its own profile trips Cold Turkey on the owner's Windows machine.
+    const browser = await launcher.launch({ headless: true, ...(launcher === chromium ? { channel: process.platform === 'win32' ? 'chromium' : 'chrome' } : {}) });
     try {
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, ...profile.options });
       const page = await context.newPage();
@@ -141,24 +153,25 @@ try {
         Object.assign(report.cases.at(-1), result);
         console.log(JSON.stringify({ engine, format, size, src: result.src, models: result.modelStates, frames: result.frames, decode: result.decode }));
       }
-      await page.goto(`${base}/publications?glass=${profile.options ? 'lite' : 'full'}`, { waitUntil: 'domcontentloaded' });
-      const button = page.locator('[data-publication-id="P1"] .publication-thumbnail');
       const fullRequests = [];
       const animationRequests = [];
       page.on('request', request => {
         if (request.url().includes(prefix)) animationRequests.push(request.url());
         if (/pub-lagrange-rotation\.full\.(avif|webp)/.test(request.url())) fullRequests.push(request.url());
       });
+      await page.goto(`${base}/publications?glass=${profile.options ? 'lite' : 'full'}`, { waitUntil: 'domcontentloaded' });
+      const button = page.locator('[data-publication-id="P1"] .publication-thumbnail');
       await button.scrollIntoViewIfNeeded();
       await page.waitForFunction(() => {
-        const image = document.querySelector('[data-publication-id="P1"] img');
+        const image = document.querySelector('[data-publication-id="P1"] img[data-arrived]');
         return image?.complete && image.naturalWidth > 0;
-      });
+      }, null, { timeout: 60000 });
       await button.locator('img').evaluate(image => image.decode());
       const thumbnail = await watchAnimation(page, '[data-publication-id="P1"] img', 250);
       verify(thumbnail);
-      assert(thumbnail.src.endsWith(`.thumb.${profile.expected}`), `${engine}: thumbnail must select ${profile.expected}`);
-      assert.equal(await button.locator('source[type="image/avif"]').count(), profile.expected === 'avif' ? 1 : 0);
+      Object.assign(thumbnail, await shownPicture(page, '[data-publication-id="P1"] img'));
+      assert.equal(thumbnail.file, `${prefix}.thumb.webp`);
+      assert.equal(thumbnail.format, profile.expected, `${engine}: thumbnail must select ${profile.expected}`);
       if (!profile.routingOnly) thumbnail.painted = await verifyPaintedAnimation(page, '[data-publication-id="P1"] img');
       const frame = await button.evaluate(element => {
         const box = element.getBoundingClientRect();
@@ -173,16 +186,22 @@ try {
       assert.deepEqual(fullRequests, [], 'P1 full image must not download before opening, including hover and focus');
       await button.click();
       await page.locator('.image-lightbox[open][data-settled]').waitFor();
+      await page.waitForFunction(() => {
+        const image = document.querySelector('.image-lightbox[open] img');
+        return image?.complete && image.naturalWidth > 0 && getComputedStyle(image).opacity === '1';
+      }, null, { timeout: 60000 });
       const result = await watchAnimation(page, '.image-lightbox[open] img', appOnly || profile.appOnly ? 250 : 6600);
       verify(result);
-      assert(result.src.endsWith(`.full.${profile.expected}`), `${engine}: lightbox must select ${profile.expected}`);
-      assert.equal(await page.locator('.image-lightbox[open] source[type="image/avif"]').count(), profile.expected === 'avif' ? 1 : 0);
+      Object.assign(result, await shownPicture(page, '.image-lightbox[open] img'));
+      assert.equal(result.format, profile.expected, `${engine}: lightbox must select ${profile.expected}`);
+      assert(fullRequests.length && fullRequests.every(url => pathOf(url).endsWith(`.full.${profile.expected}`)), `${engine}: lightbox must fetch the full ${profile.expected}`);
       if (!profile.routingOnly) result.painted = await verifyPaintedAnimation(page, '.image-lightbox[open] img');
-      if (profile.expected === 'webp') assert(animationRequests.every(url => !url.endsWith('.avif')), `${engine}: never request the incompatible animated AVIF`);
+      // (The first frame, shown meanwhile, is a still picture and may be an AVIF.)
+      if (profile.expected === 'webp') assert(animationRequests.every(url => !/\.(thumb|full)\.avif$/.test(pathOf(url))), `${engine}: never request the incompatible animated AVIF`);
       assert.equal(await page.locator('.lightbox-paper').evaluate(e => getComputedStyle(e).backgroundColor), 'rgba(0, 0, 0, 0)');
       await page.screenshot({ path: `${output}/${engine}-lightbox.png` });
       report.cases.push({ engine, size: 'lightbox', thumbnail, frame, animationRequests, ...result });
-      console.log(JSON.stringify({ engine, thumbnail: thumbnail.src, full: result.src, transparent: true, models: result.painted?.modelStates, frame }));
+      console.log(JSON.stringify({ engine, thumbnail: `${thumbnail.file} ${thumbnail.format}`, full: result.format, transparent: true, models: result.painted?.modelStates, frame }));
       await context.close();
     } finally { await browser.close(); }
   }

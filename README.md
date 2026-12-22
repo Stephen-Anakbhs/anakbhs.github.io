@@ -36,11 +36,25 @@ manuscripts out of `public/` until their full text is approved for publication.
 
 ## Homepage Media and Publications
 
-The hero keeps its current image until `site.hero.media.video` in `src/content/site.ts`
-is set to a video URL, for example `/media/hero.mp4`. The video fills the existing
-hero and plays muted in a loop; the poster remains visible when reduced motion is enabled.
+The cover (picture, film, name) is in the page's own markup and starts before the program
+arrives: `src/cover/start.ts`, which `vite build` writes into `index.html`. Its film is
+`COVER_FILM` in `src/lib/film.ts`, with a light version for slow lines; the poster remains
+visible when reduced motion is enabled. Films begin when the line can carry them to the end.
 
-Publication thumbnails use ordinary image URLs and accept PNG, JPEG, WebP, or animated GIF.
+Pictures are named in `src/content/*.ts` as before. After adding or replacing one, run
+
+    npm install --no-save sharp && node scripts/media.mjs
+
+which writes its AVIF, its stand-in and its size (`src/content/media.json`). `Picture` fetches
+them (`src/lib/pictures.ts`, `src/lib/delivery.ts`): asked again on a silent or broken
+connection, from a second server if the first does not answer, checked against their digest,
+and kept in the browser for the next visit. Until a picture is here its stand-in is shown.
+
+The second server is a copy of the published files on Cloudflare Pages
+(`renjun-media.pages.dev`, `cloudflare/media-backup/`). **After every release** build the same
+commit and run `npm run backup`: without it the second server still answers, by fetching the
+new files from the site itself, but cannot stand in for a site that is down.
+
 Each author has a full `name`, with optional `equalContribution` and `corresponding`
 flags rendered as superscript `*` and dagger markers. Submitted papers are labeled separately
 from published work in their venue text.
@@ -51,10 +65,9 @@ Shared glass presets and adjustable properties are documented in
 [docs/glass-interface.md](docs/glass-interface.md). All page-level glass uses
 `GlassSurface`; the retained upstream library is patched locally under `vendor`.
 
-`npm run check:ui`, `npm run check:video`, and `npm run check:visibility` run
-desktop Chrome checks against the running local site. `npm run profile` records
-performance against the production preview. See the interface document for
-URL arguments, fixture behavior and output locations.
+`npm run check:ui` walks the running local site in Playwright's own Chromium, WebKit and
+Firefox; the other `scripts/verify-*.mjs` check one part each. See the interface document
+for URL arguments, fixture behavior and output locations.
 
 Measured before/after results, reference-source notes and verification limits
 are recorded in [docs/runtime-performance.md](docs/runtime-performance.md).
