@@ -26,6 +26,14 @@ const DEFAULTS: Config = {
     "night-sea": { look: "sheets", calm: 100, clarity: 90, transparency: 65 },
     silk: { look: "calm", calm: 75, clarity: 50, transparency: 60 },
     labradorite: { look: "sheets", calm: 100, clarity: 100, transparency: 60 },
+    marble: { look: "sheets", calm: 100, clarity: 80, transparency: 65 },
+    aurora: { look: "sheets", calm: 100, clarity: 85, transparency: 60 },
+    "rose-cloud": { look: "vibrancy", calm: 100, clarity: 50, transparency: 60 },
+    ember: { look: "sheets", calm: 100, clarity: 85, transparency: 55 },
+    lagoon: { look: "sheets", calm: 100, clarity: 75, transparency: 45 },
+    ridge: { look: "calm", calm: 40, clarity: 50, transparency: 60 },
+    dawn: { look: "sheets", calm: 100, clarity: 55, transparency: 50 },
+    nebula: { look: "sheets", calm: 100, clarity: 90, transparency: 60 },
   },
 };
 

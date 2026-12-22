@@ -25,6 +25,10 @@ export type Scene = {
 // Photos (Unsplash License): glacier Heather Shevlin (photo-1504988102213), dune photo-1504548840739,
 // night sea Max Muselmann (photo-1752058950030), silk photo-1686175600613, labradorite THLT LCX
 // (photo-1611071821769). Cold stone: Scott Webb. Silver crystal reuses the site's earlier silver-strata crop.
+// Photos (Pexels License, pexels.com/photo/<number>): marble 6634145, rose cloud 1831234, lagoon 8278194 (upside down,
+// so its light side lies under the menu and the headings), dawn 1323550, aurora 1661146, ember 27564078, blue ridge
+// 15740863, nebula 3607542 (mirrored, so its star sits beside the text, not under it).
+// After adding one: its look in lib/siteLook.ts, `node scripts/media.mjs`, and the dashboard's own list.
 export const scenes: Scene[] = [
   { id: "stone", name: "Cold Stone", mode: "light", image: "/media/cold-stone.webp", calm: "/media/cold-stone-calm.webp", base: "#d2d4d4", glass: "#c0262d", clarity: 0.42, headingFont: "system" },
   { id: "night-sea", name: "Night Sea", mode: "dark", image: "/media/scenes/night-sea.webp", base: "#0b1015", glass: "#8fd3ff", headingFont: "Raleway" },
@@ -33,6 +37,14 @@ export const scenes: Scene[] = [
   { id: "dune", name: "Dune", mode: "light", image: "/media/scenes/dune.webp", base: "#cfccc6", glass: "#b2440f", headingFont: "system" },
   { id: "labradorite", name: "Labradorite", mode: "dark", image: "/media/scenes/labradorite.webp", base: "#0e1420", glass: "#f2b84b", headingFont: "Raleway" },
   { id: "silver-crystal", name: "Silver Crystal", mode: "light", image: "/media/scenes/silver-crystal.webp", base: "#d9dadb", glass: "#157f6e", headingFont: "Raleway" },
+  { id: "marble", name: "White Marble", mode: "light", image: "/media/scenes/marble.webp", base: "#d2d3d4", glass: "#8c1d40", headingFont: "system" },
+  { id: "aurora", name: "Aurora", mode: "dark", image: "/media/scenes/aurora.webp", base: "#101a1f", glass: "#7df0b8", headingFont: "Raleway" },
+  { id: "rose-cloud", name: "Rose Cloud", mode: "light", image: "/media/scenes/rose-cloud.webp", base: "#f3d6d6", glass: "#4a3fc4", headingFont: "Raleway" },
+  { id: "ember", name: "Ember", mode: "dark", image: "/media/scenes/ember.webp", base: "#17161c", glass: "#ff9a5c", headingFont: "system" },
+  { id: "lagoon", name: "Lagoon", mode: "light", image: "/media/scenes/lagoon.webp", base: "#5fbabe", glass: "#0a3d8f", headingFont: "Raleway" },
+  { id: "ridge", name: "Blue Ridge", mode: "dark", image: "/media/scenes/ridge.webp", base: "#24384b", glass: "#ffc2a1", headingFont: "system" },
+  { id: "dawn", name: "Dawn", mode: "light", image: "/media/scenes/dawn.webp", base: "#cfb89b", glass: "#7a1f5c", headingFont: "system" },
+  { id: "nebula", name: "Nebula", mode: "dark", image: "/media/scenes/nebula.webp", base: "#161126", glass: "#e3a8ff", headingFont: "Raleway" },
 ];
 
 const STORAGE_KEY = "rg-scene"; // the scene shown last, so the next visit opens on a different one

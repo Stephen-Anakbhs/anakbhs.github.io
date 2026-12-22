@@ -44,6 +44,7 @@ export function GlassScrollbar({ tone }: { tone: "light" | "dark" }) {
       },
       scrollbars: { theme: "os-theme-glass", autoHide: "scroll", autoHideDelay: 1000, autoHideSuspend: false, dragScroll: true, clickScroll: "instant" },
     });
+    if (!OverlayScrollbars.valid(scrollbar)) { document.documentElement.removeAttribute("data-overlayscrollbars-initialize"); return; }
     instance.current = scrollbar;
     const { scrollbar: bar, handle } = scrollbar.elements().scrollbarVertical;
     bar.setAttribute("data-liquid-ignore", "");

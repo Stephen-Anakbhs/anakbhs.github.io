@@ -34,7 +34,8 @@ const kb = (bytes) => `${(bytes / 1024).toFixed(0)} KB`;
 const FIGURE = { quality: 76, effort: 8, chromaSubsampling: "4:4:4" };
 const PHOTO = { quality: 68, effort: 8, chromaSubsampling: "4:4:4" };
 const WALL = { quality: 72, effort: 7, chromaSubsampling: "4:4:4" };
-const BLUR = { width: 28, quality: 30 };
+const GRAINY_WALL = { ...WALL, quality: 62 }; // water, rock, stars, film grain: a third smaller and nothing to see
+const BLUR = { width: 36, quality: 60, soft: 1 }; // softened first: enlarged tenfold, the blocks of a small file are what one sees
 const LOGO = { width: 136, quality: 35 }; // the logo box is 136 x 88: near enough the real thing
 
 /** `source`: a sharper original of the same framing to encode from; `mini`: the stand-in to make, if any. */
@@ -57,8 +58,9 @@ async function picture(path, { encode = PHOTO, source, mini } = {}) {
   if (mini) {
     // A logo is fitted into its box by height as well.
     const across = mini === LOGO ? Math.min(mini.width, (88 * width) / height) : mini.width;
-    const small = await sharp(bytes).resize(Math.round(Math.min(across, width)), null, { kernel: "lanczos3" })
-      .webp({ quality: mini.quality, alphaQuality: 40, effort: 6, smartSubsample: true }).toBuffer();
+    let drawn = sharp(bytes).resize(Math.round(Math.min(across, width)), null, { kernel: "lanczos3" });
+    if (mini.soft) drawn = sharp(await drawn.png().toBuffer()).blur(mini.soft);
+    const small = await drawn.webp({ quality: mini.quality, alphaQuality: 40, effort: 6, smartSubsample: true }).toBuffer();
     entry.mini = `data:image/webp;base64,${small.toString("base64")}`;
   }
   list[path] = entry;
@@ -129,9 +131,10 @@ for (const name of ["president-gold-medal-1", "president-gold-medal-2", "preside
 
 // ---------- The cover and the wallpapers ----------
 // The poster is asked for by the page's markup before any script runs, in the one format every browser reads.
-await picture("/media/hero-video-poster.webp", { encode: null, mini: { width: 40, quality: 40 } });
+await picture("/media/hero-video-poster.webp", { encode: null, mini: { width: 48, quality: 60, soft: 1 } });
 const scenes = [...readFileSync("src/content/scenes.ts", "utf8").matchAll(/"(\/media\/[^"]+\.webp)"/g)].map((match) => match[1]);
-for (const path of new Set(scenes)) await picture(path, { encode: WALL, mini: { width: 48, quality: 45 } });
+const grainy = /marble|aurora|ember|lagoon|ridge|dawn|nebula/;
+for (const path of new Set(scenes)) await picture(path, { encode: grainy.test(path) ? GRAINY_WALL : WALL, mini: { width: 48, quality: 60, soft: 1 } });
 
 const sorted = Object.fromEntries(Object.entries(list).sort(([a], [b]) => (a < b ? -1 : 1)));
 writeFileSync(listFile, `${JSON.stringify(sorted, null, 1)}\n`);

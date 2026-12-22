@@ -7,6 +7,8 @@
       // Which of the homepage's two pages this address is (lib/siteView.ts), settled before the first paint.
       document.documentElement.dataset.view = location.pathname === "/" && /^(#|#home)?$/.test(location.hash) ? "cover" : "content";
       history.scrollRestoration = "manual";
+      // Where the page draws its own scrollbar (components/layout/GlassScrollbar.tsx) the browser's never takes up room.
+      if (!matchMedia("(pointer: coarse), (forced-colors: active)").matches) document.documentElement.setAttribute("data-overlayscrollbars-initialize", "");
     </script>
     <script>
       // Continued in lib/visits.ts.
