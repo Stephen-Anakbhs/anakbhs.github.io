@@ -5,10 +5,13 @@ import liquidGL, { type LiquidLens } from "liquid-gl";
 import { useGlassProfile } from '../../content/glassStore';
 import { rgba, type GlassProfile } from '../../content/glassSchema';
 import { afterFirstFrame, cover, whenEven } from '../../lib/cover';
+import { frameAt, tellsFrames } from '../../lib/film';
 import { fontsReady } from '../../lib/fonts';
 import { getView } from '../../lib/siteView';
 import { useReducedMotion } from '../../lib/reducedMotion';
 import { coverShade, keepLensBackdrop, liveBackdrop, stackVeils } from './lensBackdrop';
+
+if (!tellsFrames) liquidGL.frameOf = (video) => frameAt(video.currentTime);
 
 type Bounds = { left: number; width: number };
 type Place = Bounds & { top: string };
@@ -134,6 +137,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
     let video: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement | null = null;
     let videoFrame = 0;
     let animationFrame = 0;
+    let drawn: number | null = null; // the film's frame, where the browser does not tell of it
     let captureTimer = 0;
     let settleTimer = 0;
     let backdrop: ReturnType<typeof keepLensBackdrop> | null = null;
@@ -163,9 +167,11 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       if (disposed || !openState.current || document.hidden || !video) return;
       if (video instanceof HTMLVideoElement && video.paused) return;
       if (getView() !== 'cover') return;
-      lens.current?.renderer?.invalidate();
+      const at = tellsFrames || !(video instanceof HTMLVideoElement) ? null : frameAt(video.currentTime);
+      if (at === null || at !== drawn) lens.current?.renderer?.invalidate();
+      drawn = at;
       if (!(video instanceof HTMLVideoElement)) return; // one is a still, the other tells of its frames (hero-media-frame)
-      if ('requestVideoFrameCallback' in video) videoFrame = video.requestVideoFrameCallback(drawVideo);
+      if (tellsFrames) videoFrame = video.requestVideoFrameCallback(drawVideo);
       else animationFrame = requestAnimationFrame(drawVideo);
     };
     /** What the cover shows: its film, or the frames drawn by hand, or its poster. */

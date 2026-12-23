@@ -28,8 +28,17 @@ const LOOK = 120; // ms
 const NEARER = 50; // px that make a film the nearer one: those of one row arrive together
 
 const agent = navigator.userAgent;
+/** Safari, and every other browser on an iPhone or iPad. */
+const apple = /AppleWebKit/.test(agent) && !/Chrom(e|ium)\/|Android/.test(agent);
 /** Apple's player starts a film when it will play through, by itself; WeChat wants to be asked at once. */
-const byItself = (/AppleWebKit/.test(agent) && !/Chrom(e|ium)\/|Android/.test(agent)) || /MicroMessenger/i.test(agent);
+const byItself = apple || /MicroMessenger/i.test(agent);
+/** Whether to ask the browser to tell of each frame of a playing film (requestVideoFrameCallback). Not Apple's: as long as
+ * it is asked, it hands WebGL the frame it last told of, unseen, and should the process that keeps the frames be gone by
+ * then (the first a phone ends when memory runs out), the page waits for that frame and never moves again. Not asked, it
+ * looks for the frame first, and finds nothing. (WebKit 625, in December 2026; seen in Safari 27.2.) */
+export const tellsFrames = !apple && "requestVideoFrameCallback" in HTMLVideoElement.prototype;
+/** The frame a film is at, where nobody tells: all of them have thirty a second. A quarter late, when it is surely there. */
+export const frameAt = (seconds: number) => Math.floor(seconds * 30 - 0.25);
 /** Chromium tells what has arrived as a share of the file drawn out over its length, the others in real seconds. */
 const byShare = /Chrom(e|ium)\//.test(agent);
 

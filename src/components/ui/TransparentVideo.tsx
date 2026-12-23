@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { canPlay, playsInPage, runFilm } from "../../lib/film";
+import { canPlay, frameAt, playsInPage, runFilm, tellsFrames } from "../../lib/film";
 import { giveWay } from "../../lib/pictures";
 import { useReducedMotion } from "../../lib/reducedMotion";
 import { getView, onViewChange } from "../../lib/siteView";
@@ -140,7 +140,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     let frameCallback = 0;
     let freshFrame = false;
     let lastCallback = 0;
-    let lastTime = -1;
+    let lastFrame = -1;
     let decoding: AbortController | null = null;
     let resumeAt = 0;
     let pending = false;
@@ -293,11 +293,11 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       lastTick = now;
       if (again) turn.round();
       if (!frame) return; // the next film's turn
-      // A browser that stops reporting frames for a video it thinks nobody sees still advances the clock.
-      const quiet = now - lastCallback > 400;
-      if (freshFrame || (quiet && time !== lastTime)) {
+      // A browser that does not tell of its frames, or stops for a video it thinks nobody sees, still advances the clock.
+      const quiet = now - lastCallback > 400, at = frameAt(time);
+      if (freshFrame || (quiet && at !== lastFrame)) {
         freshFrame = false;
-        lastTime = time;
+        lastFrame = at;
         paint();
       }
     };
@@ -312,7 +312,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
         lastProgress = performance.now();
         frame = requestAnimationFrame(tick);
       }
-      if (!frameCallback && typeof element.requestVideoFrameCallback === "function") frameCallback = element.requestVideoFrameCallback(callbackFrame);
+      if (!frameCallback && tellsFrames) frameCallback = element.requestVideoFrameCallback(callbackFrame);
     };
 
     const start = (fromBridge = false) => {
