@@ -66,7 +66,7 @@ export function TypewriterLine({ prefix, words }: TypewriterLineProps) {
 
   return (
     <span ref={lineRef} className="typewriter-line" aria-label={`${prefix} ${words.join(", ")}`}>
-      <span aria-hidden="true">{prefix} <strong>{visibleWord}</strong></span>
+      <span aria-hidden="true">{prefix} <strong translate="no">{visibleWord}</strong></span>
       {!reduceMotion && <span className="typing-cursor" aria-hidden="true" />}
     </span>
   );

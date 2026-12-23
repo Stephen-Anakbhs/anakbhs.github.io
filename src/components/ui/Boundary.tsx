@@ -5,17 +5,26 @@ type BoundaryProps = {
   children: ReactNode;
   /** Shown in its place should it break; nothing, if left out. */
   instead?: ReactNode;
+  /** What to do about it. Left out: the part is made anew. */
   onBreak?: () => void;
 };
 
-/** Without one of these around it, a part that throws takes the whole page with it. */
+/** Without one of these around it, a part that throws takes the whole page with it. What it stumbled over may be gone
+ * the next moment (a translator or an extension at work on the page), so it gets two more chances. */
 export class Boundary extends Component<BoundaryProps, { broken: boolean }> {
   state = { broken: false };
+  private chances = 2;
+  private timer = 0;
   static getDerivedStateFromError() { return { broken: true }; }
   componentDidCatch(error: unknown) {
     report("a part of the page", error instanceof Error ? error.message : String(error));
-    this.props.onBreak?.();
+    if (this.props.onBreak) this.props.onBreak();
+    else if (this.chances > 0) {
+      this.chances -= 1;
+      this.timer = window.setTimeout(() => this.setState({ broken: false }), 100);
+    }
   }
+  componentWillUnmount() { window.clearTimeout(this.timer); }
   render() { return this.state.broken ? this.props.instead ?? null : this.props.children; }
 }
 

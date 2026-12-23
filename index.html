@@ -176,7 +176,7 @@
           if (over()) return;
           if (asked < 2 || !failed) return ask(); // silent, not failed: the other server as well, at once
           if (!navigator.onLine) return addEventListener("online", ask, { once: true });
-          timer = setTimeout(ask, Math.min(30, 2 ** (asked - 1)) * 1000);
+          timer = setTimeout(ask, Math.min(8, 2 ** (asked - 1)) * 1000);
         }
         window.rgBoot = () => { failed += 1; if (asked % 2) compare(); next(); };
         if (window.rgFailed) rgBoot(); // before there was anyone to tell

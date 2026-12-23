@@ -65,8 +65,8 @@ export function SceneButton({ tone }: { tone: "light" | "dark" }) {
             <feDisplacementMap in="SourceGraphic" in2="map" scale={16} xChannelSelector="R" yChannelSelector="B" />
           </filter>
         </svg>}
-        Click for domain randomization
-        <small>{scene.name} · {dark ? "dark" : "light"}</small>
+        <span>Click for domain randomization</span>{/* not a bare text: a translator replaces those, and the lens above could not be put before it */}
+        <small>{`${scene.name} · ${dark ? "dark" : "light"}`}</small>
       </span>
     </span>
   );

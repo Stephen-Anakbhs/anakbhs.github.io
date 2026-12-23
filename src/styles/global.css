@@ -1538,6 +1538,14 @@ html[data-view="cover"][data-scene] { background: #05080a; }
   }
 }
 
+/* Hardly any height: a laptop's page enlarged to 300% or 400%, half a phone. */
+@media (max-width: 640px) and (max-height: 330px) {
+  .hero-content { padding: 70px 0 6px; }
+  .hero h1 { font-size: 30px; }
+  .hero-specialty { min-height: 1.45em; margin-top: 4px; font-size: 16px; }
+  .scroll-cue { top: calc(var(--runway) + var(--visible-height, 100vh) - 38px); right: 8px; bottom: auto; left: auto; width: 32px; height: 32px; transform: none; }
+}
+
 @media (max-width: 360px) {
   .nav-links { font-size: 13px; }
   .nav-links a { padding-inline: 4px; }
