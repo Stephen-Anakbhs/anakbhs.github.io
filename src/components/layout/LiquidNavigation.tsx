@@ -53,6 +53,10 @@ function lensSettings(p: GlassProfile) {
     interactionViscosity: Number(p.interactionViscosity), shadow: Boolean(p.shadow), specular: Boolean(p.specular) };
 }
 
+const plainMaterial = window.matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)");
+// While the page is still being put together: once the cover's film moves, it would stand still for it.
+if (!plainMaterial.matches) void liquidGL.prepare();
+
 export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
   tone: "light" | "dark";
   activeSection: string;
@@ -87,11 +91,10 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
   });
 
   useEffect(() => {
-    const preference = window.matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)");
-    const update = () => setSimpleMaterial(preference.matches);
+    const update = () => setSimpleMaterial(plainMaterial.matches);
     update();
-    preference.addEventListener("change", update);
-    return () => preference.removeEventListener("change", update);
+    plainMaterial.addEventListener("change", update);
+    return () => plainMaterial.removeEventListener("change", update);
   }, []);
 
   const positionLens = useCallback((barChanged = false) => {
@@ -300,17 +303,14 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       if (losses < 4) restart = window.setTimeout(() => { restartFrame = requestAnimationFrame(initialize); }, 1000 * 4 ** (losses - 1));
     };
     let restartFrame = 0;
-    // The lens is the last and heaviest thing the page makes when it starts (lib/cover.ts).
-    const stops = [whenEven((slow) => {
-      if (!slow) cover.settle();
+    // The lens is the last thing the page makes when it starts (lib/cover.ts).
+    const stops = [whenEven(() => {
+      cover.settle();
       let asked = false;
       stops.push(fontsReady(() => {
         if (asked) { onContentChange(); return; }
         asked = true;
-        stops.push(afterFirstFrame(() => {
-          initialize();
-          if (slow) stops.push(whenEven(cover.settle, () => Boolean(lens.current?.renderer?.hasTexture)));
-        }, 0, 1500));
+        stops.push(afterFirstFrame(initialize, 0, 1500));
       }));
     })];
     return () => {

@@ -2336,7 +2336,8 @@ const liquidGL = (() => {
    *  Render backends
    * ------------------------------------------------*/
   class LiquidShadowCache {
-    constructor(backend) {
+    /* `pipeline`: how a WebGPU backend has its pipelines made. */
+    constructor(backend, pipeline) {
       this.backend = backend;
       this.entries = new Map();
       const glsl = `
@@ -2416,7 +2417,7 @@ const liquidGL = (() => {
         this.fbo = gl.createFramebuffer();
       } else {
         const module = backend.device.createShaderModule({ code: wgsl });
-        this.pipeline = backend.device.createRenderPipeline({
+        const descriptor = {
           layout: "auto",
           vertex: { module, entryPoint: "vs" },
           fragment: {
@@ -2425,7 +2426,8 @@ const liquidGL = (() => {
             targets: [{ format: "rgba8unorm" }],
           },
           primitive: { topology: "triangle-list" },
-        });
+        };
+        pipeline("pipeline", descriptor, false, this);
       }
     }
 
@@ -4110,25 +4112,30 @@ fn fs() -> @location(0) vec4<f32> {
   const GPU_UNIFORM_FLOATS = 64;
 
   class WebGPUBackend {
+    /* One for all lenses. Making it keeps the graphics process for a tenth of a second (liquidGL.prepare). */
+    static device() {
+      if (!WebGPUBackend._deviceReady) {
+        WebGPUBackend._deviceReady = (async () => {
+          const adapter = await navigator.gpu.requestAdapter();
+          if (!adapter) return null;
+          const device = await adapter.requestDevice();
+          device.lost.then(() => {
+            WebGPUBackend._deviceReady = null;
+          });
+          return device;
+        })().catch(() => {
+          WebGPUBackend._deviceReady = null;
+          return null;
+        });
+      }
+      return WebGPUBackend._deviceReady;
+    }
+
     static async create(canvas) {
       if (typeof navigator === "undefined" || !("gpu" in navigator))
         return null;
       try {
-        if (!WebGPUBackend._deviceReady) {
-          WebGPUBackend._deviceReady = (async () => {
-            const adapter = await navigator.gpu.requestAdapter();
-            if (!adapter) return null;
-            const device = await adapter.requestDevice();
-            device.lost.then(() => {
-              WebGPUBackend._deviceReady = null;
-            });
-            return device;
-          })().catch(() => {
-            WebGPUBackend._deviceReady = null;
-            return null;
-          });
-        }
-        const device = await WebGPUBackend._deviceReady;
+        const device = await WebGPUBackend.device();
         if (!device) {
           WebGPUBackend._deviceReady = null;
           return null;
@@ -4178,12 +4185,11 @@ fn fs() -> @location(0) vec4<f32> {
       // Compiled beside everything else: made the plain way, each one keeps the graphics process, and with
       // it whatever is moving on the page, waiting.
       const pipelines = [];
-      const pipeline = (name, descriptor) => {
-        pipelines.push(
-          device.createRenderPipelineAsync(descriptor).then((made) => {
-            this[name] = made;
-          }),
-        );
+      const pipeline = (name, descriptor, spare = false, owner = this) => {
+        const made = device.createRenderPipelineAsync(descriptor).then((pipe) => {
+          owner[name] = pipe;
+        });
+        pipelines.push(spare ? made.catch(() => {}) : made); // a spare one may be missing
       };
 
       device.lost.then((info) => {
@@ -4377,6 +4383,45 @@ fn fs() -> @location(0) vec4<f32> {
         },
         primitive: { topology: "triangle-list" },
       });
+
+      this._shadows = new LiquidShadowCache(this, pipeline);
+
+      // A film's picture as it is. Without this one the picture goes by way of a canvas (blitVideo).
+      if (device.importExternalTexture) {
+        const module = device.createShaderModule({ code: WEBGPU_VIDEO_WGSL });
+        this._externalVideoLayout = device.createBindGroupLayout({
+          entries: [
+            {
+              binding: 0,
+              visibility: GPUShaderStage.FRAGMENT,
+              externalTexture: {},
+            },
+            { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
+          ],
+        });
+        const premultiplied = { srcFactor: "one", dstFactor: "one-minus-src-alpha" };
+        const descriptor = {
+          layout: device.createPipelineLayout({
+            bindGroupLayouts: [
+              this._externalVideoLayout,
+              this._dynamicUniformLayout,
+            ],
+          }),
+          vertex: { module, entryPoint: "vs", buffers: [quadBufferLayout] },
+          fragment: {
+            module,
+            entryPoint: "fs",
+            targets: [
+              {
+                format: "rgba8unorm",
+                blend: { color: premultiplied, alpha: premultiplied },
+              },
+            ],
+          },
+          primitive: { topology: "triangle-list" },
+        };
+        pipeline("_externalVideoPipe", descriptor, true);
+      }
 
       this._pipelines = Promise.all(pipelines);
 
@@ -4586,59 +4631,7 @@ fn fs() -> @location(0) vec4<f32> {
       const device = this.device;
       if (!device.importExternalTexture) return null;
       try {
-        if (!this._externalVideoPipe) {
-          const module = device.createShaderModule({ code: WEBGPU_VIDEO_WGSL });
-          this._externalVideoLayout = device.createBindGroupLayout({
-            entries: [
-              {
-                binding: 0,
-                visibility: GPUShaderStage.FRAGMENT,
-                externalTexture: {},
-              },
-              { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
-            ],
-          });
-          this._externalVideoPipe = device.createRenderPipeline({
-            layout: device.createPipelineLayout({
-              bindGroupLayouts: [
-                this._externalVideoLayout,
-                this._dynamicUniformLayout,
-              ],
-            }),
-            vertex: {
-              module,
-              entryPoint: "vs",
-              buffers: [
-                {
-                  arrayStride: 8,
-                  attributes: [
-                    { shaderLocation: 0, offset: 0, format: "float32x2" },
-                  ],
-                },
-              ],
-            },
-            fragment: {
-              module,
-              entryPoint: "fs",
-              targets: [
-                {
-                  format: "rgba8unorm",
-                  blend: {
-                    color: {
-                      srcFactor: "one",
-                      dstFactor: "one-minus-src-alpha",
-                    },
-                    alpha: {
-                      srcFactor: "one",
-                      dstFactor: "one-minus-src-alpha",
-                    },
-                  },
-                },
-              ],
-            },
-            primitive: { topology: "triangle-list" },
-          });
-        }
+        if (!this._externalVideoPipe) return null;
         WebGPUBackend._externalFrames ||= new WeakMap();
         let entry = WebGPUBackend._externalFrames.get(source);
         if (!entry || entry.device !== device || entry.frame !== renderFrame) {
@@ -4995,9 +4988,7 @@ fn fs() -> @location(0) vec4<f32> {
     }
 
     drawLens(lens, p) {
-      if (p.shadow && !this._shadows)
-        this._shadows = new LiquidShadowCache(this);
-      const shadow = this._shadows ? this._shadows.get(lens, p) : null;
+      const shadow = this._shadows.get(lens, p);
       p.shadowEntry = shadow;
       const cx = Math.max(0, p.x);
       const cy = Math.max(0, this.canvas.height - p.y - p.h);
@@ -9291,6 +9282,29 @@ fn fs() -> @location(0) vec4<f32> {
     }
 
     return { lenis, locomotiveScroll: loco };
+  };
+  /* --------------------------------------------------
+   *  Public helper: ask for the graphics device before the first lens needs it
+   * ------------------------------------------------*/
+  window.liquidGL.prepare = async () => {
+    if (typeof navigator === "undefined" || !("gpu" in navigator)) return;
+    const device = await WebGPUBackend.device();
+    if (!device) return;
+    // The first picture a device is handed has it make a pipeline for that: this one is a single dot.
+    try {
+      const source = document.createElement("canvas");
+      source.width = source.height = 1;
+      source.getContext("2d");
+      const texture = device.createTexture({
+        size: [1, 1],
+        format: "rgba8unorm",
+        usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
+      });
+      device.queue.copyExternalImageToTexture({ source }, { texture }, [1, 1]);
+      texture.destroy();
+    } catch (e) {
+      // then the first lens has it made
+    }
   };
   /* --------------------------------------------------
    *  Public helper: rasterise an element the way snapshots are taken

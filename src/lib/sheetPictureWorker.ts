@@ -16,7 +16,7 @@ worker.onmessage = ({ data }) => {
   const make = async () => {
     // Asked of the browser rather than assumed: some ignore canvas filters silently, and some (Firefox set to
     // resist fingerprinting) hand back noise for a canvas's pixels.
-    const probe = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(4, 4).getContext("2d");
+    const probe = typeof OffscreenCanvas === "undefined" ? null : new OffscreenCanvas(4, 4).getContext("2d", inMemory);
     if (!probe || !OffscreenCanvas.prototype.convertToBlob) throw new Error("no canvas in a worker");
     probe.filter = "saturate(150%)";
     probe.fillStyle = "rgb(150, 100, 120)";
