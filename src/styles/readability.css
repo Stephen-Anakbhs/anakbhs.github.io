@@ -99,5 +99,6 @@ html[data-look="sheets"] .sheet-picture {
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  html[data-look="sheets"] .section-body::before, html[data-look="sheets"] .sheet-picture { display: none; }
+  html[data-look="sheets"] .section-body::before { --sheet-alpha: 1 !important; --sheet-filter: none; }
+  html[data-look="sheets"] .sheet-picture { display: none; }
 }

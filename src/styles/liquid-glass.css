@@ -380,6 +380,9 @@
   .liquid-surface > span {
     display: none !important;
   }
+  /* Figures and logos are drawn for a pale ground. */
+  .liquid-surface:is([data-material="media"], [data-material="logo"]) { --glass-fill: #f1f3f4 !important; --glass-ink: #30353a !important; }
+  html[data-scene-mode="dark"] .liquid-surface:is([data-material="media"], [data-material="logo"]) { --glass-fill: #d9e2e8 !important; }
 
   .liquid-engine > .glass::after,
   .liquid-surface[data-glass-optics="lens"] .liquid-engine > .glass::after {
