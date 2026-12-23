@@ -25,7 +25,7 @@ function useSlideshow(count: number, frame: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const element = frame.current;
     if (count < 2 || !element) return;
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.3 });
+    const observer = new IntersectionObserver((looks) => setVisible(looks[looks.length - 1].isIntersecting), { threshold: 0.3 });
     observer.observe(element);
     return () => observer.disconnect();
   }, [count]);

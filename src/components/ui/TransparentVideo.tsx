@@ -198,8 +198,8 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       decoding?.abort();
       decoding = null;
       film.sync(); // it rests until there is one
-      // After a graphics driver has started anew, a browser may give no page a context for a while.
-      if (tries < 5) window.setTimeout(() => { if (!disposed) { bare = false; sync(); } }, 3000 * 2 ** tries++);
+      // After a graphics driver has started anew, a browser may give no page a context for a while (Chromium: two minutes).
+      if (tries < 6) window.setTimeout(() => { if (!disposed) { bare = false; sync(); } }, 3000 * 2 ** tries++);
       return false;
     };
 
@@ -321,8 +321,9 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       film.sync();
     };
 
-    const screen = new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; sync(); }, { rootMargin: "120px 0px" });
-    const vicinity = new IntersectionObserver(([entry]) => { close = entry.isIntersecting; sync(); }, { rootMargin: "150% 0px" });
+    // On a busy page one call can bring several looks at the film: the last one counts.
+    const screen = new IntersectionObserver((looks) => { inView = looks[looks.length - 1].isIntersecting; sync(); }, { rootMargin: "120px 0px" });
+    const vicinity = new IntersectionObserver((looks) => { close = looks[looks.length - 1].isIntersecting; sync(); }, { rootMargin: "150% 0px" });
     screen.observe(box);
     vicinity.observe(box);
     const stopView = onViewChange(sync);

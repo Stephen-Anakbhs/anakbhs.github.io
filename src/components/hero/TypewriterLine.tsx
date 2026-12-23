@@ -20,8 +20,8 @@ export function TypewriterLine({ prefix, words }: TypewriterLineProps) {
     if (!line || reduceMotion) return;
     let inView = false;
     const sync = () => setActive(inView && !document.hidden && getView() === "cover");
-    const observer = new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting;
+    const observer = new IntersectionObserver((looks) => {
+      inView = looks[looks.length - 1].isIntersecting; // one call can bring several: the last one counts
       sync();
     });
     observer.observe(line);

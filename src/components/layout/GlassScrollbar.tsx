@@ -26,7 +26,8 @@ function makeLensMap() {
 }
 
 // Keep native touch scrolling and the OS's high-contrast scrollbar (index.html asks the same).
-const NATIVE = "(pointer: coarse), (forced-colors: active)";
+const CONTRAST = "(forced-colors: active)";
+const NATIVE = `(pointer: coarse), ${CONTRAST}`;
 
 export function GlassScrollbar({ tone }: { tone: "light" | "dark" }) {
   const profile = useGlassProfile('scrollbar');
@@ -35,9 +36,11 @@ export function GlassScrollbar({ tone }: { tone: "light" | "dark" }) {
   const instance = useRef<ScrollbarsInstance | null>(null);
   const [native, setNative] = useState(() => window.matchMedia(NATIVE).matches);
 
+  // A contrast theme that comes later brings the browser's scrollbar, for the rest of the visit: to make this one anew, all
+  // of the page is taken out of the document for a moment, and a dialog that is open would no longer lie over it.
   useEffect(() => {
-    const media = window.matchMedia(NATIVE);
-    const look = () => setNative(media.matches);
+    const media = window.matchMedia(CONTRAST);
+    const look = () => { if (media.matches) setNative(true); };
     media.addEventListener("change", look);
     look();
     return () => media.removeEventListener("change", look);

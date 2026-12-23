@@ -16,26 +16,26 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { engine: chromium, part: "monkey-901 monkey-902 monkey-903" }
-          - { engine: chromium, part: "monkey-904 monkey-905 monkey-906" }
-          - { engine: chromium, part: "monkey-907 monkey-908 monkey-909" }
-          - { engine: chromium, part: "monkey-910 monkey-911 monkey-912" }
-          - { engine: chromium, part: "monkey-913 monkey-914 monkey-915" }
-          - { engine: chromium, part: "monkey-916 monkey-917 monkey-918" }
-          - { engine: chromium, part: "phone-919 phone-920 phone-921" }
-          - { engine: chromium, part: "phone-922 phone-923 phone-924" }
-          - { engine: chromium, part: "phone-925 phone-926 phone-927" }
-          - { engine: chromium, part: "phone-928 phone-929 phone-930" }
-          - { engine: chromium, part: "phone-931 phone-932 phone-933" }
-          - { engine: chromium, part: "touch-934 touch-935 touch-936" }
-          - { engine: chromium, part: "touch-937 touch-938 touch-939" }
-          - { engine: chromium, part: "touch-940 touch-941 touch-942" }
-          - { engine: firefox, part: "monkey-943 monkey-944 monkey-945" }
-          - { engine: firefox, part: "monkey-946 monkey-947 monkey-948" }
-          - { engine: firefox, part: "monkey-949 monkey-950 monkey-951" }
-          - { engine: firefox, part: "monkey-952 monkey-953 monkey-954" }
-          - { engine: firefox, part: "phone-955 phone-956 phone-957" }
-          - { engine: firefox, part: "phone-958 phone-959 phone-960" }
+          - { engine: chromium, part: "monkey-1001 monkey-1002 monkey-1003" }
+          - { engine: chromium, part: "monkey-1004 monkey-1005 monkey-1006" }
+          - { engine: chromium, part: "monkey-1007 monkey-1008 monkey-1009" }
+          - { engine: chromium, part: "monkey-1010 monkey-1011 monkey-1012" }
+          - { engine: chromium, part: "monkey-1013 monkey-1014 monkey-1015" }
+          - { engine: chromium, part: "monkey-1016 monkey-1017 monkey-1018" }
+          - { engine: chromium, part: "phone-1019 phone-1020 phone-1021" }
+          - { engine: chromium, part: "phone-1022 phone-1023 phone-1024" }
+          - { engine: chromium, part: "phone-1025 phone-1026 phone-1027" }
+          - { engine: chromium, part: "phone-1028 phone-1029 phone-1030" }
+          - { engine: chromium, part: "phone-1031 phone-1032 phone-1033" }
+          - { engine: chromium, part: "touch-1034 touch-1035 touch-1036" }
+          - { engine: chromium, part: "touch-1037 touch-1038 touch-1039" }
+          - { engine: chromium, part: "touch-1040 touch-1041 touch-1042" }
+          - { engine: firefox, part: "monkey-1043 monkey-1044 monkey-1045" }
+          - { engine: firefox, part: "monkey-1046 monkey-1047 monkey-1048" }
+          - { engine: firefox, part: "monkey-1049 monkey-1050 monkey-1051" }
+          - { engine: firefox, part: "monkey-1052 monkey-1053 monkey-1054" }
+          - { engine: firefox, part: "phone-1055 phone-1056 phone-1057" }
+          - { engine: firefox, part: "phone-1058 phone-1059 phone-1060" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
