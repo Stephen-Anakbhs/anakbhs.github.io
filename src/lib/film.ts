@@ -262,6 +262,8 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
       if (!timer) heldAt = grewAt = performance.now(); // it was resting or running: whatever it waits for begins now
       if (open) look(); else load();
     },
+    /** Whether it would play at once. */
+    ready: () => open && !moving && enough(performance.now()),
     /** Whether it is the film that is waiting, not the browser that does not play it. With seconds of film ahead of a
      * picture that stands still, it is the browser. */
     waiting: () => moving || !asked || (video.networkState === video.NETWORK_LOADING
