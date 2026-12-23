@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { canPlay, clearFilm, drawingGone, frameAt, playsInPage, runFilm, tellsFrames } from "../../lib/film";
-import { giveWay } from "../../lib/pictures";
+import { canPlay, clearFilm, drawingGone, frameAt, mayComeEarly, playsInPage, runFilm, tellsFrames } from "../../lib/film";
+import { giveWay, picturesComing } from "../../lib/pictures";
 import { useReducedMotion } from "../../lib/reducedMotion";
 import { getView, onViewChange } from "../../lib/siteView";
 import { withoutChip } from "../../lib/withoutChip";
@@ -12,7 +12,7 @@ import "../../styles/transparent-video.css";
 // A film with a real alpha channel that plays the same everywhere. No video format carries alpha in
 // every browser, so the file is plain H.264 with the color (premultiplied) in its top half and the alpha
 // in its bottom half, joined again here on a canvas. It plays only while it can be seen, and begins to arrive
-// (lib/film.ts) up to a screen and a half before that. Where the browser will not start a video without a tap (iOS Low
+// (lib/film.ts) up to a screen and a half before that, or as soon as the line is free. Where the browser will not start a video without a tap (iOS Low
 // Power Mode), the frames are decoded by hand; failing that, the poster stays until the visitor touches the page,
 // and under reduced motion for good. All films on the screen play at the same time, on every computer.
 //
@@ -115,6 +115,8 @@ type FilmProps = {
   className?: string;
   /** False while something else (an open detail sheet) has taken over. */
   active?: boolean;
+  /** Whether it may arrive before the visitor comes near it. */
+  ahead?: boolean;
 };
 
 /** Whether the player's picture can be seen through: a browser that does not know of the alpha channel fills it with black. */
@@ -131,7 +133,7 @@ function isClear(video: HTMLVideoElement) {
 let opaque = false; // the browser has filled a clear film with black
 const canShowItself = (paths: string[]) => !opaque && withoutChip() && paths.every((path) => clearFilm(path));
 
-function Film({ src, light = src, poster, alt, className = "", active = true }: FilmProps) {
+function Film({ src, light = src, poster, alt, className = "", active = true, ahead = false }: FilmProps) {
   const host = useRef<HTMLSpanElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const activeNow = useRef(active);
@@ -199,6 +201,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     const onScreen = () => inView && activeNow.current && !document.hidden && getView() === "content";
     const wanted = () => onScreen() && !refused && !unreadable && !bare;
     const near = () => (close || inView) && activeNow.current && getView() === "content" && !refused && !unreadable && !bare;
+    const comesEarly = () => ahead && activeNow.current && !document.hidden && !refused && !unreadable && !bare && mayComeEarly() && !picturesComing();
     const away = () => { const { top, bottom } = box.getBoundingClientRect(); return Math.abs(top + bottom - window.innerHeight) / 2; };
 
     // A canvas keeps its WebGL context for life and the page may only hold a few at once, so each film gets its
@@ -359,7 +362,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     };
     const broken = () => { refuse(); if (typeof VideoDecoder === "undefined") unreadable = true; }; // no touch will change that
     const paths = itself ? [clearFilm(src)!, clearFilm(light)!] : [src, light];
-    const film = runFilm(element, paths, { wanted, near, away, play: () => start(), leave, broken, replaceable: itself });
+    const film = runFilm(element, paths, { wanted, near, ahead: comesEarly, away, play: () => start(), leave, broken, replaceable: itself });
     const stopGivingWay = giveWay(film.hungry);
 
     const sync = () => {
@@ -412,7 +415,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       surface?.remove();
       setPlaying(false);
     };
-  }, [src, light, still, itself]);
+  }, [src, light, still, itself, ahead]);
 
   useEffect(() => { syncRef.current(); }, [active]);
 

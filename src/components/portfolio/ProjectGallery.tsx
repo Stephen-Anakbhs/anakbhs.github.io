@@ -64,7 +64,7 @@ const ProjectCard = memo(function ProjectCard({ item, variant, paused, onOpen }:
           data-fit={item.imageFit || "cover"}
         >
           {item.film
-            ? <TransparentVideo className="showcase-film" src={item.film.card} poster={item.film.poster} alt={item.title} active={!paused} />
+            ? <TransparentVideo className="showcase-film" src={item.film.card} poster={item.film.poster} alt={item.title} active={!paused} ahead />
             : <Picture files={item.imageFiles ?? [item.image]} alt={item.title} />}
         </button>
       </GlassSurface>

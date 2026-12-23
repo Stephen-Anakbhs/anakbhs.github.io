@@ -22,6 +22,7 @@ const LIGHT_BESIDE_FILM = 2; // once a film has had the line to itself for so lo
 const FILM_ALONE = 6000; // ms
 const HEAVY_AT_ONCE = 3; // on the screen; one while they are only close
 const HEAVY_WITHIN = 2; // screens
+const HEAVY_AFTER = 700; // ms after the page has turned: by then the films there have said whether they need the line
 const FRUGAL_WITHIN = 1; // screens, where the visitor has asked for less traffic
 const CLEAR = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 // Two by two pixels, two of them clear.
@@ -122,7 +123,7 @@ type Place = { /** Screens away from what is on screen; -1: before all others; A
 type Errand = { path: string; heavy: boolean; begun: boolean; places: Set<Place> };
 const errands = new Map<string, Errand>();
 let light = 0, heavy = 0, ahead = 0, timer = 0;
-let contentShown = getView() === "content";
+let contentShown = getView() === "content", turnedAt = 0;
 const films = new Set([cover.hungry]);
 let takenSince = 0;
 
@@ -131,6 +132,9 @@ export function giveWay(hungry: () => boolean) {
   films.add(hungry);
   return () => { films.delete(hungry); schedule(); };
 }
+
+/** Whether any but the animated ones are on their way. */
+export const picturesComing = () => light + ahead > 0;
 
 /** How far an element is from the screen, in screens. */
 export function screensAway(element: Element) {
@@ -163,7 +167,8 @@ function next() {
     // What is on the screen is small and goes even before a film.
     if (light < (onContent && at <= 0 ? LIGHT_AT_ONCE : most)) run(errand);
   }
-  if (contentShown && !taken && !light) {
+  if (contentShown && !taken && !light && now - turnedAt < HEAVY_AFTER) schedule(HEAVY_AFTER);
+  else if (contentShown && !taken && !light) {
     const nearest = waiting.find(({ errand, at }) => errand.heavy && !errand.begun && at <= HEAVY_WITHIN);
     if (nearest && heavy < (nearest.at <= 0 ? HEAVY_AT_ONCE : 1)) run(nearest.errand);
   }
@@ -208,6 +213,7 @@ export const fetchNow = (path: string) => new Promise<string>((resolve) => { see
 if (typeof window !== "undefined") {
   makeWay(() => getView() === "content" && light + heavy > 0);
   onViewChange(() => {
+    turnedAt = performance.now();
     if (getView() === "content") contentShown = true; else takenSince = 0; // the cover's film has the line to itself again
     schedule();
   });
