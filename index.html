@@ -3,10 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Dark Reader would make the words white and leave the light backgrounds light; the page has dark ones of its own. -->
+    <meta name="darkreader-lock" />
     <script>
       // Which of the homepage's two pages this address is (lib/siteView.ts), settled before the first paint.
       document.documentElement.dataset.view = location.pathname === "/" && /^(#|#home)?$/.test(location.hash) ? "cover" : "content";
       history.scrollRestoration = "manual";
+      // Where the page draws its own scrollbar (components/layout/GlassScrollbar.tsx) the browser's never takes up room.
+      if (!matchMedia("(pointer: coarse), (forced-colors: active)").matches) document.documentElement.setAttribute("data-overlayscrollbars-initialize", "");
     </script>
     <script>
       // Continued in lib/visits.ts.
@@ -37,7 +41,22 @@
         first.sent.catch(() => {});
       } catch { /* the page comes first */ } })();
     </script>
-    <style>html { background: #d2d4d4; } html[data-view="cover"] { background: #05080a; }</style>
+    <style>
+      html { background: #d2d4d4; }
+      html[data-view="cover"] { background: #05080a; }
+      #boot-note { position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); z-index: 5; width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; margin: 0; padding: 8px 16px; border-radius: 18px; background: rgba(20, 24, 28, 0.55); color: #fff; font-size: 15px; line-height: 1.4; text-align: center; text-wrap: balance; transform: translateX(-50%); }
+      #boot-note[hidden] { display: none; }
+      @media (max-height: 360px) { #boot-note { top: 12px; bottom: auto; } }
+      #boot-note button { padding: 0 0 0 6px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; white-space: nowrap; cursor: pointer; }
+    </style>
+    <style>
+      /* The two fonts have a sheet to themselves. Each time the window crosses a width the site's styles react to, or
+         printing starts, Chrome takes up the fonts of a changed sheet afresh, and the text would stand in another one
+         for a moment. */
+      @font-face { font-family: "Raleway"; src: url("/fonts/raleway-latin.woff2") format("woff2"); font-style: normal; font-weight: 100 900; font-display: swap; }
+      @font-face { font-family: "Inter"; src: url("/fonts/inter-latin.woff2") format("woff2"); font-style: normal; font-weight: 100 900; font-display: swap;
+        unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0300-0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+    </style>
     <title>Renjun Gao</title>
     <meta name="description" content="I'm Renjun (Stephen) Gao (高仁俊). I'm passionate about robotics, and I'm a professional LEGO Technic MOC (My Own Creation) designer in China." />
     <meta name="robots" content="max-image-preview:large" />
@@ -63,11 +82,120 @@
     </script>
     <link rel="icon" href="/favicon-32.png?v=logo6" type="image/png" sizes="32x32" />
     <link rel="icon" href="/favicon-192.png?v=logo6" type="image/png" sizes="192x192" />
-    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" as="image" href="/media/hero-video-poster.webp" fetchpriority="high" />
+    <script>
+      // The text font, where the system does not bring its own (Apple's do).
+      if (!/Mac OS X|iPhone|iPad/.test(navigator.userAgent)) document.head.append(Object.assign(document.createElement("link"), { rel: "preload", as: "font", type: "font/woff2", crossOrigin: "anonymous", href: "/fonts/inter-latin.woff2" }));
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // When a page has loaded, Firefox goes to the section its address names unless it has found it before, and would
+      // fetch back a visitor who has gone on meanwhile. The program makes the sections late: this one it finds in time.
+      // It goes there once more if the page has not moved since, so it has to be where that leaves everything as it is.
+      if (window.CSS && CSS.supports("-moz-appearance", "none") && location.hash) {
+        const place = document.body.appendChild(document.createElement("a"));
+        place.name = location.hash.slice(1);
+        place.style.cssText = "position: absolute; top: 0";
+      }
+    </script>
+    <!-- The homepage's cover, here before the program is: its words are replaced by the living ones (components/home/Hero.tsx),
+         its picture and film stay (src/cover/start.ts). -->
+    <section class="hero hero--video" id="home" data-liquid-skip="" aria-label="Homepage introduction">
+      <img class="hero-photo" alt="" aria-hidden="true" crossorigin="anonymous" fetchpriority="high" data-file="/media/hero-video-poster.webp" data-version="%COVER_POSTER_VERSION%"
+        data-cover-player="false" data-media-ready="true" data-media-opaque="true" data-media-still style="background: #101114 url(%COVER_STAND_IN%) center / cover" />
+      <div class="hero-overlay" aria-hidden="true"></div>
+      <div class="hero-content" data-early>
+        <h1>%COVER_TITLE%</h1>
+        <p class="hero-specialty"><span class="typewriter-line"><span>%COVER_PREFIX% <strong>%COVER_WORD%</strong></span><span class="typing-cursor" aria-hidden="true"></span></span></p>
+      </div>
+      <a class="scroll-cue" href="#about" aria-label="Scroll to about" data-early><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></a>
+    </section>
+    <div role="status"><p id="boot-note" hidden>Still loading. The connection seems slow.<button type="button" onclick="rgPlain()">Read as text</button></p></div>
+    <noscript id="plain"><style>#home { display: none; }</style><main class="plain-page">
+%PLAIN_PAGE%
+</main></noscript>
+    <script>
+      // The page as text, in place of a program that does not arrive, does not run in this browser, or has broken.
+      // Written so that browsers of any age can read it.
+      function rgPlain() {
+        if (document.querySelector(".plain-page")) return;
+        var place = document.createElement("div"), note = document.getElementById("boot-note");
+        place.innerHTML = document.getElementById("plain").textContent;
+        place.querySelector("h1").insertAdjacentHTML("beforebegin", '<p>This is the text version. <a href="">Load the full page</a></p>');
+        document.body.appendChild(place);
+        if (note) note.parentNode.removeChild(note);
+        document.documentElement.setAttribute("data-view", "content");
+        document.documentElement.removeAttribute("data-overlayscrollbars-initialize"); // the browser's own scrollbar
+        scrollTo(0, 0);
+        document.dispatchEvent(new CustomEvent("rg-view-change", { detail: "content" }));
+      }
+      // Too old for the program or for its styles (before 2021): no need to wait for it.
+      // (Where an extension or a company's network forbids Function, nothing is known, and the program is tried.)
+      try { if (!CSS.supports("aspect-ratio", "1")) rgPlain(); else Function("a ??= b?.c"); } catch (error) { if (error instanceof SyntaxError || !window.CSS) rgPlain(); }
+      addEventListener("error", function (event) {
+        if (!/\/assets\//.test(event.filename) || /has its program/.test(event.message) || document.getElementById("root").firstChild) return;
+        // It was cut short on its way: the other server's copy, once.
+        if (/SyntaxError/.test(event.message) && !window.rgCut && window.rgBoot) { window.rgCut = true; rgBoot(); }
+        else rgPlain();
+      });
+    </script>
+    <script data-cover></script>
+    <script>
+      // The program is asked for here first (data-app). Should it fail, or not come although the line is there for it,
+      // the second server is asked as well, and after that both again and again. A page kept from before an update
+      // asks for files that are gone: once the site's own page names others, it is loaded anew.
+      (() => {
+        const backup = "%MEDIA_BACKUP%/a", note = document.getElementById("boot-note");
+        const program = () => document.querySelector("script[data-app]")?.getAttribute("src");
+        let asked = 1, failed = 0, timer = setTimeout(watch, 2500); // failed: in a row
+        setTimeout(() => {
+          if (over()) return;
+          note.hidden = false;
+          document.querySelector(".scroll-cue[data-early]").style.visibility = "hidden"; // the note takes its place
+        }, 5000);
+        // On a slow line everything takes long, and asking twice would only make it longer: a trickle is waited for.
+        const over = () => window.rgApp || document.querySelector(".plain-page");
+        function watch() {
+          if (over()) return;
+          const now = performance.now(), files = ["navigation", "resource"].flatMap((type) => performance.getEntriesByType(type))
+            .filter((file) => file.name.startsWith(location.origin) && file.transferSize !== 0); // what came from elsewhere, or out of the cache, says nothing about the line
+          const [film, ago] = window.rgCover?.arrived() ?? [0, Infinity];
+          const bytes = files.reduce((sum, file) => sum + (file.transferSize || 0), film);
+          const last = Math.max(0, now - ago, ...files.map((file) => file.responseEnd));
+          const pace = Math.max(40, ...files.map((file) => (file.transferSize > 2e4 ? file.transferSize / (file.responseEnd - file.startTime) : 0))); // KB a second, at the best
+          if (bytes > 1.5e6 || now - last > Math.max(2500, 3e5 / pace) || now > 40000) return next();
+          timer = setTimeout(watch, 500);
+        }
+        // Loads the page anew, unless that has just been done.
+        window.rgAnew = () => {
+          if (Date.now() - (history.state?.anew || 0) < 30000) return false;
+          history.replaceState({ ...history.state, anew: Date.now() }, "");
+          location.reload();
+          return true;
+        };
+        const compare = () => fetch(location.pathname, { cache: "reload" }).then((answer) => answer.text())
+          .then((page) => { if (/ data-app /.test(page) && !page.includes(program()) && !over()) window.rgAnew(); }).catch(() => {});
+        function ask() {
+          const path = program();
+          if (!path || over()) return;
+          asked += 1;
+          const script = document.createElement("script");
+          Object.assign(script, { type: "module", crossOrigin: "anonymous", src: (asked % 2 ? "" : backup) + path + (asked > 2 ? "?r=" + asked : ""), onerror: window.rgBoot });
+          document.head.append(script);
+          timer = setTimeout(() => { failed = 0; next(); }, 15000);
+        }
+        function next() {
+          clearTimeout(timer);
+          if (over()) return;
+          if (asked < 2 || !failed) return ask(); // silent, not failed: the other server as well, at once
+          if (!navigator.onLine) return addEventListener("online", ask, { once: true });
+          timer = setTimeout(ask, Math.min(8, 2 ** (asked - 1)) * 1000);
+        }
+        window.rgBoot = () => { failed += 1; if (asked % 2) compare(); next(); };
+        if (window.rgFailed) rgBoot(); // before there was anyone to tell
+      })();
+    </script>
     <noscript><img src="https://stats.renjun.one/line.png" alt="" width="1" height="1" referrerpolicy="no-referrer-when-downgrade" /></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>

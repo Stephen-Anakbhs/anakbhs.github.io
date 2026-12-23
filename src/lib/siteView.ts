@@ -4,7 +4,6 @@
 // two. Both stay in one document so the navigation and wallpaper persist across the transition and the
 // content is already laid out when the cover lifts. The first value is set by a script in index.html,
 // before the first paint.
-import { useEffect, useState } from "react";
 
 export type SiteView = "cover" | "content";
 
@@ -15,6 +14,8 @@ export const isCoverHash = (hash: string) => hash === "" || hash === "#" || hash
 export const viewFor = (pathname: string, hash: string): SiteView => (pathname === "/" && isCoverHash(hash) ? "cover" : "content");
 export const getView = (): SiteView => (root.dataset.view === "cover" ? "cover" : "content");
 
+root.dataset.view ??= viewFor(location.pathname, location.hash); // where scripts inside the page are forbidden
+
 export function setView(view: SiteView) {
   if (root.dataset.view === view) return;
   root.dataset.view = view;
@@ -24,23 +25,6 @@ export function setView(view: SiteView) {
 export function onViewChange(listener: () => void) {
   document.addEventListener(EVENT, listener);
   return () => document.removeEventListener(EVENT, listener);
-}
-
-// The content lies under the cover at the top of the document, so lazy images there count as on screen and
-// would all download while the visitor is still watching the cover's film. Heavy ones wait for the content.
-let contentShown = getView() === "content";
-onViewChange(() => { contentShown ||= getView() === "content"; });
-
-/** True once the content page has been shown in this visit. */
-export function useContentShown() {
-  const [shown, setShown] = useState(contentShown);
-  useEffect(() => {
-    if (shown) return;
-    const update = () => { if (contentShown) setShown(true); };
-    update();
-    return onViewChange(update);
-  }, [shown]);
-  return shown;
 }
 
 /** Where the top of the page rests: 0, except on iOS (see --runway in global.css). */
@@ -80,7 +64,7 @@ export function keepPageAtRest() {
   window.addEventListener("scroll", later, { passive: true });
   window.addEventListener("resize", later, { passive: true });
   window.addEventListener("touchstart", () => { touching = true; tries = 0; }, { passive: true });
-  const release = () => { touching = false; later(); };
+  const release = (event: TouchEvent) => { if (event.touches.length) return; touching = false; later(); }; // the last finger
   window.addEventListener("touchend", release, { passive: true });
   window.addEventListener("touchcancel", release, { passive: true });
 }

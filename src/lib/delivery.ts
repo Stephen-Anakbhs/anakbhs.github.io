@@ -1,0 +1,286 @@
+// Getting a file here, whatever the line does. One request in a hundred from some places never gets an answer,
+// others are cut off half way; a browser leaves such a picture broken for good. So files are fetched by hand:
+// this site is asked first and the second server (scripts/site-media.ts) as soon as this one fails or falls
+// silent; from then on whichever of the two has been delivering is asked first; a large file goes on from where it
+// was cut off; and a file nobody could deliver is asked for again after a while and whenever the connection or the
+// tab comes back, for as long as the page is open.
+//
+// A connection can die without anyone being told: whatever is asked for on it from then on is never answered.
+// Browsers keep requests with and without credentials on connections of their own, so a second try goes the other
+// way (there are no cookies on either server).
+import { backup } from "virtual:site-media";
+import { report } from "./trouble";
+
+/** `version` is the beginning of its SHA-256, `bytes` the size of the whole file ("" and 0: not known). `spoiled`: so many
+ * copies of it have turned out to be no good; the next one is asked of the other server. */
+export type Wanted = { path: string; version: string; bytes: number; spoiled?: number };
+export type Delivered = { blob: Blob; /** The file this page was built with, to the byte. */ exact: boolean };
+
+export const here = ({ path, version }: Wanted) => (version ? `${path}?v=${version}` : path);
+export const there = ({ path, version }: Wanted) => `${backup}/${version || "a"}${path}`;
+
+const ANSWER = 2500; // ms without a first byte before the other server is asked as well, on an idle line
+const ANSWER_BUSY = 8000; // the same while other files are arriving: the line is merely full
+const OVERTAKEN = 1000; // the same once later requests have had their answers: this one is lost
+const SILENCE = 4000; // ms without a further byte before the other server is asked as well
+const GIVE_UP = 20_000; // ms of silence after which a request is dropped
+export const WAITS = [0, 1500, 4000, 10_000, 20_000, 30_000, 60_000]; // ms before each new round; the last one repeats
+const RESUME_FROM = 200_000; // bytes worth going on from
+
+const types: Record<string, string> = { avif: "image/avif", webp: "image/webp", png: "image/png", jpg: "image/jpeg", svg: "image/svg+xml", woff2: "font/woff2", js: "text/javascript", mp4: "video/mp4" };
+const typeOf = (path: string) => types[path.slice(path.lastIndexOf(".") + 1)] ?? "";
+
+let lastByte = -Infinity; // when anything at all last arrived
+const servers = [
+  { address: here, credentials: ["same-origin", "omit"], answers: [] as number[] },
+  { address: there, credentials: ["omit", "include"], answers: [] as number[] },
+] as const; // answers: when the last requests it has answered were made
+let first = 0; // the server to begin with
+let misses = 0; // files in a row that it left to the other one
+
+/** The server to begin with: 0 is this site, 1 the second one. */
+export const better = () => first;
+/** The page's program came from the second server: so shall the rest. */
+export const beginWithSecond = () => { first = 1; };
+
+const sleepers = new Set<() => void>(); // those who wait for the line
+
+/** Resolves after `ms`, or at once when the connection or the tab comes back, or another file that had failed has come. */
+export function pause(ms: number) {
+  return new Promise<void>((resolve) => {
+    const timer = window.setTimeout(done, navigator.onLine ? ms : Math.max(ms, 15_000));
+    const seen = () => { if (!document.hidden) done(); };
+    sleepers.add(done);
+    function done() {
+      sleepers.delete(done);
+      window.clearTimeout(timer);
+      window.removeEventListener("online", done);
+      window.removeEventListener("pageshow", done);
+      document.removeEventListener("visibilitychange", seen);
+      resolve();
+    }
+    window.addEventListener("online", done);
+    window.addEventListener("pageshow", done);
+    document.addEventListener("visibilitychange", seen);
+  });
+}
+
+type Held = { parts: BlobPart[]; size: number; /** Whole, but not the expected file: how often by now. */ odd?: number };
+type Rest = (held: Held | null) => void;
+const nothing: Held = { parts: [], size: 0 };
+
+/** The whole of the file from one address, going on from `held`. What had arrived before a failure goes to
+ * `rest`; null says that what was held belongs to no file this server knows. */
+async function take(url: string, file: Wanted, held: Held, how: RequestInit, heard: () => void, rest: Rest): Promise<Held> {
+  const from = held.size >= RESUME_FROM && held.size < file.bytes ? held.size : 0;
+  const response = await fetch(url, { ...how, ...(from ? { headers: { Range: `bytes=${from}-` } } : {}) });
+  heard();
+  let got: Held = nothing;
+  if (from && (response.status === 206 || response.status === 416)) {
+    const total = Number(/\/(\d+)$/.exec(response.headers.get("content-range") ?? "")?.[1]);
+    if (response.status === 416 || (total && total !== file.bytes)) { rest(null); throw new Error(`${url}: another version`); }
+    got = held;
+  }
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  if (response.headers.get("content-type")?.startsWith("text/html")) throw new Error(`${url}: a web page instead`); // of whoever sits on the line
+  if (!response.body) {
+    const blob = await response.blob();
+    return { parts: [...got.parts, blob], size: got.size + blob.size };
+  }
+  const reader = response.body.getReader();
+  const parts = [...got.parts];
+  let size = got.size;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return { parts, size };
+      heard();
+      parts.push(value);
+      size += value.byteLength;
+    }
+  } catch (error) {
+    rest({ parts, size });
+    throw error;
+  }
+}
+
+/** Whether this is, to the byte, the file the page was built with. */
+async function genuine({ version, bytes }: Wanted, { parts, size }: Held) {
+  if (bytes && size !== bytes) return false;
+  if (!version || !crypto.subtle) return true;
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", await new Blob(parts).arrayBuffer()));
+  return Array.from(digest.subarray(0, 5), (byte) => byte.toString(16).padStart(2, "0")).join("") === version;
+}
+
+/** Whether a file that is not the expected one is at least a whole one: each kind says how long it is, or how it ends.
+ * The kind is told by its first bytes, for there are lines that hand out pictures in another format than was asked for. */
+async function whole(file: Blob) {
+  const word = async (at: number, littleEndian = false) => new DataView(await file.slice(at, at + 4).arrayBuffer()).getUint32(0, littleEndian);
+  try {
+    const begins = await word(0);
+    if (begins === 0x52494646) return await word(4, true) + 8 <= file.size; // RIFF: WebP
+    if (begins === 0x774f4632) return await word(8) <= file.size; // wOF2
+    if (begins === 0x89504e47) return await word(file.size - 8) === 0x49454e44; // PNG, IEND
+    if (await word(4) === 0x66747970) { // ftyp: AVIF
+      let at = 0;
+      for (let length = 8; at < file.size && length > 7; at += length) length = await word(at);
+      return at <= file.size;
+    }
+    if (begins >>> 8 === 0xffd8ff) { // JPEG
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let at = bytes.length - 1;
+      while (at > 0 && !(bytes[at - 1] === 0xff && (bytes[at] === 0xd9 || bytes[at] === 0xda))) at -= 1;
+      return bytes[at] === 0xd9; // the last thing in it is the end of a picture, not the beginning of one
+    }
+    return file.type === "image/svg+xml" && /<\/svg>\s*$/.test(await file.slice(-200).text());
+  } catch { return false; }
+}
+
+let altered = false; // some file came more than once, whole, and was never the expected one
+
+/** One round: one server, the other once that one fails or falls silent, and each once more should both have fallen
+ * silent. The first to finish wins. It fails with whatever whole file there was, if it was only not the right one: once
+ * it has come a second time, or at once where that has happened before. */
+function round(file: Wanted, holding: () => Held, tries: number, rest: Rest, waiting?: () => void) {
+  return new Promise<Held>((resolve, reject) => {
+    const order = (file.spoiled ?? 0) % 2 ? [1 - first, first] : [first, 1 - first];
+    const requests: { stop: () => void }[] = [];
+    let open = 0, over = false;
+    let odd: Held | undefined;
+    const end = () => { over = true; requests.forEach(({ stop }) => stop()); };
+    const ask = (turn: number, most: number) => {
+      if (over || turn !== requests.length || turn > most) return;
+      open += 1;
+      const which = order[turn % 2], server = servers[which], held = holding();
+      const controller = new AbortController();
+      const asked = performance.now();
+      let last = asked, answered = false;
+      const watch = window.setInterval(() => {
+        const now = performance.now(), silent = now - last;
+        const lost = !answered && silent > OVERTAKEN && server.answers.filter((at) => at > asked).length > 1;
+        if (lost || silent > (answered ? SILENCE : now - lastByte < 1000 ? ANSWER_BUSY : ANSWER)) { waiting?.(); ask(turn + 1, 3); }
+        if (silent > GIVE_UP) controller.abort();
+      }, 250);
+      requests.push({ stop: () => { window.clearInterval(watch); controller.abort(); } });
+      const heard = () => {
+        if (!answered) { answered = true; server.answers.push(asked); if (server.answers.length > 20) server.answers.shift(); }
+        last = lastByte = performance.now();
+      };
+      const again = tries + (turn >> 1);
+      take(server.address(file), file, held, { signal: controller.signal, cache: again || file.spoiled ? "reload" : "default", credentials: server.credentials[again % 2] }, heard, rest).then(async (got) => {
+        if (!await genuine(file, got)) {
+          // Cut short without a word: it is gone on with. Of full length, but put together with what was held: neither half is
+          // worth keeping.
+          const joined = held.size > 0 && got.parts[0] === held.parts[0];
+          if (joined || !await whole(new Blob(got.parts, { type: typeOf(file.path) }))) {
+            rest(joined && got.size >= file.bytes ? null : got);
+            throw new Error(`${file.path}: not a whole file`);
+          }
+          throw odd = { ...got, odd: (odd?.odd ?? 0) + 1 };
+        }
+        if (over) return;
+        end();
+        if (which === first) misses = 0; else if (order[0] === first && ++misses > 1) { first = which; misses = 0; }
+        resolve(got);
+      }).catch((reason: unknown) => {
+        window.clearInterval(watch);
+        open -= 1;
+        if (over) return;
+        const enough = odd && (altered || odd.odd! > 1);
+        if (!turn && !enough) ask(1, 1);
+        if (!open || enough) { end(); reject(odd ?? reason); }
+        else if (turn) window.setTimeout(ask, WAITS[1], turn + 1, 3); // those still open have fallen silent
+      });
+    };
+    ask(0, 0);
+  });
+}
+
+/** Resolves with the file, however long that takes; `waiting` is called when it takes longer than it should. After two
+ * rounds in vain, and after each further one, `otherwise` may have another way to it: then there is nothing to deliver
+ * (null). It is not asked once some of the file has come this way: it would get no more of it, and not see that.
+ * With a number of `rounds` it gives up after so many (undefined). */
+export function deliver(file: Wanted, waiting?: () => void): Promise<Delivered>;
+export function deliver(file: Wanted, waiting: () => void, otherwise: () => Promise<boolean>, rounds: number): Promise<Delivered | null | undefined>;
+export async function deliver(file: Wanted, waiting?: () => void, otherwise?: () => Promise<boolean>, rounds = Infinity) {
+  let held = nothing;
+  let came = false; // some of it
+  let odd = 0; // whole files that were not this one
+  const type = typeOf(file.path);
+  const asked = performance.now();
+  const took = (tries: number) => `${Math.round((performance.now() - asked) / 1000)} s, ${tries} round${tries > 1 ? "s" : ""}`;
+  for (let tries = 0; tries < rounds; tries++) {
+    if (tries === 3) report(file.path, `not here yet: ${took(tries)}`);
+    if (tries > 1 && !came && await otherwise?.()) {
+      report(file.path, `only the browser itself could fetch it: ${took(tries)}`);
+      return null;
+    }
+    if (tries) {
+      waiting?.();
+      await pause(WAITS[Math.min(tries, WAITS.length - 1)]);
+    }
+    try {
+      const got = await round(file, () => held, tries, (part) => {
+        if (part?.size) came = true;
+        if (!part) held = nothing; else if (part.size > held.size && part.size < file.bytes) held = part;
+      }, waiting);
+      if (tries || performance.now() - asked > 20_000) report(file.path, `slow to arrive: ${took(tries + 1)}`);
+      if (tries) Array.from(sleepers).forEach((wake) => wake()); // the line is there again
+      return { blob: new Blob(got.parts, { type }), exact: file.bytes > 0 };
+    } catch (reason) {
+      const other = reason as Held;
+      if (!(reason instanceof Error) && other?.size) {
+        // The site has been updated since this page was opened, or the line alters its files: after another look, what
+        // there is will do.
+        came = true;
+        held = nothing;
+        if ((odd += other.odd ?? 1) > 1 || altered) { altered = true; return { blob: new Blob(other.parts, { type }), exact: false }; }
+      }
+    }
+  }
+}
+
+// ---------- What has been fetched once stays in the browser ----------
+// The host lets a file be kept for ten minutes only. Kept here under its version, it is asked for once.
+const STORE = "rg-media-1";
+const LARGEST = 5_500_000; // bytes
+
+const within = <T>(promise: Promise<T>, ms: number) => Promise.race([promise, new Promise<never>((_, reject) => { window.setTimeout(reject, ms, new Error("slow")); })]);
+
+let store: Promise<Cache | null> | undefined;
+const openStore = () => store ??= (async () => {
+  try { return "caches" in window ? await within(caches.open(STORE), 1500) : null; } catch { return null; }
+})();
+
+export async function kept(file: Wanted): Promise<Blob | null> {
+  try {
+    const box = await openStore();
+    const hit = await (box && within(box.match(here(file)), 1500));
+    const blob = hit ? await hit.blob() : null;
+    return blob && (!file.bytes || blob.size === file.bytes) ? blob : null;
+  } catch { return null; }
+}
+
+export async function keep(file: Wanted, blob: Blob) {
+  if (blob.size > LARGEST) return;
+  try {
+    const box = await openStore();
+    await box?.put(here(file), new Response(blob, { headers: { "Content-Type": blob.type } }));
+  } catch { /* no room, or a private window: it is fetched again next time */ }
+}
+
+export async function forget(file: Wanted) {
+  try { await (await openStore())?.delete(here(file)); } catch { /* it stays */ }
+}
+
+/** Drops the versions this build no longer uses. */
+export async function tidy(current: Set<string>) {
+  try {
+    const box = await openStore();
+    if (!box) return;
+    for (const request of await box.keys()) {
+      const { pathname, search } = new URL(request.url);
+      if (!current.has(pathname + search)) await box.delete(request);
+    }
+  } catch { /* next time */ }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { OverlayScrollbars, type OverlayScrollbars as ScrollbarsInstance } from "overlayscrollbars";
 import "overlayscrollbars/styles/overlayscrollbars.css";
 import "../../styles/glass-scrollbar.css";
@@ -9,7 +9,7 @@ function makeLensMap() {
   const canvas = document.createElement("canvas");
   canvas.width = 24;
   canvas.height = 128;
-  const context = canvas.getContext("2d");
+  const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) return "";
   const pixels = context.createImageData(canvas.width, canvas.height);
   for (let y = 0; y < canvas.height; y += 1) {
@@ -25,15 +25,29 @@ function makeLensMap() {
   return canvas.toDataURL();
 }
 
+// Keep native touch scrolling and the OS's high-contrast scrollbar (index.html asks the same).
+const CONTRAST = "(forced-colors: active)";
+const NATIVE = `(pointer: coarse), ${CONTRAST}`;
+
 export function GlassScrollbar({ tone }: { tone: "light" | "dark" }) {
   const profile = useGlassProfile('scrollbar');
   const id = `scrollbar-lens-${useId().replace(/:/g, "")}`;
   const map = useMemo(makeLensMap, []);
   const instance = useRef<ScrollbarsInstance | null>(null);
+  const [native, setNative] = useState(() => window.matchMedia(NATIVE).matches);
+
+  // A contrast theme that comes later brings the browser's scrollbar, for the rest of the visit: to make this one anew, all
+  // of the page is taken out of the document for a moment, and a dialog that is open would no longer lie over it.
+  useEffect(() => {
+    const media = window.matchMedia(CONTRAST);
+    const look = () => { if (media.matches) setNative(true); };
+    media.addEventListener("change", look);
+    look();
+    return () => media.removeEventListener("change", look);
+  }, []);
 
   useEffect(() => {
-    // Keep native touch scrolling and the OS's high-contrast scrollbar.
-    if (window.matchMedia("(pointer: coarse), (forced-colors: active)").matches) return;
+    if (native) { document.documentElement.removeAttribute("data-overlayscrollbars-initialize"); return; }
     const scrollbar = OverlayScrollbars({ target: document.body, cancel: { body: null } }, {
       overflow: { x: "hidden", y: "scroll" },
       update: {
@@ -44,6 +58,7 @@ export function GlassScrollbar({ tone }: { tone: "light" | "dark" }) {
       },
       scrollbars: { theme: "os-theme-glass", autoHide: "scroll", autoHideDelay: 1000, autoHideSuspend: false, dragScroll: true, clickScroll: "instant" },
     });
+    if (!OverlayScrollbars.valid(scrollbar)) { document.documentElement.removeAttribute("data-overlayscrollbars-initialize"); return; }
     instance.current = scrollbar;
     const { scrollbar: bar, handle } = scrollbar.elements().scrollbarVertical;
     bar.setAttribute("data-liquid-ignore", "");
@@ -82,12 +97,12 @@ export function GlassScrollbar({ tone }: { tone: "light" | "dark" }) {
       scrollbar.destroy();
       instance.current = null;
     };
-  }, [id]);
+  }, [id, native]);
 
   useEffect(() => {
     const bar = instance.current?.elements().scrollbarVertical.scrollbar;
     if (bar) bar.dataset.tone = tone;
-  }, [tone]);
+  }, [tone, native]);
 
   useEffect(() => {
     const scrollbar = instance.current;
@@ -99,7 +114,7 @@ export function GlassScrollbar({ tone }: { tone: "light" | "dark" }) {
       '--scrollbar-tint': rgba(String(profile.fillColor), Number(profile.fillOpacity)),
       '--scrollbar-shadow': rgba('#000000', Number(profile.shadowOpacity)), '--scrollbar-fade': `${profile.fadeMs}ms` };
     Object.entries(vars).forEach(([key, value]) => bar.style.setProperty(key, value));
-  }, [profile]);
+  }, [profile, native]);
 
   return <svg className="scrollbar-filter" aria-hidden="true" data-liquid-ignore="">
     <defs>

@@ -1,6 +1,7 @@
-import { useId, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { Moon, Sun } from "lucide-react";
-import { getScene, nextScene, preloadScene, setScene, useScene, type Scene } from "../../content/scenes";
+import { bringScene, getScene, nextScene, preloadScene, useScene, type Scene } from "../../content/scenes";
+import { AHEAD, seek } from "../../lib/pictures";
 import { wallpaperArrived } from "../../lib/sheetPictures";
 import { GlassSurface } from "../ui/GlassSurface";
 import { fullGlass } from "../ui/glassQuality";
@@ -12,14 +13,21 @@ import { tooltipShift } from "../ui/tooltipPlacement";
 export function SceneButton({ tone }: { tone: "light" | "dark" }) {
   const scene = useScene();
   const upcoming = useRef<Scene | null>(null);
+  const [coming, setComing] = useState<Scene | null>(null); // asked for, its wallpaper still on the way
   const tooltip = useRef<HTMLSpanElement>(null);
   const filterId = `scene-lens-${useId().replace(/:/g, "")}`;
   const [lens, setLens] = useState<{ width: number; height: number; map: string } | null>(null);
 
+  // The next wallpaper is fetched as soon as nothing else is, for where no pointer announces a press.
+  useEffect(() => {
+    upcoming.current ??= nextScene(scene);
+    return seek(upcoming.current.image, () => AHEAD, () => {});
+  }, [scene]);
+
   // Pick and fetch the next scene ahead of the click, so the swap is a crossfade rather than a load;
   // centre the label under the control, or align it with the control's edge when it can't be centred.
   const prepare = () => {
-    const next = upcoming.current ??= nextScene(getScene());
+    const next = upcoming.current ??= nextScene(coming ?? getScene());
     void preloadScene(next).then(() => wallpaperArrived(next));
     const element = tooltip.current;
     if (!element?.parentElement) return;
@@ -30,9 +38,11 @@ export function SceneButton({ tone }: { tone: "light" | "dark" }) {
   };
 
   const randomize = () => {
+    if (coming) return;
     const target = upcoming.current ?? nextScene(getScene());
     upcoming.current = null;
-    void preloadScene(target).then(() => setScene(target));
+    setComing(target);
+    void bringScene(target).then(() => setComing(null));
   };
 
   const dark = scene.mode === "dark";
@@ -41,7 +51,7 @@ export function SceneButton({ tone }: { tone: "light" | "dark" }) {
       <GlassSurface material="navigation" glassType="toggle" className="scene-toggle" tone={tone}>
         <button className="glass-action glass-icon" type="button" onClick={randomize}
           aria-label={`Domain randomization: switch background and theme (now ${scene.name}, ${scene.mode})`}>
-          <span className="scene-glyph" data-mode={scene.mode} aria-hidden="true">
+          <span className="scene-glyph" data-mode={(coming ?? scene).mode} aria-hidden="true">
             <Sun className="scene-glyph-sun" size={22} strokeWidth={1.7} />
             <Moon className="scene-glyph-moon" size={20} strokeWidth={1.7} />
           </span>
@@ -55,8 +65,8 @@ export function SceneButton({ tone }: { tone: "light" | "dark" }) {
             <feDisplacementMap in="SourceGraphic" in2="map" scale={16} xChannelSelector="R" yChannelSelector="B" />
           </filter>
         </svg>}
-        Click for domain randomization
-        <small>{scene.name} · {dark ? "dark" : "light"}</small>
+        <span>Click for domain randomization</span>{/* not a bare text: a translator replaces those, and the lens above could not be put before it */}
+        <small>{`${scene.name} · ${dark ? "dark" : "light"}`}</small>
       </span>
     </span>
   );

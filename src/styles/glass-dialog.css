@@ -117,6 +117,14 @@
   transform-origin: 0 0;
 }
 .lightbox-sheet { pointer-events: none; }
+/* Most figures are dark ink on nothing: over a dark wallpaper the glass behind them is frosted and lighter. */
+:root[data-scene-mode="dark"]:not([data-glass-quality="lite"]) .lightbox-sheet .glass-sheet-optics {
+  -webkit-backdrop-filter: blur(14px) saturate(1.4) brightness(1.1);
+  backdrop-filter: blur(14px) saturate(1.4) brightness(1.1);
+}
+:root[data-scene-mode="dark"]:not([data-glass-quality="lite"]) .lightbox-sheet .glass-sheet-tint {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.56), rgba(255, 255, 255, 0.4) 40%, rgba(255, 255, 255, 0.48));
+}
 .lightbox-paper { box-shadow: 0 0 0 0.5px rgba(20, 26, 34, 0.1), 0 2px 10px rgba(20, 26, 34, 0.08); }
 .lightbox-figure { display: block; max-width: none; object-fit: contain; }
 .lightbox-caption {
@@ -126,6 +134,10 @@
   font-weight: 500;
   line-height: 1.45;
   text-wrap: pretty;
+}
+/* A window with hardly any height (a page enlarged to 400%): the picture gets it. */
+@media (max-height: 330px) {
+  .lightbox-caption { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
 .lightbox-close { width: 40px; height: 40px; }
 /* Dialogs close by clicking outside the sheet or with Esc; the close button only appears for keyboard focus. */
@@ -155,6 +167,7 @@
   display: flex;
   width: min(920px, calc(100% - 48px));
   height: fit-content;
+  max-height: 90vh;
   max-height: 90dvh;
   margin: auto;
   border-radius: 28px;
@@ -170,6 +183,7 @@
   position: relative;
   z-index: 1;
   width: 100%;
+  max-height: 90vh;
   max-height: 90dvh;
   padding: 0 32px 32px;
   overflow: auto;
@@ -180,6 +194,7 @@
 .project-detail-media { position: relative; margin: 0 -32px; }
 .project-detail-media[data-kind="film"] { display: flex; justify-content: center; }
 .project-detail-media .project-film {
+  width: min(100%, calc(46vh * 16 / 9));
   width: min(100%, calc(46dvh * 16 / 9));
   height: auto;
   aspect-ratio: 16 / 9;
@@ -189,7 +204,7 @@
   mask-composite: intersect;
 }
 .project-detail-media[data-kind="image"] { margin: 32px 0 0; }
-.project-detail-image { display: block; width: 100%; height: auto; max-height: 56dvh; margin: 0 auto; object-fit: contain; border-radius: 12px; }
+.project-detail-image { display: block; width: 100%; height: auto; max-height: 56vh; max-height: 56dvh; margin: 0 auto; object-fit: contain; border-radius: 12px; }
 
 .project-detail-heading {
   display: flex;
@@ -221,8 +236,8 @@
 .project-portfolio + .project-close:not(:focus-visible) { width: 0; margin-left: -20px; overflow: hidden; }
 /* On a phone the title keeps its full line and the link sits under it. */
 @media (max-width: 560px) {
-  .project-detail-heading:has(.project-portfolio) { flex-wrap: wrap; row-gap: 10px; margin-bottom: 14px; }
-  .project-detail-heading:has(.project-portfolio) h2 { flex-basis: 100%; }
+  .project-detail-heading[data-link] { flex-wrap: wrap; row-gap: 10px; margin-bottom: 14px; }
+  .project-detail-heading[data-link] h2 { flex-basis: 100%; }
 }
 .project-close { flex-shrink: 0; width: 44px; height: 44px; margin: -6px 0; }
 .project-detail p { margin: 6px 0 24px; color: #3b4148; font-size: 17px; line-height: 1.65; }
@@ -230,11 +245,21 @@
 .project-detail-points { display: grid; gap: 10px; margin: 0 0 8px; padding: 0 0 0 20px; color: #3b4148; font-size: 16px; line-height: 1.6; }
 .project-detail-points strong { color: #1d2126; font-weight: 600; }
 .project-detail .video-frame { margin-top: 4px; }
+.project-detail .video-frame > p {
+  inset: auto 0 0;
+  height: auto;
+  margin: 0;
+  padding: 56px 20px 16px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.72));
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.4;
+}
 .project-detail .text-link { margin-top: 20px; }
 
 @media (max-width: 640px) {
-  .project-sheet { width: calc(100% - 24px); max-height: 92dvh; border-radius: 22px; }
-  .project-detail { max-height: 92dvh; padding: 0 18px 22px; }
+  .project-sheet { width: calc(100% - 24px); max-height: 92vh; max-height: 92dvh; border-radius: 22px; }
+  .project-detail { max-height: 92vh; max-height: 92dvh; padding: 0 18px 22px; }
   .project-detail-media { margin: 0 -18px; }
   .project-detail-media[data-kind="image"] { margin: 18px 0 0; }
   .project-detail-heading { margin-top: 14px; }
@@ -275,6 +300,9 @@
   .glass-sheet { border: 1px solid CanvasText; background: Canvas; }
   .lightbox-caption { color: CanvasText; }
   .glass-close { color: ButtonText; background: ButtonFace; border: 1px solid ButtonText; }
+  .lightbox-dots button, .lightbox-dots button:hover { forced-color-adjust: none; background-color: CanvasText; }
+  .lightbox-dots button[aria-current="true"] { background-color: Highlight; }
+  .lightbox-dots button:focus-visible { outline-color: Highlight; }
 }
 
 /* iOS: the page's veil shows instead (see the iOS rules above). */

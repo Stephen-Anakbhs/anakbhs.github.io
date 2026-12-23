@@ -2,7 +2,8 @@
 // splits the colors slightly and catches light. The hero cover draws it over the hero video
 // (the hero's shade fades out of the glass as it lifts, so with the glass at 0 and the edge at
 // the bottom it draws exactly what the hero shows at rest); the sheet that comes back down over
-// a page draws it over a snapshot of that page, leaving everything below its edge see-through.
+// a page draws it over a snapshot of that page, leaving everything below its edge see-through, and most of the
+// way the flat of the glass as well.
 export type CoverSource = HTMLVideoElement | HTMLCanvasElement | HTMLImageElement;
 
 export type CoverLayout = {
@@ -33,6 +34,7 @@ uniform float u_seeThrough;
 uniform float u_edge;
 uniform float u_glass;
 uniform float u_clear;
+uniform float u_open;
 uniform float u_overhang;
 uniform float u_bevel;
 
@@ -76,8 +78,13 @@ void main() {
   float light = 0.3 + 0.7 * abs(dot(normal, LIGHT));
   sheet += g * (0.05 * rim + 0.5 * pow(rim, 6.0) * light);
 
+  // Behind the flat of the glass a page beneath is seen as it is, only its rim is drawn from the snapshot, which
+  // cannot hold all of the page (a film goes on, a reading sheet blurs). At the end the snapshot stands in for it all.
+  float through = u_seeThrough * u_open * (1.0 - smoothstep(0.0, 0.3, rim));
+  vec4 whole = mix(vec4(sheet, 1.0), vec4(0.07 * u_clear), through);
+
   float covered = clamp(0.5 - d * u_scale.y, 0.0, 1.0);
-  gl_FragColor = mix(below, vec4(sheet, 1.0), covered);
+  gl_FragColor = mix(below, whole, covered);
 }`;
 
 /** Where a source sits inside a box with object-fit: cover and its object-position. */
@@ -110,26 +117,31 @@ export function createCoverRenderer(canvas: HTMLCanvasElement) {
   gl.attachShader(program, compile(gl.VERTEX_SHADER, VERTEX));
   gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAGMENT));
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-  gl.useProgram(program);
 
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const position = gl.getAttribLocation(program, "a_position");
-  gl.enableVertexAttribArray(position);
-  gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-
+  // The browser compiles the program beside everything else until it is asked about it, and then the page waits
+  // for it: so not until it is needed.
   const at = (name: string) => gl.getUniformLocation(program, name);
-  const uniforms = {
-    hasSource: at("u_hasSource"), size: at("u_size"), scale: at("u_scale"), buffer: at("u_buffer"), cover: at("u_cover"), shade: at("u_shade"),
-    seeThrough: at("u_seeThrough"), edge: at("u_edge"), glass: at("u_glass"), clear: at("u_clear"), overhang: at("u_overhang"), bevel: at("u_bevel"),
+  const open = () => {
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    gl.useProgram(program);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const position = gl.getAttribLocation(program, "a_position");
+    gl.enableVertexAttribArray(position);
+    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
+
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return {
+      hasSource: at("u_hasSource"), size: at("u_size"), scale: at("u_scale"), buffer: at("u_buffer"), cover: at("u_cover"), shade: at("u_shade"),
+      seeThrough: at("u_seeThrough"), edge: at("u_edge"), glass: at("u_glass"), clear: at("u_clear"), open: at("u_open"), overhang: at("u_overhang"), bevel: at("u_bevel"),
+    };
   };
+  let uniforms: ReturnType<typeof open> = null;
   let layout: CoverLayout | null = null;
   let uploaded: CoverSource | null = null;
   let lost = false;
@@ -142,7 +154,12 @@ export function createCoverRenderer(canvas: HTMLCanvasElement) {
       lost = true;
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     },
+    prepare() {
+      if (!lost && !uniforms && !(uniforms = open())) lost = true;
+    },
     layout(next: CoverLayout) {
+      renderer.prepare();
+      if (!uniforms) return;
       layout = next;
       uploaded = null;
       const width = Math.max(1, Math.round(next.width * next.scale));
@@ -160,8 +177,8 @@ export function createCoverRenderer(canvas: HTMLCanvasElement) {
       gl.uniform1f(uniforms.bevel, bevel);
       gl.uniform1f(uniforms.overhang, bevel * 3);
     },
-    draw(edge: number, glass: number, clear: number) {
-      if (lost || !layout) return false;
+    draw(edge: number, glass: number, clear: number, open = 0) {
+      if (lost || !layout || !uniforms) return false;
       const source = layout.source;
       if (source && (uploaded !== source || layout.live)) {
         try {
@@ -175,6 +192,7 @@ export function createCoverRenderer(canvas: HTMLCanvasElement) {
       gl.uniform1f(uniforms.edge, edge);
       gl.uniform1f(uniforms.glass, glass);
       gl.uniform1f(uniforms.clear, clear);
+      gl.uniform1f(uniforms.open, open);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return true;
     },
@@ -193,6 +211,9 @@ export function releaseCoverRenderer(canvas: HTMLCanvasElement) {
 export type CoverRenderer = {
   readonly lost: boolean;
   release(): void;
+  /** Gets the compiled program ready to draw; layout() does it otherwise. */
+  prepare(): void;
   layout(next: CoverLayout): void;
-  draw(edge: number, glass: number, clear: number): boolean;
+  /** `open`: how far a page beneath shows through the flat of the glass, 0 to 1. */
+  draw(edge: number, glass: number, clear: number, open?: number): boolean;
 };

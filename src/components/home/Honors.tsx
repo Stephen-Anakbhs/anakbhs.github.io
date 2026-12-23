@@ -4,21 +4,28 @@ import { site, type HonorHighlight } from "../../content/site";
 import { GlassSurface } from "../ui/GlassSurface";
 import { ImageLightbox, preparePreview, type PreviewImage } from "../ui/ImageLightbox";
 import { Emoji } from "../ui/InlineText";
+import { Picture } from "../ui/Picture";
+import { fontsReady } from "../../lib/fonts";
 import { reducedMotion } from "../../lib/reducedMotion";
 
 type Award = (typeof site.awards)[number];
 
 const SLIDE_MS = 4000;
+/** Whether the focus was brought here by the keyboard. (Safari before 15.4 does not know the word.) */
+const byKeyboard = (element: Element) => { try { return element.matches(":focus-visible:not([data-quiet-focus])"); } catch { return false; } };
 
-// Steps a multi-photo card while it is on screen; hover, focus or reduced motion holds the current photo.
+// Steps a multi-photo card while it is on screen; the pointer over it, the keyboard's focus in it or reduced motion
+// holds the current photo.
 function useSlideshow(count: number, frame: RefObject<HTMLElement | null>) {
   const [index, setIndex] = useState(0);
-  const [held, setHeld] = useState(false);
+  const [pointed, setPointed] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const held = pointed || focused;
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const element = frame.current;
     if (count < 2 || !element) return;
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.3 });
+    const observer = new IntersectionObserver((looks) => setVisible(looks[looks.length - 1].isIntersecting), { threshold: 0.3 });
     observer.observe(element);
     return () => observer.disconnect();
   }, [count]);
@@ -30,19 +37,19 @@ function useSlideshow(count: number, frame: RefObject<HTMLElement | null>) {
     }, SLIDE_MS);
     return () => clearInterval(timer);
   }, [count, visible, held, index]);
-  return { index, setIndex, setHeld };
+  return { index, setIndex, setPointed, setFocused };
 }
 
 // Memoised so opening or closing the lightbox does not re-render every glass frame.
 const HonorCard = memo(function HonorCard({ honor, onPreview }: { honor: HonorHighlight; onPreview: (preview: PreviewImage) => void }) {
   const frameRef = useRef<HTMLButtonElement>(null);
-  const { index, setIndex, setHeld } = useSlideshow(honor.images.length, frameRef);
+  const { index, setIndex, setPointed, setFocused } = useSlideshow(honor.images.length, frameRef);
   const current = honor.images[index];
-  const prepare = () => { void preparePreview(current.full); };
+  const prepare = () => preparePreview(current.full);
   return (
     <figure className="honor-card" data-track-item={`honor:${honor.id}`}
-      onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}
-      onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
+      onPointerEnter={() => setPointed(true)} onPointerLeave={() => setPointed(false)}
+      onFocus={(event) => setFocused(byKeyboard(event.target))} onBlur={() => setFocused(false)}>
       <GlassSurface material="media" className="honor-media" padding="0px">
         <button
           ref={frameRef}
@@ -67,8 +74,8 @@ const HonorCard = memo(function HonorCard({ honor, onPreview }: { honor: HonorHi
           })}
         >
           {honor.images.map((image, i) => (
-            <img key={image.thumb} src={image.thumb} alt={i === index ? image.alt ?? honor.title : ""} data-fit={image.fit ?? honor.fit}
-              data-active={i === index ? "" : undefined} loading="lazy" decoding="async" />
+            <Picture key={image.thumb} files={[image.thumb]} later={i === index ? 0 : 0.5} alt={i === index ? image.alt ?? honor.title : ""}
+              data-fit={image.fit ?? honor.fit} data-active={i === index ? "" : undefined} />
           ))}
           {honor.images.map((image, i) => image.label && (
             <span key={`label-${image.thumb}`} className="honor-label" data-active={i === index ? "" : undefined} aria-hidden="true">
@@ -92,37 +99,51 @@ const HonorCard = memo(function HonorCard({ honor, onPreview }: { honor: HonorHi
 });
 
 // Keeps each matched line on one line: if any would wrap, all of them shrink by the same factor (written to
-// `variable` on the container). With `media`, fitting only applies while that query matches.
+// `variable` on the container). With `media`, fitting only applies while that query matches. Where that is not enough
+// (hardly any width, a browser set to large letters) they wrap after all, rather than being cut (data-wrap).
 function useOneLine(container: RefObject<HTMLElement | null>, lines: string, variable: string, media?: string) {
   useLayoutEffect(() => {
     const element = container.current;
     if (!element) return;
-    let width = -1;
+    let width = -1, height = -1;
+    const room = () => {
+      let share = 1;
+      element.querySelectorAll<HTMLElement>(lines).forEach((line) => {
+        if (line.scrollWidth > line.clientWidth) share = Math.min(share, line.clientWidth / line.scrollWidth);
+      });
+      return share;
+    };
     const fit = () => {
       element.style.setProperty(variable, "1");
+      delete element.dataset.wrap;
       if (media && !matchMedia(media).matches) return;
       let scale = 1;
-      element.querySelectorAll<HTMLElement>(lines).forEach((line) => {
-        if (line.scrollWidth > line.clientWidth) scale = Math.min(scale, line.clientWidth / line.scrollWidth);
-      });
-      element.style.setProperty(variable, String(scale < 1 ? Math.max(0.5, scale * 0.98) : 1));
+      for (let pass = 0; pass < 3; pass++) {
+        const share = room();
+        if (share === 1) return;
+        scale = Math.max(0.5, scale * share * 0.98);
+        element.style.setProperty(variable, String(scale));
+      }
+      if (room() === 1) return;
+      element.style.setProperty(variable, "0.75");
+      element.dataset.wrap = "";
     };
     // Watch one line's box: it changes both with the container and when the grid changes its column count.
     // Fit before the first paint, and refit a frame after a resize: resizing text inside the observer
     // callback would itself be a resize the observer cannot deliver (WebKit reports a ResizeObserver loop).
+    // Its height changes with the browser's own letter size.
     const probe = element.querySelector<HTMLElement>(lines) ?? element;
     let frame = 0;
-    width = probe.clientWidth;
-    fit();
+    const refit = () => { fit(); width = probe.clientWidth; height = probe.clientHeight; };
+    refit();
     const observer = new ResizeObserver(() => {
-      if (Math.abs(probe.clientWidth - width) < 0.5) return;
-      width = probe.clientWidth;
+      if (Math.abs(probe.clientWidth - width) < 0.5 && Math.abs(probe.clientHeight - height) < 0.5) return;
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(fit);
+      frame = requestAnimationFrame(refit);
     });
     observer.observe(probe);
-    void document.fonts?.ready.then(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); });
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+    const stopFonts = fontsReady(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(refit); });
+    return () => { stopFonts(); observer.disconnect(); cancelAnimationFrame(frame); };
   }, []);
 }
 

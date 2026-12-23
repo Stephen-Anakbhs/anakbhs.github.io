@@ -5,6 +5,8 @@ declare module "liquid-gl" {
       canvas: HTMLCanvasElement;
       _videoNodes: (HTMLVideoElement | HTMLImageElement | HTMLCanvasElement)[];
       suspended: boolean;
+      /** Whether it has a snapshot to look at, and so draws. */
+      hasTexture: boolean;
       /** Snapshot pixels per CSS px. */
       scaleFactor: number;
       /** What lies behind the page's content. With one, the snapshot holds the content alone and the part a
@@ -14,6 +16,8 @@ declare module "liquid-gl" {
         version(): number;
         paint(ctx: CanvasRenderingContext2D, area: { left: number; top: number; width: number; height: number }): void;
       };
+      /** Set once it has taken a snapshot with a dialog open, in which what the dialog came from is missing. */
+      underDialog?: boolean;
       /** The output canvas ends a little below the lowest lens instead of covering the viewport. */
       outputBand?: boolean;
       invalidate(duration?: number): void;

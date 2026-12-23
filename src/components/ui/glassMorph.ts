@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { reducedMotion } from "../../lib/reducedMotion";
+import { fault } from "../../lib/trouble";
 
 // Shared motion for glass sheets that grow out of the element that opened them.
 // Everything animates transform/opacity through Web Animations with a sampled
@@ -15,6 +16,9 @@ export { reducedMotion };
 
 /** The box drawn in by 4% on each side: where a sheet starts when its card is off screen. */
 export const shrink = (box: Box): Box => ({ x: box.x + box.width * 0.04, y: box.y + box.height * 0.04, width: box.width * 0.92, height: box.height * 0.92 });
+
+// A browser that does not know linear() (Safari before 17.2: an iPhone 8 or X for good) refuses the whole animation.
+const sampled = typeof CSS !== "undefined" && CSS.supports("animation-timing-function", "linear(0, 1)");
 
 /** Samples a damped spring (unit mass) into a CSS linear() easing and its settle time. */
 export function springTiming(stiffness: number, damping: number) {
@@ -32,7 +36,7 @@ export function springTiming(stiffness: number, damping: number) {
       : 1 - decay * (1 + omega * t);
     points.push(`${i === steps ? 1 : value.toFixed(4)} ${((100 * i) / steps).toFixed(1)}%`);
   }
-  return { easing: `linear(${points.join(", ")})`, duration: Math.round(settle * 1000) };
+  return { easing: sampled ? `linear(${points.join(", ")})` : zeta < 0.9 ? "cubic-bezier(0.25, 1.15, 0.35, 1)" : "cubic-bezier(0.2, 0.8, 0.25, 1)", duration: Math.round(settle * 1000) };
 }
 
 // Open springs past its target a little; close lands firmly (Liquid DOM's menu morph).
@@ -60,20 +64,40 @@ export function veils(own: HTMLElement): HTMLElement[] {
   return page && getComputedStyle(page).display !== "none" ? [own, page] : [own];
 }
 
-const finished = (animations: Animation[]) => Promise.all(animations.map(a => a.finished.catch(() => undefined)));
+// The longest takes a good second. A browser that never says that they are over must not leave the page behind a dialog.
+const finished = (animations: Animation[]) => Promise.race([
+  Promise.all(animations.map(a => a.finished.catch(() => undefined))),
+  new Promise(resolve => { window.setTimeout(resolve, 2500); }),
+]);
 
-const openDialogs = new Set<HTMLDialogElement>();
-// Whether the last input was a keyboard: focus handed back after a pointer-driven close gets
-// no ring (WebKit shows one for scripted focus), a keyboard user keeps theirs.
+const openDialogs = new Map<HTMLDialogElement, () => void>(); // with what closes each at once
+/** Closes whatever is open over the page, without a transition: the page itself is about to move on (Back, say). */
+export const closeDialogs = () => { for (const closeNow of [...openDialogs.values()]) closeNow(); };
+// Whether the last input was a keyboard: focus that a pointer brought about, by opening a dialog or closing one,
+// gets no ring (WebKit shows one for scripted focus), a keyboard user keeps theirs.
 let keyboardInput = false;
 if (typeof window !== "undefined") {
   window.addEventListener("keydown", (event) => { if (!event.metaKey && !event.ctrlKey && !event.altKey) keyboardInput = true; }, true);
   window.addEventListener("pointerdown", () => { keyboardInput = false; }, true);
 }
+const withoutRing = (element: HTMLElement) => {
+  if (keyboardInput) return;
+  element.dataset.quietFocus = "";
+  const left = () => {
+    if (document.activeElement === element) return; // only the window was: the focus is back here afterwards
+    delete element.dataset.quietFocus;
+    element.removeEventListener("blur", left);
+  };
+  element.addEventListener("blur", left);
+};
 const releaseScrollLock = (dialog: HTMLDialogElement) => {
   if (!openDialogs.delete(dialog)) return;
   document.documentElement.classList.toggle("glass-dialog-open", openDialogs.size > 0);
 };
+
+/** For a close button that is there only while it has the focus ring (an iPhone gives it one as the dialog opens): the
+ * press would take the ring away, the button with it, and the click would land on nothing. */
+export const keepFocus = (event: { preventDefault(): void }) => event.preventDefault();
 
 /**
  * Lifecycle of a modal glass dialog: open as a modal, hide the source element while
@@ -86,6 +110,16 @@ export function useMorphDialog(onClosed: () => void) {
   const state = useRef<{ origin?: HTMLElement | null; returnFocus?: HTMLElement | null; closing: boolean; running: Animation[] }>({ closing: false, running: [] });
   const onClosedRef = useRef(onClosed);
   onClosedRef.current = onClosed;
+
+  // By the time a page has made way for another, its dialog is no longer in dialogRef.
+  const closeNow = useCallback((dialog: HTMLDialogElement) => {
+    const current = state.current;
+    current.running.forEach(animation => animation.cancel());
+    current.returnFocus = null;
+    if (current.origin) current.origin.style.visibility = "";
+    releaseScrollLock(dialog);
+    dialog.close();
+  }, []);
 
   const show = useCallback((origin: HTMLElement | null | undefined) => {
     const dialog = dialogRef.current;
@@ -101,7 +135,7 @@ export function useMorphDialog(onClosed: () => void) {
           ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     }
     delete dialog.dataset.settled;
-    openDialogs.add(dialog);
+    openDialogs.set(dialog, () => closeNow(dialog));
     document.documentElement.classList.add("glass-dialog-open");
     if (!dialog.open) {
       try {
@@ -110,6 +144,8 @@ export function useMorphDialog(onClosed: () => void) {
         releaseScrollLock(dialog);
         throw error;
       }
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && dialog.contains(focused)) withoutRing(focused);
     }
     current.origin = origin;
     current.closing = false;
@@ -129,7 +165,8 @@ export function useMorphDialog(onClosed: () => void) {
     if (!dialog?.open || current.closing) return;
     current.closing = true;
     if (animateOut && !reducedMotion()) {
-      const animations = animateOut();
+      let animations: Animation[] = [];
+      try { animations = animateOut(); } catch (error) { fault(error); } // closed without them
       current.running.forEach(a => a.cancel());
       if (!await run(animations)) return;
     }
@@ -152,16 +189,23 @@ export function useMorphDialog(onClosed: () => void) {
     const target = current.returnFocus;
     state.current = { closing: false, running: [] };
     onClosedRef.current();
-    // Native dialog focus cleanup and React's close update must finish first.
+    // Native dialog focus cleanup and React's close update must finish first. The glass around the source comes back by a
+    // transition, hidden still in its first frame, and what is hidden takes no focus: then it is offered again.
     cancelAnimationFrame(focusFrame.current);
-    focusFrame.current = requestAnimationFrame(() => {
-      if (!target?.isConnected || dialogRef.current?.open) return;
-      if (!keyboardInput) {
-        target.dataset.quietFocus = "";
-        target.addEventListener("blur", () => { delete target.dataset.quietFocus; }, { once: true });
-      }
-      target.focus({ preventScroll: true });
-    });
+    const left = document.activeElement;
+    const giveBack = (tries: number) => {
+      focusFrame.current = requestAnimationFrame(() => {
+        if (!target?.isConnected || dialogRef.current?.open) return;
+        const now = document.activeElement;
+        if (now && now !== left && now !== document.body && !dialog?.contains(now)) return; // the visitor has moved on
+        withoutRing(target);
+        target.focus({ preventScroll: true });
+        if (document.activeElement === target) return;
+        delete target.dataset.quietFocus;
+        if (tries) giveBack(tries - 1);
+      });
+    };
+    giveBack(4);
   }, []);
 
   useEffect(() => {

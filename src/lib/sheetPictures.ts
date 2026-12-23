@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { getScene, onSceneGlass, type Scene } from "../content/scenes";
 import { inLookEditor } from "./lookEditor";
+import { pictureAt } from "./pictures";
+import SheetPictureWorker from "./sheetPictureWorker?worker&inline";
 import { onSiteLook, SHEET_SATURATION, sheetBlurOf } from "./siteLook";
 
 // What a reading sheet shows of the wallpaper behind it (readability.css, the "sheets" look).
@@ -16,12 +18,12 @@ import { onSiteLook, SHEET_SATURATION, sheetBlurOf } from "./siteLook";
 // Safari (and every browser on an iPhone) always composites on the graphics chip and keeps the live filter.
 
 export type SheetPicture = {
-  key: string;
+  key: number;
   url: string;
   /** Fading in over the picture before it, in step with the wallpaper (SceneBackdrop). */
   entering: boolean;
 };
-type Made = { key: string; url: string; scene: string; blur: number; scale: number };
+type Made = { url: string; scene: string; blur: number; scale: number };
 
 const WALLPAPER = { width: 2560, height: 1520 }; // every scene's (scenes.ts)
 const CROSSFADE = 760; // ms: scene-in (scene.css) and a little
@@ -36,9 +38,11 @@ let shown: SheetPicture[] = LIVE; // lowest first; none = the browser filters li
 let current: Made | null = null; // the top one of `shown`
 let made: Made[] = []; // most recently used last
 let making = false;
+let frosted = false; // whether the page had sheets when it was last looked at
 let changedAt = -Infinity; // when the scene last changed
 let fadeTimer = 0, resizeTimer = 0;
-const arrived = new Set<string>(); // scenes whose wallpaper this page has loaded
+let shownKey = 0;
+
 const listeners = new Set<() => void>();
 
 /** CSS px per wallpaper pixel: the wallpaper covers the window. */
@@ -53,11 +57,13 @@ const fits = (picture: Made, scene: string, blur: number, scale: number) => pict
 
 function show(next: Made | null, fade: boolean) {
   window.clearTimeout(fadeTimer);
-  const below = fade ? shown.slice(-1).map((picture) => ({ ...picture, entering: false })) : [];
-  current = next;
-  if (!next) { if (!shown.length) return; shown = LIVE; }
+  const top = shown[shown.length - 1];
+  if (!next) { current = null; if (!top) return; shown = LIVE; }
   else {
-    shown = [...below, { key: next.key, url: next.url, entering: fade }];
+    // One that is still fading in goes on doing so under the next.
+    if (!fade && current === next && top) shown = [{ ...top, entering: false }];
+    else { shownKey += 1; shown = [...(fade ? shown.slice(-3) : []), { key: shownKey, url: next.url, entering: fade }]; }
+    current = next;
     made = [...made.filter((picture) => picture !== next), next];
     if (fade) fadeTimer = window.setTimeout(() => { if (current === next) show(next, false); }, CROSSFADE);
   }
@@ -69,6 +75,8 @@ function update() {
   if (!able || !listeners.size) return;
   const scene = getScene();
   const blur = sheetBlurOf(scene.id);
+  const live = frosted && !shown.length; // the browser is filtering at this moment
+  frosted = blur !== null;
   if (blur === null) { show(null, false); return; }
   const scale = coverScale();
   if (current && fits(current, scene.id, blur, scale)) return;
@@ -76,15 +84,16 @@ function update() {
   const ready = made.find((picture) => fits(picture, scene.id, blur, scale));
   if (ready) {
     const sameScene = current?.scene === scene.id;
-    // The scene has just changed: fade in with the wallpaper. Already fading without it: come in afterward.
+    // The scene has just changed: fade in with the wallpaper, over the picture before it. Already fading without it, or
+    // nothing to fade in over but the live filter, which would stop at once: come in afterward.
     if (sameScene || sinceChange >= CROSSFADE) show(ready, false);
-    else if (sinceChange < 34) show(ready, true);
+    else if (sinceChange < 34 && !live) show(ready, true);
     else { show(null, false); window.setTimeout(update, CROSSFADE - sinceChange + 20); }
     return;
   }
   // The same sheet in a resized window keeps its picture until the new one is there; any other stops here.
   if (current && (current.scene !== scene.id || current.blur !== blur)) show(null, false);
-  if (arrived.has(scene.id)) void make(scene, blur, scale);
+  if (pictureAt(scene.image)) void make(scene, blur, scale);
 }
 
 async function make(scene: Scene, blur: number, scale: number) {
@@ -97,14 +106,18 @@ async function make(scene: Scene, blur: number, scale: number) {
       if ("requestIdleCallback" in window) window.requestIdleCallback(() => resolve(), { timeout: 1200 });
       else setTimeout(resolve, 200);
     });
-    const picture = await filter(scene.image, blur / scale);
+    const picture = await filter(pictureAt(scene.image)!, blur / scale);
     if (picture) {
       const url = URL.createObjectURL(picture);
       const image = new Image();
       image.src = url;
-      await image.decode();
-      made.push({ key: url, url, scene: scene.id, blur, scale });
-      while (made.length > KEPT) URL.revokeObjectURL(made.shift()!.url);
+      await image.decode().catch((error: unknown) => { URL.revokeObjectURL(url); throw error; });
+      made.push({ url, scene: scene.id, blur, scale });
+      while (made.length > KEPT) { // the oldest that is not on the page
+        const oldest = made.findIndex(({ url }) => !shown.some((picture) => picture.url === url));
+        if (oldest < 0) break;
+        URL.revokeObjectURL(made.splice(oldest, 1)[0].url);
+      }
       done = true;
     }
   } catch { /* the live filter stays; the next scene, size or wallpaper to arrive asks again */ }
@@ -112,9 +125,15 @@ async function make(scene: Scene, blur: number, scale: number) {
   if (done || scene.id !== getScene().id) update();
 }
 
+/** The browser cannot read this picture any more: it filters live again. */
+export function sheetPictureLost(url: string) {
+  made = made.filter((picture) => picture.url !== url);
+  if (shown.some((picture) => picture.url === url)) show(null, false);
+}
+
 function filter(src: string, blur: number) {
   return new Promise<Blob | null>((resolve) => {
-    const worker = new Worker(new URL("./sheetPictureWorker.ts", import.meta.url), { type: "module" });
+    const worker = new SheetPictureWorker(); // part of this script: one file less that can be missing
     const finish = (picture: Blob | null) => { worker.terminate(); resolve(picture); };
     worker.onmessage = ({ data }) => {
       if (data.unsupported) able = false;
@@ -127,8 +146,7 @@ function filter(src: string, blur: number) {
 
 /** The scene's wallpaper is on the page (or, fetched ahead of a click, about to be). */
 export function wallpaperArrived(scene: Scene) {
-  if (!able) return;
-  arrived.add(scene.id);
+  if (!able || !pictureAt(scene.image)) return;
   if (scene.id === getScene().id) { update(); return; }
   const blur = sheetBlurOf(scene.id);
   if (blur === null || !listeners.size) return;

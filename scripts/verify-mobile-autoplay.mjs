@@ -22,7 +22,9 @@ for (const [name, engine] of [['chrome', chromium], ['webkit', webkit]]) {
       const label = `${name}-${viewport.width}x${viewport.height}`;
       const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
       const page = await context.newPage();
-      page.on('pageerror', error => report.errors.push({ label, message: error.message }));
+      // "Access control checks": WebKit's words for requests a page gives up when it is reloaded or left, and "Context is stopped"
+      // for its reads of the Cache API. The browser writes both into the console itself; no script on the page hears of them.
+      page.on('pageerror', error => { if (!/due to access control checks\.$|^Context is stopped$/.test(error.message)) report.errors.push({ label, message: error.message }); });
       // Record inside the page before any evaluation or input can grant activation.
       await page.addInitScript(() => {
         const start = performance.now();
@@ -79,7 +81,7 @@ for (const [name, engine] of [['chrome', chromium], ['webkit', webkit]]) {
       try {
         let delayed = false;
         if (viewport.width === 390) {
-          await page.route('**/media/hero-background-1080p.mp4', async route => {
+          await page.route('**/media/hero-background-1080p.mp4*', async route => {
             if (!delayed) { delayed = true; await new Promise(resolve => setTimeout(resolve, 900)); }
             await route.continue();
           });

@@ -1,6 +1,6 @@
 import type { CareerEntry } from "../../content/site";
-import { retryOnce } from "../../lib/retryImage";
 import { GlassSurface } from "../ui/GlassSurface";
+import { Picture } from "../ui/Picture";
 
 export function CareerList({ items }: { items: CareerEntry[] }) {
   return (
@@ -9,10 +9,10 @@ export function CareerList({ items }: { items: CareerEntry[] }) {
         <article className="career-entry" key={item.institution} data-track-item={`career:${item.institution}:${item.role}`}>
           <GlassSurface material="logo" className="career-logo-glass">
           <a className="career-logo" href={item.groupHref || item.href} target="_blank" rel="noopener noreferrer" aria-label={item.group || item.institution}>
-            <img src={item.logoSources?.src ?? item.logo} srcSet={item.logoSources?.srcSet} alt={`${item.institution} logo`} loading="lazy" decoding="async" onError={retryOnce} />
+            <Picture files={item.logoFiles ?? [item.logo]} alt={`${item.institution} logo`} />
           </a>
           </GlassSurface>
-          <div className="career-copy">
+          <div className="career-copy" data-periods={typeof item.period === "string" ? undefined : ""}>
             <div className="career-heading">
               <h3><a href={item.href} target="_blank" rel="noopener noreferrer">{item.institution}</a></h3>
               <span className="career-date">{typeof item.period === "string" ? item.period

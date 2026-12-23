@@ -1,27 +1,10 @@
 @import "./liquid-glass.css";
 
-@font-face {
-  font-family: "Raleway";
-  src: url("/fonts/raleway-latin.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Inter";
-  src: url("/fonts/inter-latin.woff2") format("woff2");
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0300-0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
 :root {
   --runway: 0px;
   --toolbar-bleed: 0px;
   --tail: 0px;
-  color-scheme: light;
+  color-scheme: only light;
   --bg: #f7f8fa;
   --bg-soft: #eef0f3;
   --surface: #fff;
@@ -59,6 +42,14 @@ html {
 
 html.glass-dialog-open { overflow: hidden; }
 
+/* Pulling down at the top brings the cover back (useCoverSheet); an Android browser would reload the page instead. Only
+   where there is a finger to pull with: in Safari on a Mac a mouse's wheel would no longer scroll a page at its top. */
+@media (any-pointer: coarse) {
+  @supports not (-webkit-touch-callout: none) {
+    html { overscroll-behavior-y: contain; }
+  }
+}
+
 /* Keep native dragging and keyboard scrolling; only change the chrome. */
 @media (pointer: fine) {
   @supports selector(::-webkit-scrollbar) {
@@ -91,6 +82,7 @@ body {
   font-optical-sizing: auto;
   letter-spacing: 0;
   line-height: 1.5;
+  overflow-wrap: break-word; /* a word wider than its column, with large letters in a narrow window */
   -webkit-font-smoothing: antialiased;
   text-rendering: geometricPrecision;
 }
@@ -111,9 +103,9 @@ a {
 
 .publication-thumbnail:focus-visible { outline-color: #234a42; outline-offset: -4px; }
 main:focus { outline: none; }
-/* Focus handed back by a dialog closed with a pointer (glassMorph.ts): no ring, the pointer user did not ask for one. */
-[data-quiet-focus]:focus-visible, [data-quiet-focus]:focus { outline: none; }
-.liquid-surface:has([data-quiet-focus]:focus-visible) { outline: none; }
+/* Focus given or handed back by a dialog opened or closed with a pointer (glassMorph.ts): no ring, the pointer user did
+   not ask for one. */
+[data-quiet-focus]:is(:focus-visible, :focus), .liquid-surface:has([data-quiet-focus]:focus-visible) { outline: none !important; }
 ::selection { background: #c6e6dd; color: #172923; }
 /* Clipped away in place until focused: nothing may wait above the screen, where iOS Safari shows it. */
 .skip-link {
@@ -163,9 +155,9 @@ textarea {
   --navigation-inset: 4px;
   --navigation-radius: calc(var(--navigation-height) / 2);
   --navigation-edge: max(44px, calc((100vw - 1320px) / 2), env(safe-area-inset-right));
-  --navigation-start: var(--navigation-edge);
+  --navigation-start: max(44px, calc((100vw - 1320px) / 2), env(safe-area-inset-left));
   --navigation-top: 20px;
-  --navigation-brand-reserve: 132px;
+  --navigation-brand-reserve: 104px; /* the name and the space around it */
   display: contents;
   pointer-events: none;
 }
@@ -209,10 +201,17 @@ textarea {
 .site-header .header-toggle { right: var(--navigation-edge); }
 .site-header .header-navigation { right: calc(var(--navigation-edge) + var(--navigation-height) + 12px); }
 @media (min-width: 641px) {
-  /* Inner pages show the brand on the left; the equal segments give way before overlapping it. */
-  .site-header:has(.brand) .header-navigation {
-    max-width: calc(100% - var(--navigation-start) - var(--navigation-edge) - var(--navigation-height) - 12px - var(--navigation-brand-reserve));
+  /* The equal segments give way before they reach the scene button (scene.css) or, on inner pages, the brand after it. */
+  .site-header .header-navigation {
+    max-width: calc(100% - var(--navigation-start) - var(--navigation-edge) - 2 * (var(--navigation-height) + 12px));
   }
+  .site-header .brand ~ .nav-reveal .header-navigation {
+    max-width: calc(100% - var(--navigation-start) - var(--navigation-edge) - 2 * (var(--navigation-height) + 12px) - var(--navigation-brand-reserve));
+  }
+}
+@media (min-width: 641px) and (max-width: 920px) {
+  /* Closer together where the buttons, the name and a phone's cutouts leave less room (504px: all of those but the cutouts, and the words). */
+  .site-header .nav-links a { padding-inline: clamp(5px, calc((100vw - var(--navigation-start) - var(--navigation-edge) - 504px) / 8), 14px); }
 }
 .site-header :is(.header-navigation, .header-toggle)[data-glass-enabled="true"] {
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
@@ -224,7 +223,7 @@ textarea {
 }
 
 @media (min-width: 641px) and (max-width: 920px) {
-  .site-header { --navigation-edge: max(20px, env(safe-area-inset-right)); --navigation-top: 14px; }
+  .site-header { --navigation-edge: max(20px, env(safe-area-inset-right)); --navigation-start: max(20px, env(safe-area-inset-left)); --navigation-top: 14px; }
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
@@ -314,6 +313,8 @@ textarea {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
   pointer-events: none;
 }
+/* Without a lens in it (components/layout/LiquidNavigation.tsx) a lively dark picture would hide it. */
+.site-header[data-tone="dark"] .nav-lens { background: rgba(255, 255, 255, 0.16); }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .nav-lens { display: none; }
@@ -336,8 +337,11 @@ textarea {
   overflow: hidden;
   isolation: isolate;
   color: #fff;
+  --accent: #9fd6c4;
   touch-action: pinch-zoom;
 }
+.hero[data-enlarged] { touch-action: auto; } /* by two fingers: one then moves about in it */
+.hero[hidden] { display: none; } /* on the site's other pages */
 @supports (height: 100lvh) {
   .hero {
     height: calc(var(--runway) + 100lvh + var(--toolbar-bleed));
@@ -370,7 +374,7 @@ html[data-view="content"] .hero:not([data-cover="ghost"]) { visibility: hidden; 
    no layout to do; the navigation glass still photographs it (data-snapshot). */
 html[data-view="cover"]:not([data-snapshot]) :is(main, .site-footer) { visibility: hidden; }
 html[data-view="cover"] .os-scrollbar { visibility: hidden; }
-html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
+html[data-view="cover"][data-scene] { background: #05080a; }
 
 .hero-photo,
 .hero-video {
@@ -546,7 +550,7 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
   filter: url(#liquid-heading);
 }
 @media (max-width: 640px) {
-  .section-heading :is(h1, h2) { filter: url(#liquid-heading-compact); }
+  .section-heading :is(h1, h2) { font-size: min(var(--type-display), 14vw); filter: url(#liquid-heading-compact); }
 }
 @media (prefers-contrast: more), (forced-colors: active) {
   .section-heading :is(h1, h2) { background: none; -webkit-text-fill-color: currentColor; filter: none; }
@@ -668,7 +672,7 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
 }
 
 .career-logo img { width: 100%; height: 100%; min-height: 0; min-width: 0; object-fit: contain; }
-.career-logo img[src$="hkust.svg"] { filter: brightness(0); }
+.career-logo img[data-file$="hkust.svg"] { filter: brightness(0); }
 .career-copy { min-width: 0; }
 .career-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 24px; }
 .career-heading h3 { flex: 1 1 320px; }
@@ -677,12 +681,12 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
 /* A position held more than once lists each period, newest first; the extra lines sit beside the role
    instead of pushing it down. */
 @media (min-width: 641px) {
-  .career-copy:has(.career-date > span) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; }
-  .career-copy:has(.career-date > span) > * { grid-column: 1 / -1; }
-  .career-copy:has(.career-date > span) > .career-heading { display: contents; }
-  .career-copy:has(.career-date > span) h3 { grid-column: 1; grid-row: 1; align-self: baseline; }
-  .career-copy:has(.career-date > span) .career-date { grid-column: 2; grid-row: 1 / span 2; align-self: baseline; margin: 0; }
-  .career-copy:has(.career-date > span) > .career-role { grid-column: 1; grid-row: 2; }
+  .career-copy[data-periods] { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; }
+  .career-copy[data-periods] > * { grid-column: 1 / -1; }
+  .career-copy[data-periods] > .career-heading { display: contents; }
+  .career-copy[data-periods] h3 { grid-column: 1; grid-row: 1; align-self: baseline; }
+  .career-copy[data-periods] .career-date { grid-column: 2; grid-row: 1 / span 2; align-self: baseline; margin: 0; }
+  .career-copy[data-periods] > .career-role { grid-column: 1; grid-row: 2; }
 }
 .career-copy a, .about-text > p a { text-decoration: underline; text-decoration-color: #bcc3c7; text-underline-offset: 4px; }
 .career-copy a:hover, .about-text > p a:hover { text-decoration-color: currentColor; }
@@ -746,6 +750,7 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
 
 .publication-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
 }
 
@@ -870,7 +875,8 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
   background: rgba(20, 22, 26, 0.26);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
-  font-size: clamp(9px, 4.4cqi, 12px);
+  font-size: 11px;
+  font-size: clamp(9px, 4.4cqi, 12px); /* Chrome 105, Firefox 110, Safari 16 */
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: 0.01em;
@@ -886,6 +892,7 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
 .honor-label[data-active] { opacity: 1; }
 /* Narrow cards show the year alone rather than a cramped line. */
 @container (max-width: 210px) { .honor-label i { display: none; } }
+@supports not (container-type: inline-size) { .honor-label i { display: none; } }
 
 .honor-dots {
   position: absolute;
@@ -919,7 +926,7 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
 .honor-card:hover .honor-thumbnail img { transform: scale(1.035); }
 .honor-thumbnail:focus-visible { outline: 2px solid #234a42; outline-offset: -4px; }
 
-/* Two lines, always: the gallery shrinks every caption together (see useOneLineCaptions) instead of wrapping. */
+/* Two lines: the gallery shrinks every caption together (see useOneLine) instead of wrapping. */
 .honor-card figcaption {
   display: grid;
   gap: 1px;
@@ -947,14 +954,27 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
   line-height: 1.35;
 }
 
+/* No room for that at any size (useOneLine): over more lines rather than cut. */
+.honors-grid[data-wrap] .honor-card figcaption > *,
+.awards-block[data-wrap] .awards-list p { white-space: normal; overflow-wrap: anywhere; }
+
+/* A contrast theme paints every button in the color of the page. */
+@media (forced-colors: active) {
+  .honor-dots { background: Canvas; border: 1px solid CanvasText; }
+  .honor-dots button { forced-color-adjust: none; background-color: CanvasText; }
+  .honor-dots button[aria-current="true"] { background-color: Highlight; }
+  .honor-dots button:focus-visible { outline-color: Highlight; }
+}
+
 .awards-more {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  transition: grid-template-rows 520ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 360ms ease;
+  visibility: hidden; /* no focus in it, also where the browser does not know "inert" */
+  transition: grid-template-rows 520ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 360ms ease, visibility 0s 520ms;
 }
 
-.awards-more[data-expanded] { grid-template-rows: 1fr; opacity: 1; }
+.awards-more[data-expanded] { grid-template-rows: 1fr; opacity: 1; visibility: inherit; transition-delay: 0s; }
 .awards-more > .awards-list { min-height: 0; overflow: hidden; }
 
 .awards-toggle-row {
@@ -1237,6 +1257,7 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
 }
 
 .video-frame {
+  position: relative;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -1244,11 +1265,11 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
   aspect-ratio: 16 / 9;
 }
 
-.video-frame iframe {
-  width: 100%;
-  height: 100%;
-  border: 0;
-}
+.video-frame > * { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+/* Behind the player, for when that is long in coming or does not come at all. */
+.video-frame > img { object-fit: cover; animation: video-still 500ms 1.5s ease-out backwards; }
+@keyframes video-still { from { opacity: 0; } }
+.video-frame[data-unreachable] > iframe { visibility: hidden; }
 
 .membership-entry { padding: 28px 0; border-top: 1px solid var(--line); }
 .membership-entry.has-logo { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 32px; }
@@ -1335,7 +1356,7 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
   .showcase-grid { grid-template-columns: 1fr; max-width: 480px; margin: 0 auto; }
   .showcase-image { aspect-ratio: 4 / 3; }
   .publication-item {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
 
@@ -1351,7 +1372,7 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
 
   .about-portrait {
     grid-row: 1;
-    width: 180px;
+    width: min(180px, 100%);
     margin-top: 0;
     justify-self: center;
   }
@@ -1360,8 +1381,8 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
 
 @media (max-width: 640px) {
   /* Every entry's links share one row of three equal columns, the same width on every entry
-     (two columns of two with four links). */
-  .publication-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+     (two columns of two with four links, or where a third has no room for the words). */
+  .publication-links { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(6rem, (100% - 17px) / 3), 1fr)); gap: 8px; }
   .publication-links:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .publication-links > .liquid-surface { display: block; width: 100%; min-width: 0; }
   .publication-links > .liquid-surface :is(.liquid-engine, .glass, .glass > div:not(.glass__warp)) { width: 100%; }
@@ -1540,11 +1561,45 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
   }
 }
 
+/* Hardly any width: a phone's page enlarged to 150% and more. The navigation opens in two rows (its lens knows, see
+   LiquidNavigation.tsx), the largest words follow the window, and what stood side by side stands in a column. */
+@media (max-width: 289px) {
+  .nav-links { display: grid; grid-auto-flow: row; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); height: auto; }
+  .hero-content { padding: 72px 0 48px; }
+  .hero h1 { font-size: min(36px, calc((100vw - 40px) / 4.6)); }
+  .hero-specialty { font-size: min(19px, calc((100vw - 40px) / 6)); }
+  .section-heading :is(h1, h2) { font-size: min(var(--type-display), calc((100vw - 40px) / 6.7)); }
+  .about-copy .social-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .publication-legend span, .career-date { white-space: normal; }
+  .publication-info > :is(h2, h3) { font-size: min(1.25rem, calc((100vw - 48px) / 9)); }
+  .honors-grid, .career-entry, .membership-entry.has-logo { grid-template-columns: minmax(0, 1fr); }
+  .career-logo-glass, .membership-logo-glass, .career-logo, .membership-logo { max-width: 100%; }
+  .glass-action:not(.glass-icon) { gap: 5px; padding-inline: 10px; font-size: min(var(--type-body), calc((100vw - 40px) / 9)); overflow-wrap: anywhere; }
+  .project-portfolio { flex-shrink: 1; min-width: 0; padding: 6px 12px; font-size: 14px; }
+}
+/* Hardly any height: a laptop's page enlarged to 300% or 400%, half a phone. */
+@media (max-width: 640px) and (max-height: 330px) {
+  .hero-content { padding: 70px 0 6px; }
+  .hero h1 { font-size: min(30px, calc((100vw - 40px) / 4.6)); }
+  .hero-specialty { min-height: 1.45em; margin-top: 4px; font-size: min(16px, calc((100vw - 40px) / 6)); }
+}
+@media (max-width: 640px) and (max-height: 330px), (max-width: 289px) {
+  .scroll-cue { --cue-x: 0px; top: calc(var(--runway) + var(--visible-height, 100vh) - 38px); right: 8px; bottom: auto; left: auto; width: 32px; height: 32px; transform: none; }
+  .scroll-cue svg { width: 28px; height: 28px; }
+}
+
 @media (max-width: 360px) {
   .nav-links { font-size: 13px; }
   .nav-links a { padding-inline: 4px; }
   .awards-list li, .news-list li { grid-template-columns: 1fr; gap: 4px; }
 }
+/* A phone's page enlarged by a quarter or more, or larger letters asked for: what has no room on one line takes two. */
+@media (max-width: 640px) { .glass-action { white-space: normal; } }
+@media (max-width: 310px) {
+  .nav-links { font-size: 12px; }
+  .nav-links a { min-width: 0; padding-inline: 2px; }
+}
+@media (max-width: 289px) { .nav-links { font-size: min(14px, calc((100vw - 92px) / 10.4)); } }
 
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -1554,3 +1609,23 @@ html[data-view="cover"]:has(.site-backdrop) { background: #05080a; }
   .typing-cursor { animation: none; }
 }
 
+
+/* The page as text (scripts/plain-page.ts, index.html). */
+.plain-page {
+  position: relative;
+  z-index: 1;
+  max-width: 760px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 40px 24px;
+  background: #f4f5f5;
+  color: #1d2126;
+  font-size: 17px;
+  line-height: 1.55;
+}
+.plain-page h1 { font-size: 34px; }
+.plain-page h2 { margin-top: 40px; font-size: 24px; }
+.plain-page ul { padding-left: 20px; list-style: disc; }
+.plain-page li { margin-bottom: 14px; }
+.plain-page a { color: #1c5dab; text-decoration: underline; }
+.plain-page span > a { margin-right: 12px; }

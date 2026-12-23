@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import { cover } from '../../lib/cover';
+import { COVER_FILM } from '../../lib/film';
 import { getView, onViewChange } from '../../lib/siteView';
+import { playCanvasHero } from './canvasHeroPlayback';
 
 const notify = () => document.dispatchEvent(new Event('hero-media-change'));
 
 /** Reuse the original file without palette conversion or frame removal. */
-export default function AnimatedHeroFallback({ src }: { src: string }) {
+export default function AnimatedHeroFallback() {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const resumeTime = useRef(0);
   const [active, setActive] = useState(false);
   const [mode, setMode] = useState<'canvas' | 'poster'>(() =>
     typeof VideoDecoder === 'undefined' ? 'poster' : 'canvas');
@@ -25,26 +27,32 @@ export default function AnimatedHeroFallback({ src }: { src: string }) {
     if (mode !== 'canvas' || !active || !canvas.current) return;
     const controller = new AbortController();
     const target = canvas.current;
-    void import('./canvasHeroPlayback').then(({ playCanvasHero }) => {
-      if (controller.signal.aborted) return;
-      return playCanvasHero(target, src, controller.signal, resumeTime.current, (time) => {
-        resumeTime.current = time;
-        if (target.dataset.mediaReady !== 'true') {
-          target.dataset.mediaReady = 'true';
-          setReady(true);
-          notify();
-        }
-        document.dispatchEvent(new Event('hero-media-frame'));
-      });
+    // From the beginning each time: until its first frame is drawn the poster shows, which is just that frame.
+    void playCanvasHero(target, COVER_FILM, controller.signal, 0, () => {
+      if (target.dataset.mediaReady !== 'true') {
+        target.dataset.mediaReady = 'true';
+        setReady(true);
+        notify();
+      }
+      document.dispatchEvent(new Event('hero-media-frame'));
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
       console.warn('Animated background unavailable', error);
       setReady(false); setMode('poster');
     });
-    return () => controller.abort();
-  }, [active, mode, src]);
+    return () => { controller.abort(); setReady(false); }; // the canvas goes with it
+  }, [active, mode]);
 
-  useEffect(() => { if (!active) setReady(false); notify(); }, [ready, active, mode]);
+  // Where nothing can draw the film by hand, the visitor's first touch may be what the browser's own player waits for.
+  useEffect(() => {
+    if (mode !== 'poster' || !active || cover.fallback === 'cannot-play' || cover.fallback === 'fills-the-screen') return;
+    const gestures = ['touchend', 'click', 'keydown'];
+    const again = () => cover.again();
+    for (const name of gestures) window.addEventListener(name, again, { passive: true, once: true });
+    return () => { for (const name of gestures) window.removeEventListener(name, again); };
+  }, [active, mode]);
+
+  useEffect(() => { notify(); }, [ready, active, mode]);
 
   return <div className="hero-fallback-layer" data-mode={mode} aria-hidden="true">
     {active && mode === 'canvas' && <canvas ref={canvas} className="hero-fallback" width={1920} height={1080}

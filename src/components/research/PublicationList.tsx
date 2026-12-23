@@ -4,13 +4,8 @@ import { authorHomepages, emoji, type Publication, type PublicationAuthor } from
 import { GlassSurface } from "../ui/GlassSurface";
 import { Emoji } from "../ui/InlineText";
 import { ImageLightbox, preparePreview, type PreviewImage } from "../ui/ImageLightbox";
-import { useContentShown } from "../../lib/siteView";
-import { retryOnce } from "../../lib/retryImage";
-
-// Apple WebKit advertises AVIF but can lose animated alpha (WebKit bug 275906).
-// iOS Chrome/Firefox also use this decoder; keep their transparent WebP fallback.
-const preferAnimatedAvif = typeof navigator === "undefined" ||
-  !(/AppleWebKit/i.test(navigator.userAgent) && !/(?:Chrome|Chromium)\/|Android/i.test(navigator.userAgent));
+import { Picture } from "../ui/Picture";
+import { pictureOf } from "../../lib/pictures";
 
 function Authors({ authors }: { authors: PublicationAuthor[] }) {
   return (
@@ -57,11 +52,12 @@ const LINK_ORDER = ["Website", "Paper", "Code", "Video"];
 const linkRank = (label: string) => { const rank = LINK_ORDER.indexOf(label); return rank < 0 ? LINK_ORDER.length : rank; };
 
 // Memoised so opening or closing the lightbox does not re-render every glass surface.
-// The animated figures weigh megabytes; under the cover they wait (see useContentShown).
-const PublicationItem = memo(function PublicationItem({ publication, Heading, onPreview, load }: { publication: Publication; Heading: HeadingTag; onPreview: OpenPreview; load: boolean }) {
+const PublicationItem = memo(function PublicationItem({ publication, Heading, onPreview }: { publication: Publication; Heading: HeadingTag; onPreview: OpenPreview }) {
   const primaryLink = publication.links?.find((link) => link.label === "Website" || link.label === "Paper");
   const image = publication.preview;
-  const prepare = () => { if (image && !image.avifFull) void preparePreview(image.full); };
+  const wide = image.width / image.height >= 504 / 300;
+  // The large animated figures weigh megabytes: only opening one fetches it.
+  const prepare = () => { if (!pictureOf(image.full)?.animated) preparePreview(image.full); };
   return (
     <article className="publication-item" data-publication-id={publication.id}>
       <GlassSurface material="media" className="publication-media" padding="0px">
@@ -73,31 +69,20 @@ const PublicationItem = memo(function PublicationItem({ publication, Heading, on
           onFocus={prepare}
           onPointerDown={prepare}
           onClick={(event) => onPreview({
-            src: image?.full ?? publication.image,
-            avif: preferAnimatedAvif ? image?.avifFull : undefined,
+            src: image.full,
             thumbnail: event.currentTarget.querySelector("img")?.currentSrc,
-            natural: image ? { width: image.width, height: image.height } : undefined,
+            natural: { width: image.width, height: image.height },
             alt: publication.title,
             origin: event.currentTarget.closest<HTMLElement>(".publication-media"),
           })}
         >
-          <picture>
-            {load && preferAnimatedAvif && image?.avifThumb && <source type="image/avif" srcSet={image.avifThumb} />}
-            <img src={load ? image?.thumb ?? publication.image : undefined} srcSet={load ? image?.thumbSrcSet : undefined}
-              sizes="(max-width: 640px) calc(100vw - 64px), (max-width: 740px) min(416px, calc(100vw - 72px)), 276px"
-              style={image ? {
-                margin: "auto",
-                width: image.width / image.height >= 504 / 300 ? "100%" : "auto",
-                height: image.width / image.height >= 504 / 300 ? "auto" : "100%",
-                aspectRatio: `${image.width} / ${image.height}`, objectFit: "fill"
-              } : undefined}
-              alt={`Visual for ${publication.title}`} loading="lazy" decoding="async" onError={retryOnce} />
-          </picture>
+          <Picture files={image.thumbs} alt={`Visual for ${publication.title}`}
+            style={{ margin: "auto", width: wide ? "100%" : "auto", height: wide ? "auto" : "100%", aspectRatio: `${image.width} / ${image.height}`, objectFit: "fill" }} />
         </button>
       </GlassSurface>
       <div className="publication-info">
         <Heading>
-          {publication.logo && <img className="publication-logo" src={publication.logo} alt="" aria-hidden="true" onError={retryOnce} />}
+          {publication.logo && <Picture className="publication-logo" files={[publication.logo]} alt="" aria-hidden="true" />}
           {primaryLink ? (
             <a href={primaryLink.href} target="_blank" rel="noopener noreferrer"><Title publication={publication} /></a>
           ) : <Title publication={publication} />}
@@ -129,12 +114,11 @@ export function PublicationList({ publications, headingLevel = 3 }: { publicatio
   const [preview, setPreview] = useState<PreviewImage | null>(null);
   const closePreview = useCallback(() => setPreview(null), []);
   const Heading: HeadingTag = headingLevel === 2 ? "h2" : "h3";
-  const load = useContentShown();
   return (
     <div className="publication-list">
       <p className="publication-legend"><span><sup>*</sup> Equal contribution</span><span><sup>{"\u2020"}</sup> Corresponding author</span></p>
       {publications.map((publication) => (
-        <PublicationItem key={publication.id} publication={publication} Heading={Heading} onPreview={setPreview} load={load} />
+        <PublicationItem key={publication.id} publication={publication} Heading={Heading} onPreview={setPreview} />
       ))}
       <ImageLightbox image={preview} onClose={closePreview} />
     </div>

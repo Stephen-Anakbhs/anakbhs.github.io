@@ -9,13 +9,15 @@ await mkdir(output, { recursive: true });
 const report = { base, headed: process.env.FALLBACK_HEADED === '1', cases: [], errors: [] };
 for (const [name, engine] of [['chrome', chromium], ['webkit', webkit]]) {
   if (!engines.includes(name)) continue;
-  const browser = await engine.launch({ headless: process.env.FALLBACK_HEADED !== '1', ...(name === 'chrome' ? { channel: 'chrome' } : {}) });
+  // Branded Chrome started with its own profile trips Cold Turkey on the owner's Windows machine.
+  const browser = await engine.launch({ headless: process.env.FALLBACK_HEADED !== '1', ...(name === 'chrome' ? { channel: process.platform === 'win32' ? 'chromium' : 'chrome' } : {}) });
   try {
     for (const scenario of ['denied', 'pending', 'resolved-but-stalled', 'full-loop']) {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
       await page.bringToFront();
       if (process.env.FALLBACK_BACKEND === 'webgl') await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: undefined }));
-      page.on('pageerror', e => report.errors.push({ name, scenario, message: e.message }));
+      // "Access control checks": WebKit's words for requests a page gives up when it is reloaded or left; no script on the page hears of them.
+      page.on('pageerror', e => { if (!/due to access control checks\.$|^Context is stopped$/.test(e.message)) report.errors.push({ name, scenario, message: e.message }); });
       await page.addInitScript((scenario) => {
         const NativeWorker = Worker;
         window.heroFrameWorkerUrls = [];

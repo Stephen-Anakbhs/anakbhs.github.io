@@ -1,14 +1,14 @@
 import { ArrowUpRight, Globe } from "lucide-react";
 import type { Membership } from "../../content/site";
-import { retryOnce } from "../../lib/retryImage";
 import { GlassSurface } from "../ui/GlassSurface";
+import { Picture } from "../ui/Picture";
 
 export function MembershipList({ items }: { items: Membership[] }) {
   return (
     <div className="membership-list">
       {items.map((item) => (
         <article className={`membership-entry${item.logo ? " has-logo" : ""}`} key={item.title}>
-          {item.logo && <GlassSurface material="logo" className="membership-logo-glass"><img className="membership-logo" src={item.logoSources?.src ?? item.logo} srcSet={item.logoSources?.srcSet} alt={`${item.title} logo`} loading="lazy" decoding="async" onError={retryOnce} /></GlassSurface>}
+          {item.logo && <GlassSurface material="logo" className="membership-logo-glass"><Picture className="membership-logo" files={item.logoFiles ?? [item.logo]} alt={`${item.title} logo`} /></GlassSurface>}
           <div>
             <div className="membership-heading">
               <h3>{item.title}</h3>

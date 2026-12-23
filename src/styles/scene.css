@@ -1,11 +1,9 @@
 /* Scenes ("domain randomization"): wallpaper crossfade, the scene control, and dark-scene colours. */
 
-html:has(.site-backdrop) { background: var(--scene-base, #d2d4d4); }
+html[data-scene] { background: var(--scene-base, #d2d4d4); }
 .site-backdrop { background: var(--scene-base, #d2d4d4); transition: background-color 600ms ease; }
 .site-backdrop .backdrop-layer { position: absolute; inset: 0; }
 .site-backdrop img { position: absolute; inset: 0; }
-/* A wallpaper or cover poster that has not arrived (lib/retryImage.ts) shows the scene's color, not a broken-picture mark. */
-.site-backdrop img[data-missing], .hero-photo[data-missing] { visibility: hidden; }
 .site-backdrop .backdrop-layer[data-entering] { animation: scene-in 700ms ease both; }
 /* Scenes without a prepared calm copy get one from the wallpaper itself. */
 .backdrop-calm[data-derived] { filter: contrast(0.55) brightness(1.06) saturate(0.85); }
@@ -91,15 +89,24 @@ html[data-scene-mode="dark"] .site-shell {
 /* On a dark wallpaper nothing gets a white card. Every entry's glass takes one tint, the scene's
    own glass color: a clear one behind figures, a pale one behind logos and certificates so dark
    marks stay legible. */
-[data-scene-mode="dark"] .site-shell {
-  --card-tint: var(--scene-glass, #8fd3ff);
-  --card-pale: color-mix(in srgb, var(--card-tint) 30%, #fff);
-}
 [data-scene-mode="dark"] .site-shell :is(.publication-media, .showcase-media) {
-  --glass-tint: linear-gradient(160deg, color-mix(in srgb, var(--card-tint) 26%, transparent), color-mix(in srgb, var(--card-tint) 10%, transparent) 55%, color-mix(in srgb, var(--card-tint) 20%, transparent));
+  --glass-tint: linear-gradient(160deg, rgba(143, 211, 255, 0.26), rgba(143, 211, 255, 0.1) 55%, rgba(143, 211, 255, 0.2));
 }
 [data-scene-mode="dark"] .site-shell :is(.career-logo, .membership-logo, .honor-thumbnail) {
-  background: linear-gradient(160deg, color-mix(in srgb, var(--card-pale) 52%, transparent), color-mix(in srgb, var(--card-pale) 36%, transparent));
+  background: linear-gradient(160deg, rgba(221, 242, 255, 0.52), rgba(221, 242, 255, 0.36));
+}
+/* A color that cannot be mixed paints nothing at all: browsers without color-mix (before 2023) keep the pale blue above. */
+@supports (color: color-mix(in srgb, red, red)) {
+  [data-scene-mode="dark"] .site-shell {
+    --card-tint: var(--scene-glass, #8fd3ff);
+    --card-pale: color-mix(in srgb, var(--card-tint) 30%, #fff);
+  }
+  [data-scene-mode="dark"] .site-shell :is(.publication-media, .showcase-media) {
+    --glass-tint: linear-gradient(160deg, color-mix(in srgb, var(--card-tint) 26%, transparent), color-mix(in srgb, var(--card-tint) 10%, transparent) 55%, color-mix(in srgb, var(--card-tint) 20%, transparent));
+  }
+  [data-scene-mode="dark"] .site-shell :is(.career-logo, .membership-logo, .honor-thumbnail) {
+    background: linear-gradient(160deg, color-mix(in srgb, var(--card-pale) 52%, transparent), color-mix(in srgb, var(--card-pale) 36%, transparent));
+  }
 }
 
 /* Readability looks (readability.css) on a dark scene: dark halo, dark sheet, light body text. */

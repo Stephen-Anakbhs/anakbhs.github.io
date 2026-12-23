@@ -36,11 +36,63 @@ manuscripts out of `public/` until their full text is approved for publication.
 
 ## Homepage Media and Publications
 
-The hero keeps its current image until `site.hero.media.video` in `src/content/site.ts`
-is set to a video URL, for example `/media/hero.mp4`. The video fills the existing
-hero and plays muted in a loop; the poster remains visible when reduced motion is enabled.
+The cover (picture, film, name) is in the page's own markup and starts before the program
+arrives: `src/cover/start.ts`, which `vite build` writes into `index.html`. Its film is
+`COVER_FILM` in `src/lib/film.ts`, with a light version for slow lines; the poster remains
+visible when reduced motion is enabled. Films begin when the line can carry them to the end.
 
-Publication thumbnails use ordinary image URLs and accept PNG, JPEG, WebP, or animated GIF.
+Pictures are named in `src/content/*.ts` as before. After adding or replacing one, run
+
+    npm install --no-save sharp && node scripts/media.mjs
+
+which writes its AVIF, its stand-in and its size (`src/content/media.json`). `Picture` fetches
+them (`src/lib/pictures.ts`, `src/lib/delivery.ts`): asked again on a silent or broken
+connection, from a second server if the first does not answer, checked against their digest,
+and kept in the browser for the next visit. Until a picture is here its stand-in is shown.
+
+After adding or replacing a film (one track, `ffmpeg -an -movflags +faststart`), run
+
+    node scripts/film-chunks.mjs public/media/<film>.mp4
+
+It encodes nothing anew. It lays the pictures out in chunks of half a second, without which an
+iPhone on a slow line sits on seconds of film before it plays them. The build warns if this
+was forgotten.
+
+The second server is a copy of the published files on Cloudflare Pages
+(`renjun-media.pages.dev`, `cloudflare/media-backup/`). **After every release** build the same
+commit and run `npm run backup`: without it the second server still answers, by fetching the
+new files from the site itself, but cannot stand in for a site that is down. The names of the
+program's files depend on the line ends of the sources, so the script refuses a checkout with
+Windows ones (`.gitattributes` keeps them out).
+
+A release takes the program that was live until then along beside the new one
+(`scripts/keep-live-program.mjs`, run by `pages.yml`), for pages opened just before it. A page
+older than that loads itself anew.
+
+## When Something Is Missing
+
+The page holds without its program: `scripts/plain-page.ts` writes everything it says into
+`index.html` as plain text, for visitors without scripts and wherever the program does not
+arrive or cannot run (browsers from before 2021 get it at once). A part that breaks takes only itself away (`src/components/ui/Boundary.tsx`)
+and is reported with the visit (`src/lib/trouble.ts`). Printing has a sheet of its own
+(`src/styles/print.css`).
+
+Browsers from early 2022 on are supported (`build.target` in `vite.config.ts`). Newer CSS
+needs something to fall back on: a value with `var()` in it that a browser does not know takes
+the whole declaration with it. The two `@font-face` rules stay in their own `<style>` in
+`index.html`; next to other rules they make the text flicker when the window is resized.
+
+Three things browsers would do by themselves and the page does not let them:
+
+- Darken a light background and leave its wallpaper light (Android's dark theme for pages, Dark
+  Reader): light scenes are `color-scheme: only light`, and `index.html` carries `darkreader-lock`.
+- Play a film over the whole screen, as an app's own browser on an iPhone may: there `play()` is
+  never called (`playsInPage` in `src/lib/film.ts`), and the pictures are drawn one by one.
+- Lose the section an address names when the fonts arrive after the page has gone there: it is
+  held (`src/lib/stayAt.ts`) until the visitor does anything at all.
+
+## Authors
+
 Each author has a full `name`, with optional `equalContribution` and `corresponding`
 flags rendered as superscript `*` and dagger markers. Submitted papers are labeled separately
 from published work in their venue text.
@@ -51,10 +103,9 @@ Shared glass presets and adjustable properties are documented in
 [docs/glass-interface.md](docs/glass-interface.md). All page-level glass uses
 `GlassSurface`; the retained upstream library is patched locally under `vendor`.
 
-`npm run check:ui`, `npm run check:video`, and `npm run check:visibility` run
-desktop Chrome checks against the running local site. `npm run profile` records
-performance against the production preview. See the interface document for
-URL arguments, fixture behavior and output locations.
+`npm run check:ui` walks the running local site in Playwright's own Chromium, WebKit and
+Firefox; the other `scripts/verify-*.mjs` check one part each. See the interface document
+for URL arguments, fixture behavior and output locations.
 
 Measured before/after results, reference-source notes and verification limits
 are recorded in [docs/runtime-performance.md](docs/runtime-performance.md).

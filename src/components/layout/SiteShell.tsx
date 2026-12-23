@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { Menu, X } from "lucide-react";
 import { site } from "../../content/site";
+import { Boundary } from "../ui/Boundary";
 import { GlassSurface } from "../ui/GlassSurface";
 import { LiquidNavigation } from "./LiquidNavigation";
 import { GlassScrollbar } from "./GlassScrollbar";
@@ -42,6 +43,21 @@ export function SiteShell({ children }: PropsWithChildren) {
   }, []);
 
   useEffect(() => {
+    if (location.pathname !== "/") pendingSection.current = null;
+    refreshScrollState.current();
+  }, [location.key]);
+  // Back or Forward while the page was still on its way there: it goes elsewhere now.
+  useEffect(() => {
+    const onPop = () => {
+      pendingSection.current = null;
+      refreshScrollState.current();
+      if (window.matchMedia("(max-width: 640px)").matches) setMenuOpen(false);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  useEffect(() => {
     let frame = 0;
     let measureLayout = true;
     let sections: { id: string; top: number }[] = [];
@@ -63,7 +79,7 @@ export function SiteShell({ children }: PropsWithChildren) {
         const target = location.pathname === "/" && pending !== "home" ? document.getElementById(pending) : null;
         if (pending === "home") {
           if (cover) pendingSection.current = null;
-        } else if (target) {
+        } else if (target && !cover) {
           const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
           const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
           const targetY = Math.max(0, Math.min(maxY, target.getBoundingClientRect().top + y - margin));
@@ -96,12 +112,15 @@ export function SiteShell({ children }: PropsWithChildren) {
       releaseSelection();
       window.scrollTo({ top: window.scrollY, behavior: "instant" });
     };
-    const onPointerDown = (event: PointerEvent) => {
+    // What the cover has kept for itself (useCoverSheet) moves nothing here.
+    const onWheel = (event: WheelEvent) => { if (!event.defaultPrevented) interruptScroll(); };
+    const onPress = (event: Event) => {
       if (event.target instanceof Element && event.target.closest(".site-header")) return;
       interruptScroll();
     };
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target;
+      if (event.defaultPrevented) return;
       if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) interruptScroll();
     };
@@ -109,9 +128,9 @@ export function SiteShell({ children }: PropsWithChildren) {
     scheduleUpdate();
     window.addEventListener("scroll", scheduleUpdate, { passive: true });
     window.addEventListener("scrollend", releaseSelection);
-    window.addEventListener("wheel", interruptScroll, { passive: true });
-    window.addEventListener("touchstart", interruptScroll, { passive: true });
-    window.addEventListener("pointerdown", onPointerDown, { passive: true });
+    window.addEventListener("wheel", onWheel, { passive: true });
+    window.addEventListener("touchstart", onPress, { passive: true });
+    window.addEventListener("pointerdown", onPress, { passive: true });
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("resize", scheduleMeasure);
     const stopView = onViewChange(scheduleMeasure);
@@ -123,9 +142,9 @@ export function SiteShell({ children }: PropsWithChildren) {
       refreshScrollState.current = () => {};
       window.removeEventListener("scroll", scheduleUpdate);
       window.removeEventListener("scrollend", releaseSelection);
-      window.removeEventListener("wheel", interruptScroll);
-      window.removeEventListener("touchstart", interruptScroll);
-      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("touchstart", onPress);
+      window.removeEventListener("pointerdown", onPress);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("resize", scheduleMeasure);
       observer.disconnect();
@@ -146,8 +165,10 @@ export function SiteShell({ children }: PropsWithChildren) {
   return (
     <div className="site-shell">
       <a className="skip-link" href="#main-content" data-liquid-ignore="">Skip to content</a>
-      <SceneBackdrop />
-      <GlassScrollbar tone={darkScene ? "light" : "dark"} />
+      <Boundary><SceneBackdrop /></Boundary>
+      <Boundary onBreak={() => document.documentElement.removeAttribute("data-overlayscrollbars-initialize")}>
+        <GlassScrollbar tone={darkScene ? "light" : "dark"} />
+      </Boundary>
       <header className={`site-header${scrolled ? " is-scrolled" : ""}`} data-tone={darkScene ? "dark" : tone} data-menu-open={menuOpen} data-liquid-ignore="" aria-label="Primary navigation"
         onKeyDown={(event) => {
           if (event.key === "Escape" && menuOpen) {
@@ -155,7 +176,7 @@ export function SiteShell({ children }: PropsWithChildren) {
             menuButton.current?.focus();
           }
         }}>
-        <SceneButton tone={darkScene ? "dark" : tone} />
+        <Boundary><SceneButton tone={darkScene ? "dark" : tone} /></Boundary>
         {location.pathname !== "/" && (
           <Link className="brand" to="/#home" aria-label={`${site.name} home`}>
             {site.shortName}
@@ -163,7 +184,13 @@ export function SiteShell({ children }: PropsWithChildren) {
         )}
         <div id="site-navigation" className="nav-reveal" inert={!menuOpen} aria-hidden={!menuOpen}>
           <GlassSurface material="navigation" className="header-navigation" tone={darkScene ? "dark" : tone} data-open={menuOpen}>
-            <LiquidNavigation tone={darkScene ? "dark" : tone} activeSection={activeSection} onSelect={selectSection} open={menuOpen} />
+            <Boundary instead={<nav className="nav-links" aria-label="Sections">
+              {site.nav.map(({ id, href, label }) => (
+                <Link key={id} to={href} className={activeSection === id ? "active" : undefined} onClick={() => selectSection(id)}><span className="nav-label">{label}</span></Link>
+              ))}
+            </nav>}>
+              <LiquidNavigation tone={darkScene ? "dark" : tone} activeSection={activeSection} onSelect={selectSection} open={menuOpen} />
+            </Boundary>
           </GlassSurface>
         </div>
         <GlassSurface material="navigation" glassType="toggle" className="header-toggle" tone={darkScene ? "dark" : tone}>
@@ -184,7 +211,7 @@ export function SiteShell({ children }: PropsWithChildren) {
         <span>Renjun Gao &copy; {new Date().getFullYear()}. All rights reserved.</span>
       </footer>
       {/* The veil of an open dialog as the page draws it; shown on iOS only (glass-dialog.css). */}
-      <div className="page-veil" aria-hidden="true" />
+      <div className="page-veil" aria-hidden="true" data-liquid-ignore="" />
     </div>
   );
 }

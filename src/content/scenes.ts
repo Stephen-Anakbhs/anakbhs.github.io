@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
+import { watchFonts } from "../lib/fonts";
 import { inLookEditor } from "../lib/lookEditor";
+import { fetchNow, pictureAt, seek, standIn } from "../lib/pictures";
 
 // "Domain randomization": each scene pairs a wallpaper with a heading glass tint and font. Every wallpaper
 // is cropped to the same 2560x1520 frame, which the heading glass aligns to (liquidHeading.ts).
@@ -24,6 +26,10 @@ export type Scene = {
 // Photos (Unsplash License): glacier Heather Shevlin (photo-1504988102213), dune photo-1504548840739,
 // night sea Max Muselmann (photo-1752058950030), silk photo-1686175600613, labradorite THLT LCX
 // (photo-1611071821769). Cold stone: Scott Webb. Silver crystal reuses the site's earlier silver-strata crop.
+// Photos (Pexels License, pexels.com/photo/<number>): marble 6634145, rose cloud 1831234, lagoon 8278194 (upside down,
+// so its light side lies under the menu and the headings), dawn 1323550, aurora 1661146, ember 27564078, blue ridge
+// 15740863, nebula 3607542 (mirrored, so its star sits beside the text, not under it).
+// After adding one: its look in lib/siteLook.ts, `node scripts/media.mjs`, and the dashboard's own list.
 export const scenes: Scene[] = [
   { id: "stone", name: "Cold Stone", mode: "light", image: "/media/cold-stone.webp", calm: "/media/cold-stone-calm.webp", base: "#d2d4d4", glass: "#c0262d", clarity: 0.42, headingFont: "system" },
   { id: "night-sea", name: "Night Sea", mode: "dark", image: "/media/scenes/night-sea.webp", base: "#0b1015", glass: "#8fd3ff", headingFont: "Raleway" },
@@ -32,6 +38,14 @@ export const scenes: Scene[] = [
   { id: "dune", name: "Dune", mode: "light", image: "/media/scenes/dune.webp", base: "#cfccc6", glass: "#b2440f", headingFont: "system" },
   { id: "labradorite", name: "Labradorite", mode: "dark", image: "/media/scenes/labradorite.webp", base: "#0e1420", glass: "#f2b84b", headingFont: "Raleway" },
   { id: "silver-crystal", name: "Silver Crystal", mode: "light", image: "/media/scenes/silver-crystal.webp", base: "#d9dadb", glass: "#157f6e", headingFont: "Raleway" },
+  { id: "marble", name: "White Marble", mode: "light", image: "/media/scenes/marble.webp", base: "#d2d3d4", glass: "#8c1d40", headingFont: "system" },
+  { id: "aurora", name: "Aurora", mode: "dark", image: "/media/scenes/aurora.webp", base: "#0e171a", glass: "#7df0b8", headingFont: "Raleway" },
+  { id: "rose-cloud", name: "Rose Cloud", mode: "light", image: "/media/scenes/rose-cloud.webp", base: "#f3d6d6", glass: "#4a3fc4", headingFont: "Raleway" },
+  { id: "ember", name: "Ember", mode: "dark", image: "/media/scenes/ember.webp", base: "#17161c", glass: "#ff9a5c", headingFont: "system" },
+  { id: "lagoon", name: "Lagoon", mode: "light", image: "/media/scenes/lagoon.webp", base: "#5fbabe", glass: "#0a3d8f", headingFont: "Raleway" },
+  { id: "ridge", name: "Blue Ridge", mode: "dark", image: "/media/scenes/ridge.webp", base: "#1c2b3a", glass: "#ffc2a1", headingFont: "system" },
+  { id: "dawn", name: "Dawn", mode: "light", image: "/media/scenes/dawn.webp", base: "#cfb89b", glass: "#7a1f5c", headingFont: "system" },
+  { id: "nebula", name: "Nebula", mode: "dark", image: "/media/scenes/nebula.webp", base: "#161126", glass: "#e3a8ff", headingFont: "Raleway" },
 ];
 
 const STORAGE_KEY = "rg-scene"; // the scene shown last, so the next visit opens on a different one
@@ -57,17 +71,27 @@ let current: Scene = typeof window === "undefined" ? scenes[0] : opening();
 const listeners = new Set<() => void>();
 const glassListeners = new Set<(scene: Scene) => void>();
 
+/** What the glass headings are filled with: the wallpaper, or its stand-in while it is on its way. */
+const showWall = (scene: Scene) => document.documentElement.style.setProperty("--scene-wall", `url("${pictureAt(scene.image) ?? standIn(scene.image)}")`);
+
 /** Page-wide attributes and variables; called before the first render so the opening scene never flashes. */
 export function applyScene(scene: Scene = current) {
   const root = document.documentElement;
   root.dataset.scene = scene.id;
   root.dataset.sceneMode = scene.mode;
-  root.style.setProperty("--scene-wall", `url("${scene.image}")`);
+  showWall(scene);
+  if (!pictureAt(scene.image)) seek(scene.image, () => -1, () => { if (scene === current) showWall(scene); });
   root.style.setProperty("--scene-base", scene.base);
   root.style.setProperty("--scene-glass", scene.glass);
   if (scene.headingFont === "system") root.style.removeProperty("--scene-heading-font");
-  else root.style.setProperty("--scene-heading-font", `"${scene.headingFont}", var(--font-heading)`);
+  else {
+    root.style.setProperty("--scene-heading-font", `"${scene.headingFont}", var(--font-heading)`);
+    watchFonts();
+  }
   root.style.colorScheme = scene.mode;
+  // "Only": browsers that darken every light page by themselves shall leave this one be. The wallpaper would stay light,
+  // and the words on it turn white. (Browsers that do not know the word keep the line above.)
+  if (scene.mode === "light") root.style.colorScheme = "only light";
   glassListeners.forEach((listener) => listener(scene));
 }
 
@@ -96,11 +120,19 @@ export function nextScene(from: Scene = current): Scene {
   return bags[mode].pop()!;
 }
 
+const LONGEST = 1500; // ms a press waits for its wallpaper; after that the scene comes in on the stand-in
+
+/** Resolves when the scene can come in: with its wallpaper here, or without it where the line is slow. */
 export function preloadScene(scene: Scene) {
-  const image = new Image();
-  image.decoding = "async";
-  image.src = scene.image;
-  return image.decode().catch(() => undefined);
+  return Promise.race([fetchNow(scene.image), new Promise((resolve) => { window.setTimeout(resolve, LONGEST); })]);
+}
+
+let called = 0;
+/** Brings a scene in, once it can. One asked for later takes its place. */
+export async function bringScene(scene: Scene) {
+  const call = ++called;
+  await preloadScene(scene);
+  if (call === called) setScene(scene);
 }
 
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };

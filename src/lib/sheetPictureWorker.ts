@@ -24,8 +24,8 @@ worker.onmessage = ({ data }) => {
     const seen = probe.getImageData(1, 1, 1, 1).data;
     if ([169, 94, 124].some((value, index) => Math.abs(seen[index] - value) > 6)) throw new Error("no canvas filters in a worker");
     able = true;
-    // The page has just shown this picture, so it comes from the browser's cache.
-    const response = await fetch(data.src, { cache: "force-cache" });
+    // The page holds this picture (lib/pictures.ts): nothing goes over the line.
+    const response = await fetch(data.src);
     if (!response.ok) throw new Error(`${data.src}: ${response.status}`);
     const wallpaper = await createImageBitmap(await response.blob());
     const { width, height } = wallpaper;

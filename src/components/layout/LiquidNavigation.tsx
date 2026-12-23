@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { site } from "../../content/site";
-import type { LiquidLens } from "liquid-gl";
+import liquidGL, { type LiquidLens } from "liquid-gl";
 import { useGlassProfile } from '../../content/glassStore';
 import { rgba, type GlassProfile } from '../../content/glassSchema';
+import { afterFirstFrame, cover, whenEven } from '../../lib/cover';
+import { fontsReady } from '../../lib/fonts';
 import { getView } from '../../lib/siteView';
 import { useReducedMotion } from '../../lib/reducedMotion';
 import { coverShade, keepLensBackdrop, liveBackdrop, stackVeils } from './lensBackdrop';
 
 type Bounds = { left: number; width: number };
+type Place = Bounds & { top: string };
 
 // The selection lens slides to the active link on a spring (stiffness 300, damping 24, mass 0.9) and keeps its
 // speed when a new destination interrupts it. It rests within 0.5 px and 2 px/s, then snaps into place.
@@ -63,7 +66,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
   const wakeRenderer = useRef<() => void>(() => {});
   const tintLens = useRef<() => void>(() => {});
   const id = `navigation-lens-${useId().replace(/:/g, "")}`;
-  const destination = useRef<Bounds | null>(null);
+  const destination = useRef<Place | null>(null);
   const lensElement = useRef<HTMLSpanElement>(null);
   const { pathname } = useLocation();
   const reduceMotion = useReducedMotion();
@@ -91,17 +94,21 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
     return () => preference.removeEventListener("change", update);
   }, []);
 
-  const positionLens = useCallback(() => {
+  const positionLens = useCallback((barChanged = false) => {
     const active = nav.current?.querySelector<HTMLElement>('a[aria-current]');
     if (!active) {
       spring.current?.jump({ left: spring.current.get().left, width: 0 });
       destination.current = null;
       return;
     }
-    const next = { left: active.offsetLeft, width: active.offsetWidth };
+    // In the narrowest windows the links stand in two rows (global.css). Elsewhere the style sheet says how high the lens is.
+    const lower = active.offsetTop > (active.parentElement?.firstElementChild as HTMLElement).offsetTop + 8;
+    const next = { left: active.offsetLeft, width: active.offsetWidth, top: lower ? `${active.offsetTop}px` : "" };
     // Resize notifications must not cancel a spring already heading to these bounds.
-    if (destination.current?.left === next.left && destination.current.width === next.width) return;
-    const immediate = !destination.current || reduceMotion;
+    if (destination.current?.left === next.left && destination.current.width === next.width && destination.current.top === next.top) return;
+    if (lensElement.current) lensElement.current.style.top = next.top;
+    // It crosses the bar to another destination; when the bar itself changes, the labels are in place at once, and so is it.
+    const immediate = !destination.current || reduceMotion || barChanged;
     destination.current = next;
     if (immediate) spring.current?.jump(next);
     else spring.current?.to(next);
@@ -113,14 +120,14 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
 
   useEffect(() => {
     if (!nav.current) return;
-    const observer = new ResizeObserver(() => positionLens());
+    const observer = new ResizeObserver(() => positionLens(true));
     observer.observe(nav.current);
     return () => { observer.disconnect(); spring.current?.stop(); };
   }, [positionLens]);
 
   useEffect(() => {
     let disposed = false;
-    if (simpleMaterial) return;
+    if (simpleMaterial) return whenEven(cover.settle);
     let video: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement | null = null;
     let videoFrame = 0;
     let animationFrame = 0;
@@ -154,14 +161,22 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       if (video instanceof HTMLVideoElement && video.paused) return;
       if (getView() !== 'cover') return;
       lens.current?.renderer?.invalidate();
-      if (video instanceof HTMLVideoElement && 'requestVideoFrameCallback' in video) videoFrame = video.requestVideoFrameCallback(drawVideo);
-      else if (!(video instanceof HTMLCanvasElement)) animationFrame = requestAnimationFrame(drawVideo);
+      if (!(video instanceof HTMLVideoElement)) return; // one is a still, the other tells of its frames (hero-media-frame)
+      if ('requestVideoFrameCallback' in video) videoFrame = video.requestVideoFrameCallback(drawVideo);
+      else animationFrame = requestAnimationFrame(drawVideo);
+    };
+    /** What the cover shows: its film, or the frames drawn by hand, or its poster. */
+    const coverPicture = () => {
+      const film = document.querySelector<HTMLVideoElement>('.hero-video');
+      if (film && film.readyState >= 2) return film;
+      const poster = document.querySelector<HTMLImageElement>('.hero-photo');
+      return document.querySelector<HTMLCanvasElement>('.hero-fallback[data-media-ready="true"]') ?? (poster?.naturalWidth ? poster : film);
     };
     const watchVideo = () => {
       stopVideo();
       // The cover's picture is drawn over the page's own snapshot, which lies at the same place in
       // the document; once the cover has gone, the snapshot takes its place again.
-      video = getView() === 'cover' ? document.querySelector<HTMLVideoElement | HTMLImageElement | HTMLCanvasElement>('.hero-video, .hero-fallback[data-media-ready="true"]') : null;
+      video = getView() === 'cover' ? coverPicture() : null;
       const renderer = lens.current?.renderer;
       if (renderer && (renderer._videoNodes.length !== (video ? 1 : 0) || renderer._videoNodes[0] !== video)) {
         const left = renderer._videoNodes.length > 0 && !video;
@@ -189,12 +204,14 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       void lens.current?.renderer?.captureSnapshot();
     };
     const onImageLoad = (event: Event) => {
+      if (event.target instanceof HTMLImageElement && event.target.matches('.hero-photo')) { wake(); return; }
       // Where the lens follows the wallpaper live (lensBackdrop.ts) the wallpaper is not in the snapshot;
       // what the sheets show of it (.sheet-picture) never is.
       if (!(event.target instanceof HTMLImageElement) || event.target.closest(liveBackdrop ? 'dialog, .sheet-picture, .site-backdrop' : 'dialog, .sheet-picture')) return;
       needsCapture = true;
       clearTimeout(captureTimer);
-      captureTimer = window.setTimeout(recapture, 300);
+      // Under the cover the page's pictures arrive one after another while the film plays: one snapshot for all.
+      captureTimer = window.setTimeout(recapture, getView() === 'cover' ? 1200 : 300);
     };
     // A new scene or look recolors the content: photograph it soon, and once more when its colors have settled.
     const onContentChange = () => {
@@ -205,6 +222,8 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       settleTimer = window.setTimeout(() => { needsCapture = true; recapture(); }, 950);
     };
     const onDialogClose = () => {
+      const renderer = lens.current?.renderer;
+      if (renderer?.underDialog) { renderer.underDialog = false; needsCapture = true; } // the window was changed meanwhile
       if (!needsCapture) return;
       clearTimeout(captureTimer);
       captureTimer = window.setTimeout(recapture, 400);
@@ -233,9 +252,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
     const header = nav.current?.closest('.site-header');
     header?.addEventListener('pointermove', onPointer, { passive: true });
     header?.addEventListener('pointerleave', onPointer, { passive: true });
-    const initialize = async () => {
-      const { default: liquidGL } = await import("liquid-gl");
-      await document.fonts.ready;
+    const initialize = () => {
       if (disposed || !nav.current) return;
       // Keep the original navigation shader and its fluid interaction intact.
       const instance = liquidGL({
@@ -246,6 +263,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
         tint: rgba(String(profileRef.current.tintColor), Number(profileRef.current.tintOpacity)), zIndex: 40,
       });
       lens.current = Array.isArray(instance) ? instance[0] : instance ?? null;
+      if (lens.current && !lens.current.renderer) { takeDown(); return; } // no graphics at all
       const renderer = lens.current?.renderer;
       if (lens.current && renderer && lensElement.current) {
         // The lens lives in the navigation bar: its canvas need not cover the screen.
@@ -254,37 +272,54 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       }
       applyTint();
       lens.current?.renderer?.setSuspended(!openState.current);
-      // A phone can take the WebGL context away (a tab in the background); its programs and textures
-      // go with it, so the lens stands down until there is a context again, then starts over.
-      lensCanvas?.removeEventListener('webglcontextlost', onContextLost);
-      lensCanvas?.removeEventListener('webglcontextrestored', onContextRestored);
       lensCanvas = lens.current?.renderer?.canvas ?? null;
-      lensCanvas?.addEventListener('webglcontextlost', onContextLost);
-      lensCanvas?.addEventListener('webglcontextrestored', onContextRestored);
+      for (const name of lossEvents) lensCanvas?.addEventListener(name, onLost);
       wake();
     };
+    // The graphics chip can be taken away: by a phone from a tab in the background, by a driver that starts anew, on
+    // a laptop that wakes. What was drawn goes with it, and Chrome paints the canvas white across the top of the
+    // page. So the lens goes at once, the bar shows its plain pill (.nav-lens), and a little later, once the page is
+    // looked at, there is a new lens. Where it keeps happening the plain pill stays.
+    const lossEvents = ['webglcontextlost', 'webgpudevicelost'];
     let lensCanvas: HTMLCanvasElement | null = null;
-    const onContextLost = (event: Event) => {
-      event.preventDefault();
-      lens.current?.renderer?.setSuspended(true);
-    };
-    const onContextRestored = () => {
-      if (disposed) return;
+    let losses = 0, lostAt = 0, restart = 0;
+    const takeDown = () => {
+      for (const name of lossEvents) lensCanvas?.removeEventListener(name, onLost);
+      lensCanvas = null;
+      stopVideo();
       backdrop?.dispose();
       backdrop = null;
       lens.current?.destroy();
       lens.current = null;
-      void initialize();
     };
-    void initialize();
+    const onLost = () => {
+      const now = performance.now();
+      losses = now - lostAt > 600_000 ? 1 : losses + 1;
+      lostAt = now;
+      takeDown();
+      if (losses < 4) restart = window.setTimeout(() => { restartFrame = requestAnimationFrame(initialize); }, 1000 * 4 ** (losses - 1));
+    };
+    let restartFrame = 0;
+    // The lens is the last and heaviest thing the page makes when it starts (lib/cover.ts).
+    const stops = [whenEven((slow) => {
+      if (!slow) cover.settle();
+      let asked = false;
+      stops.push(fontsReady(() => {
+        if (asked) { onContentChange(); return; }
+        asked = true;
+        stops.push(afterFirstFrame(() => {
+          initialize();
+          if (slow) stops.push(whenEven(cover.settle, () => Boolean(lens.current?.renderer?.hasTexture)));
+        }, 0, 1500));
+      }));
+    })];
     return () => {
       disposed = true;
-      lensCanvas?.removeEventListener('webglcontextlost', onContextLost);
-      lensCanvas?.removeEventListener('webglcontextrestored', onContextRestored);
-      stopVideo();
+      stops.forEach((stop) => stop());
       clearTimeout(captureTimer);
       clearTimeout(settleTimer);
-      backdrop?.dispose();
+      clearTimeout(restart);
+      cancelAnimationFrame(restartFrame);
       sceneObserver?.disconnect();
       tintLens.current = () => {};
       videoEvents.forEach(name => document.removeEventListener(name, wake, true));
@@ -295,8 +330,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       header?.removeEventListener('pointermove', onPointer);
       header?.removeEventListener('pointerleave', onPointer);
       wakeRenderer.current = () => {};
-      lens.current?.destroy();
-      lens.current = null;
+      takeDown();
     };
   }, [id, reduceMotion, simpleMaterial]);
 

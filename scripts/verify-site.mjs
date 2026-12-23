@@ -21,23 +21,27 @@ const check = (target, name, ok, detail = "") => {
 // Playwright's open-source browsers cannot decode the H.264 hero film; the site falls back on purpose.
 // Third-party embeds (the YouTube player in a project sheet) log their own cookie notices.
 // Headless WebKit on Windows often gets no GPU device, so its WebGL contexts are lost at once.
-const expected = (text) => /hero-background-1080p\.mp4|MEDIA_ERR|Failed to load resource: the server responded with a status of 206|youtube\.com|Cookie “|WebGL: context lost|Shader error null/.test(text);
+const expected = (text) => /hero-background-(1080p|light)\.mp4|MEDIA_ERR|Failed to load resource: the server responded with a status of 206|youtube\.com|Cookie “|WebGL: context lost|Shader error null/.test(text);
 // The not-found check asks for this address on purpose; GitHub Pages answers it with a 404 status.
 const deliberate = (url = "") => url.endsWith("/no-such-page");
+// What the YouTube player asks of others (cookies, advertisements) is often refused, and is not the site's doing.
+const foreign = (url = "") => /^https?:/.test(url) && !url.startsWith(base) && !/renjun/.test(url);
+const beside = (url) => deliberate(url) || foreign(url);
 
 for (const [target, engine, options] of targets) {
   const browser = await engine.launch();
   const context = await browser.newContext({ ...options, reducedMotion: "no-preference" });
   const page = await context.newPage();
   const errors = [], broken = [], requested = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => { if (message.type() === "error" && !expected(message.text()) && !deliberate(message.location().url)) errors.push(message.text().slice(0, 200)); });
+  // "Access control checks": WebKit's words for requests a page gives up when it is reloaded or left; no script on the page hears of them.
+  page.on("pageerror", (error) => { if (!/due to access control checks\.$|^Context is stopped$/.test(error.message)) errors.push(error.message); });
+  page.on("console", (message) => { if (message.type() === "error" && !expected(message.text()) && !beside(message.location().url)) errors.push(message.text().slice(0, 200)); });
   page.on("request", (request) => requested.push(request.url()));
-  page.on("response", (response) => { if (response.status() >= 400 && !deliberate(response.url())) broken.push(`${response.status()} ${response.url()}`); });
+  page.on("response", (response) => { if (response.status() >= 400 && !beside(response.url())) broken.push(`${response.status()} ${response.url()}`); });
   page.on("requestfailed", (request) => {
     const failure = request.failure()?.errorText || "";
     // Requests the page itself abandons (a film paused, a dialog closed) are not failures.
-    if (!/ERR_ABORTED|NS_BINDING_ABORTED|cancelled|interrupted/i.test(failure) && !expected(request.url())) broken.push(`${failure} ${request.url()}`);
+    if (!/ERR_ABORTED|NS_BINDING_ABORTED|cancelled|interrupted/i.test(failure) && !expected(request.url()) && !beside(request.url())) broken.push(`${failure} ${request.url()}`);
   });
   try {
     await page.goto(`${base}/`, { waitUntil: "load" });
@@ -45,8 +49,9 @@ for (const [target, engine, options] of targets) {
     const cover = await page.evaluate(() => ({ view: document.documentElement.dataset.view, title: document.title, h1: document.querySelector("h1")?.textContent || "" }));
     check(target, "cover first", cover.view === "cover" && /Renjun/.test(cover.h1), JSON.stringify(cover));
     check(target, "title is the name", cover.title === "Renjun Gao", cover.title);
-    const early = requested.filter((url) => /\/media\/derived\/pub-|\/media\/derived\/(hero-bus|project-|lc4dvit)/.test(url));
-    check(target, "figures below the cover wait", early.length === 0, early.slice(0, 3).join(" "));
+    // The pictures below are fetched meanwhile, but not the animated figures, megabytes each, nor the viewer's large copies.
+    const early = requested.filter((url) => /\/pub-(brick-but-agile-anim|high-order-tog-reconstruction|lagrange-rotation|shape-transformation-sequence)\.thumb\.|\.full\./.test(url));
+    check(target, "heavy figures below the cover wait", early.length === 0, early.slice(0, 3).join(" "));
 
     // The cover's chevron lifts it on every screen; phones keep the section links in a menu.
     await page.click(".scroll-cue", { force: true }); // it bobs, so it is never still enough for a normal click
@@ -67,6 +72,16 @@ for (const [target, engine, options] of targets) {
     const waiting = images.filter((image) => !image.done);
     check(target, `all ${images.length} images decode`, bad.length === 0, bad.map((image) => image.src).slice(0, 4).join(" "));
     check(target, "no image still loading after the walk", waiting.length === 0, waiting.map((image) => image.src).slice(0, 4).join(" "));
+    // Each shows its stand-in until it is here (components/ui/Picture.tsx). An animated one that was only passed by
+    // keeps its first frame until the visitor comes back to it.
+    const standing = () => page.evaluate(() => {
+      const left = [...document.querySelectorAll("main img[data-file]:not([data-arrived])")];
+      left[0]?.scrollIntoView({ block: "center", behavior: "instant" });
+      return left.map((img) => img.dataset.file);
+    });
+    let left = await standing();
+    for (let turn = 0; turn < 30 && left.length; turn++) { await page.waitForTimeout(1000); left = await standing(); }
+    check(target, "every picture is the real one", left.length === 0, left.slice(0, 4).join(" "));
 
     // A publication figure opens in the lightbox and closes again.
     await page.evaluate(() => document.getElementById("publications")?.scrollIntoView({ block: "start" }));

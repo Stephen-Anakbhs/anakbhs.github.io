@@ -1,7 +1,8 @@
+import { icons } from "virtual:site-media";
 import type { InlineContent } from "../../content/site";
 
 export function Emoji({ src }: { src: string }) {
-  return <img className="inline-emoji" src={src} alt="" aria-hidden="true" width={20} height={20} />;
+  return <img className="inline-emoji" src={icons[src] ?? src} alt="" aria-hidden="true" width={20} height={20} />;
 }
 
 /** Renders copy that mixes plain text, external links, and inline emoji images. */

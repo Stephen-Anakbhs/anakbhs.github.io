@@ -1,5 +1,5 @@
-html:has(.site-backdrop) { background: #d2d4d4; }
-html body:has(.site-backdrop) { background: transparent; }
+html[data-scene] { background: #d2d4d4; }
+html[data-scene] body { background: transparent; }
 
 .site-shell {
   --bg: transparent;

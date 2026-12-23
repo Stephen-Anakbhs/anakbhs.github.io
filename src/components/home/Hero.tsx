@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { site } from "../../content/site";
-import { getView, onViewChange } from "../../lib/siteView";
-import { useReducedMotion } from "../../lib/reducedMotion";
-import { arrived, keepTrying } from "../../lib/retryImage";
+import { cover } from "../../lib/cover";
 import { GlassTextLayer, useGlassText } from "../hero/GlassText";
 import { TypewriterLine } from "../hero/TypewriterLine";
 import { useCoverSheet } from "./useCoverSheet";
@@ -14,10 +12,10 @@ import "../../styles/hero-video.css";
 import "../../styles/cover-sheet.css";
 import "../../styles/hero-glass.css";
 
+/** The program's half of the cover. The section itself, its poster and its film are in the page before the program
+ * is (index.html, cover/start.ts) and stay there; this fills in the living words and the glass that lifts it. */
 export function Hero() {
-  const reduceMotion = useReducedMotion();
-  const heroRef = useRef<HTMLElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const heroRef = useRef(document.getElementById("home"));
   const sheetRef = useRef<HTMLCanvasElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const specialtyRef = useRef<HTMLParagraphElement>(null);
@@ -25,178 +23,20 @@ export function Hero() {
   useGlassText(specialtyRef);
   const navigate = useNavigate();
   const { hash } = useLocation();
-  const [videoFailed, setVideoFailed] = useState(false);
-  const [videoReady, setVideoReady] = useState(false);
-  const [fallbackReason, setFallbackReason] = useState<string | null>(null);
+  const fallback = useSyncExternalStore(cover.onChange, () => cover.fallback);
 
-  useCoverSheet(heroRef, sheetRef, hash, (href, landed) => navigate(href, landed ? { state: { landed } } : undefined));
+  useLayoutEffect(() => {
+    const hero = heroRef.current!;
+    hero.querySelectorAll("[data-early]").forEach((words) => words.remove());
+    hero.hidden = false;
+    return () => { hero.hidden = true; };
+  }, []);
+  useCoverSheet(heroRef, sheetRef, hash, (href, landed) =>
+    navigate(href, { replace: href === location.pathname + location.hash, state: landed ? { landed } : undefined }));
 
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || reduceMotion || fallbackReason) return;
-    let inView = false;
-    let disposed = false;
-    let pending = false;
-    let playAttempt = 0;
-    let retryFrame = 0;
-    let readinessFrame = 0;
-    let frameObserved = false;
-    let bridgeTimer = 0;
-    const wechat = /MicroMessenger/i.test(navigator.userAgent);
-    let bridgeReady = !wechat || 'WeixinJSBridge' in window;
-    let bridgeInvoked = false;
-    let bridgePending = false;
-    let lastTime = video.currentTime;
-    let lastProgress = performance.now();
-    const shouldPlay = () => !disposed && inView && !document.hidden;
-    const observePlaybackFrame = () => {
-      if (frameObserved || readinessFrame || typeof video.requestVideoFrameCallback !== 'function') return;
-      readinessFrame = video.requestVideoFrameCallback(() => {
-        readinessFrame = 0;
-        // A presented frame is valid even if WebKit briefly pauses during startup.
-        if (!disposed && !video.error && video.readyState >= 2) {
-          frameObserved = true;
-          flushSync(() => {
-            setVideoReady(true);
-            setVideoFailed(false);
-          });
-        }
-      });
-    };
-    const startPlayback = (retryOnce = true, fromBridge = false) => {
-      if (!shouldPlay() || video.error) return;
-      observePlaybackFrame();
-      if (!fromBridge && (pending || !video.paused)) return;
-      video.muted = true;
-      video.defaultMuted = true;
-      pending = true;
-      const attempt = ++playAttempt;
-      // A play promise can be interrupted by leaving Home before decoding finishes.
-      void video.play().then(() => {
-        if (!shouldPlay()) video.pause();
-      }).catch((error: DOMException) => {
-        if (disposed || attempt !== playAttempt) return;
-        if (error.name === 'NotAllowedError' && shouldPlay()) {
-          // WeChat can initialize its host bridge after the page has mounted.
-          if (!bridgeReady || bridgePending) {
-            clearTimeout(bridgeTimer);
-            bridgeTimer = window.setTimeout(() => { if (shouldPlay() && video.paused) setFallbackReason('autoplay-denied'); }, 1500);
-          } else setFallbackReason('autoplay-denied');
-        } else if (retryOnce && error.name === 'AbortError' && shouldPlay()) {
-          retryFrame = requestAnimationFrame(() => startPlayback(false));
-        }
-      }).finally(() => { if (attempt === playAttempt) pending = false; });
-    };
-    const requestBridgePlayback = () => {
-      if (!wechat || bridgeInvoked || !shouldPlay()) return;
-      const bridge = (window as Window & { WeixinJSBridge?: {
-        invoke(method: string, options: Record<string, never>, callback: () => void): void;
-      } }).WeixinJSBridge;
-      if (typeof bridge?.invoke !== 'function') return;
-      bridgeInvoked = true;
-      bridgePending = true;
-      try {
-        // The bridge may already exist before React mounts. Keep play() in its callback.
-        bridge.invoke('getNetworkType', {}, () => {
-          bridgePending = false;
-          clearTimeout(bridgeTimer);
-          inView = getView() === 'cover';
-          if (!shouldPlay()) {
-            // A callback received offscreen has not spent the playback attempt.
-            bridgeInvoked = false;
-            return;
-          }
-          startPlayback(true, true);
-        });
-      } catch {
-        bridgePending = false;
-        // A missing host method must not break normal playback or the progress watchdog.
-      }
-    };
-    const syncPlayback = () => {
-      if (shouldPlay()) { requestBridgePlayback(); startPlayback(); }
-      else { cancelAnimationFrame(retryFrame); video.pause(); lastProgress = performance.now(); }
-    };
-    const refreshVisibility = () => {
-      inView = getView() === 'cover';
-      // Retry a transient media failure only on a new entry, restore, or user gesture.
-      if (shouldPlay() && video.error) {
-        setVideoFailed(false);
-        setVideoReady(false);
-        frameObserved = false;
-        video.load();
-      }
-      syncPlayback();
-    };
-    const onBridgeReady = () => {
-      bridgeReady = true;
-      clearTimeout(bridgeTimer);
-      inView = getView() === 'cover';
-      // Keep play() on the host-event stack, even if its earlier promise is pending.
-      startPlayback(true, true);
-      requestBridgePlayback();
-    };
-    const onPlaying = () => { clearTimeout(bridgeTimer); syncPlayback(); };
-    refreshVisibility();
-    const stopView = onViewChange(refreshVisibility);
-    video.addEventListener('canplay', syncPlayback);
-    video.addEventListener('loadeddata', syncPlayback);
-    video.addEventListener('playing', onPlaying);
-    video.addEventListener('pause', syncPlayback);
-    document.addEventListener('visibilitychange', refreshVisibility);
-    document.addEventListener('WeixinJSBridgeReady', onBridgeReady);
-    window.addEventListener('pageshow', refreshVisibility);
-    window.addEventListener('pointerdown', refreshVisibility, { passive: true });
-    // Some mobile hosts never settle play(); measure progress, not just a resolved promise.
-    // A slow download is not a blocked host: keep waiting while the browser is still fetching playable data.
-    const watchdog = window.setInterval(() => {
-      const now = performance.now();
-      const buffering = video.networkState === video.NETWORK_LOADING && video.readyState < video.HAVE_FUTURE_DATA;
-      if (!shouldPlay() || buffering || Math.abs(video.currentTime - lastTime) > 0.01) lastProgress = now;
-      lastTime = video.currentTime;
-      if (shouldPlay() && now - lastProgress >= 4000) setFallbackReason('no-frame-progress');
-    }, 500);
-    return () => {
-      disposed = true;
-      clearInterval(watchdog);
-      clearTimeout(bridgeTimer);
-      cancelAnimationFrame(retryFrame);
-      if (readinessFrame) video.cancelVideoFrameCallback(readinessFrame);
-      stopView();
-      video.removeEventListener('canplay', syncPlayback);
-      video.removeEventListener('loadeddata', syncPlayback);
-      video.removeEventListener('playing', onPlaying);
-      video.removeEventListener('pause', syncPlayback);
-      document.removeEventListener('visibilitychange', refreshVisibility);
-      document.removeEventListener('WeixinJSBridgeReady', onBridgeReady);
-      window.removeEventListener('pageshow', refreshVisibility);
-      window.removeEventListener('pointerdown', refreshVisibility);
-      video.pause();
-    };
-  }, [reduceMotion, fallbackReason]);
-
-  return (
-    <section ref={heroRef} className={`hero${site.hero.media.video ? " hero--video" : ""}`} id="home" data-liquid-skip="" data-media-fallback={fallbackReason || undefined} aria-label="Homepage introduction">
-      <img className="hero-photo" src={site.hero.media.poster} alt="" fetchPriority="high" aria-hidden="true" onError={keepTrying} onLoad={arrived}
-        data-cover-player={Boolean(site.hero.media.video && !reduceMotion && !fallbackReason && !videoReady)} />
-      {site.hero.media.video && !reduceMotion && !fallbackReason && (
-        <video ref={videoRef} className="hero-video" autoPlay muted loop playsInline src={site.hero.media.video}
-          preload="auto" poster={site.hero.media.poster} disablePictureInPicture tabIndex={-1} aria-hidden="true"
-          data-ready={videoReady && !videoFailed}
-          data-failed={videoFailed}
-          onPlaying={() => { setVideoReady(true); setVideoFailed(false); }}
-          onTimeUpdate={(event) => {
-            // Cached WebKit playback can start before the playing handler observes it.
-            const video = event.currentTarget;
-            if (!video.paused && video.readyState >= 2 && video.currentTime > 0) {
-              setVideoReady(true);
-              setVideoFailed(false);
-            }
-          }}
-          onError={() => { setVideoFailed(true); setVideoReady(false); }} />
-      )}
-      {site.hero.media.video && !reduceMotion && fallbackReason && <AnimatedHeroFallback src={site.hero.media.video} />}
-      <div className="hero-overlay" aria-hidden="true" />
+  return createPortal(
+    <>
+      {fallback && <AnimatedHeroFallback />}
       <canvas ref={sheetRef} className="cover-sheet" aria-hidden="true" data-liquid-ignore="" />
       <div className="hero-content">
         <h1 ref={titleRef}>{site.hero.title}<GlassTextLayer /></h1>
@@ -209,6 +49,7 @@ export function Hero() {
       <a className="scroll-cue" href="#about" aria-label="Scroll to about">
         <ChevronDown size={42} strokeWidth={2.2} />
       </a>
-    </section>
+    </>,
+    heroRef.current!,
   );
 }

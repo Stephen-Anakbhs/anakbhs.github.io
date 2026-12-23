@@ -113,7 +113,7 @@ const liquidGL = (() => {
   const videoFrames = new Map();
   const videoFrame = (video) => {
     if (video instanceof HTMLCanvasElement) return Number(video.dataset.frame || 0);
-    if (video instanceof HTMLImageElement) return Math.floor(performance.now() * 0.03);
+    if (video instanceof HTMLImageElement) return video.hasAttribute('data-media-still') ? 0 : Math.floor(performance.now() * 0.03);
     if (!video.requestVideoFrameCallback) return video.currentTime;
     let state = videoFrames.get(video);
     if (!state) {
@@ -329,34 +329,51 @@ const liquidGL = (() => {
   /* --------------------------------------------------
    *  WebGL helpers
    * ------------------------------------------------*/
+  // The attributes a WebGL output canvas is made with.
+  const CONTEXT = {
+    alpha: true,
+    premultipliedAlpha: true,
+    preserveDrawingBuffer: true,
+  };
+  // The canvas on which WebGL was looked for, kept for the next renderer: a context more than needed
+  // costs the page and the graphics process tenths of a second.
+  let spareCanvas = null;
+
   function compileShader(gl, type, src) {
     const s = gl.createShader(type);
     gl.shaderSource(s, src.trim());
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-      console.error("Shader error", gl.getShaderInfoLog(s));
-      gl.deleteShader(s);
-      return null;
-    }
     return s;
   }
 
-  function createProgram(gl, vsSource, fsSource) {
-    const vs = compileShader(gl, gl.VERTEX_SHADER, vsSource);
-    const fs = compileShader(gl, gl.FRAGMENT_SHADER, fsSource);
-    if (!vs || !fs) return null;
-    const p = gl.createProgram();
-    gl.attachShader(p, vs);
-    gl.attachShader(p, fs);
-    gl.linkProgram(p);
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-      console.error("Program link error", gl.getProgramInfoLog(p));
-      return null;
-    }
-    return p;
+  // The browser compiles a program beside everything else until somebody asks how it went, and then
+  // everything waits for it. So starting one and using it are separate steps.
+  function startProgram(gl, vsSource, fsSource) {
+    const program = gl.createProgram();
+    const shaders = [
+      compileShader(gl, gl.VERTEX_SHADER, vsSource),
+      compileShader(gl, gl.FRAGMENT_SHADER, fsSource),
+    ];
+    shaders.forEach((s) => gl.attachShader(program, s));
+    gl.linkProgram(program);
+    return { program, shaders };
   }
+
+  function finishProgram(gl, { program, shaders }) {
+    const linked = gl.getProgramParameter(program, gl.LINK_STATUS);
+    if (!linked) {
+      console.error(
+        "Program link error",
+        gl.getProgramInfoLog(program),
+        ...shaders.map((s) => gl.getShaderInfoLog(s)),
+      );
+    }
+    shaders.forEach((s) => gl.deleteShader(s));
+    return linked ? program : null;
+  }
+
+  const createProgram = (gl, vsSource, fsSource) =>
+    finishProgram(gl, startProgram(gl, vsSource, fsSource));
 
   /* --------------------------------------------------
    *  NaughtyDOM
@@ -541,6 +558,24 @@ const liquidGL = (() => {
       return entry;
     }
 
+    // Chromium keeps every picture it has had from a data: address, and with a drawing its whole document, a third of a
+    // megabyte: one more set of them for each change of colors. One made of a file in memory goes when it is replaced.
+    const FILES = /(?:Chrome|Chromium)\//.test(navigator.userAgent);
+    function loadDrawing(svg) {
+      if (!FILES) {
+        return loadImage(
+          "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg),
+          false,
+        );
+      }
+      const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+      const entry = loadImage(url, false);
+      const release = () => URL.revokeObjectURL(url);
+      entry.img.addEventListener("load", release, { once: true });
+      entry.img.addEventListener("error", release, { once: true });
+      return entry;
+    }
+
     const SVG_PAINT = [
       "fill",
       "fill-opacity",
@@ -614,10 +649,7 @@ const liquidGL = (() => {
       if (!/xmlns=/.test(html)) {
         html = html.replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
       }
-      const entry = loadImage(
-        "data:image/svg+xml;charset=utf-8," + encodeURIComponent(html),
-        false,
-      );
+      const entry = loadDrawing(html);
       svgCache.set(el, { signature, entry });
       return entry;
     }
@@ -1073,18 +1105,20 @@ const liquidGL = (() => {
               height: r.height,
             });
           } else {
-            const per = Math.ceil(text.length / rects.length);
-            for (let k = 0; k < rects.length; k++) {
-              const slice = text.substr(k * per, per);
-              if (!slice) continue;
-              const r = rects[k];
-              runs.push({
-                text: slice,
-                left: r.left,
-                top: r.top,
-                right: r.right,
-                height: r.height,
-              });
+            // A word that goes on in the next line, after a hyphen say: each letter belongs to the line it stands on.
+            let line = null;
+            for (let k = 0; k < text.length; k++) {
+              const at = match.index + Math.min(k, match[0].length - 1);
+              range.setStart(textNode, at);
+              range.setEnd(textNode, at + 1);
+              const r = range.getClientRects()[0];
+              if (line && (!r || Math.abs(r.top - line.top) < line.height / 2)) {
+                line.text += text[k];
+                if (r) line.right = Math.max(line.right, r.right);
+              } else if (r) {
+                line = { text: text[k], left: r.left, top: r.top, right: r.right, height: r.height };
+                runs.push(line);
+              }
             }
           }
         }
@@ -1364,6 +1398,8 @@ const liquidGL = (() => {
       const images = style.backgroundImage;
       const hasImages = images && images !== "none";
       if (isTransparent(style.backgroundColor) && !hasImages) return;
+      // Seen through its letters only: they are drawn in their own color (text), and nothing around them.
+      if (/text/.test(`${style.backgroundClip} ${style.webkitBackgroundClip}`)) return;
 
       const clipList = splitTopLevel(style.backgroundClip || "border-box");
       const clipBox = boxFor(clipList[clipList.length - 1], node, style);
@@ -2965,18 +3001,31 @@ const liquidGL = (() => {
   }
 
   class WebGLBackend {
+    /** Resolves once the programs are compiled; nothing on the page waits for them meanwhile. */
+    static async create(canvas, contexts) {
+      const backend = new WebGLBackend(canvas, contexts);
+      const gl = backend.gl;
+      const parallel = gl.getExtension("KHR_parallel_shader_compile");
+      const compiling = () =>
+        [backend._lensStarted, backend._startVideoBlit()].some(
+          ({ program }) =>
+            gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR) ===
+            false,
+        );
+      while (parallel && compiling()) {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      backend._useLensProgram();
+      return backend;
+    }
+
     constructor(canvas, contexts = ["webgl2", "webgl", "experimental-webgl"]) {
       this.kind = "webgl";
       this.canvas = canvas;
 
-      const ctxAttribs = {
-        alpha: true,
-        premultipliedAlpha: true,
-        preserveDrawingBuffer: true,
-      };
       let gl = null;
       for (const name of contexts) {
-        gl = canvas.getContext(name, ctxAttribs);
+        gl = canvas.getContext(name, CONTEXT);
         if (gl) break;
       }
       if (!gl) throw new Error("liquidGL: WebGL unavailable");
@@ -2985,10 +3034,10 @@ const liquidGL = (() => {
       this.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 8192;
       this.texture = null;
 
-      this._initLensProgram();
+      this._startLensProgram();
     }
 
-    _initLensProgram() {
+    _startLensProgram() {
       const vsSource = `
         attribute vec2 a_position;
         varying vec2 v_uv;
@@ -3197,8 +3246,12 @@ const liquidGL = (() => {
           gl_FragColor = final;
         }`;
 
+      this._lensStarted = startProgram(this.gl, vsSource, fsSource);
+    }
+
+    _useLensProgram() {
       const gl = this.gl;
-      this.program = createProgram(gl, vsSource, fsSource);
+      this.program = finishProgram(gl, this._lensStarted);
       if (!this.program) throw new Error("liquidGL: Shader failed");
 
       const posBuf = gl.createBuffer();
@@ -3371,10 +3424,8 @@ const liquidGL = (() => {
       this.renderer._invalidateDynamicRegion(x, y, w, h);
     }
 
-    _initVideoBlit() {
-      if (this._vBlitReady !== undefined) return this._vBlitReady;
-
-      const gl = this.gl;
+    _startVideoBlit() {
+      if (this._blitStarted) return this._blitStarted;
 
       const vs = `
         attribute vec2 a_position;
@@ -3394,7 +3445,14 @@ const liquidGL = (() => {
           gl_FragColor = texture2D(u_src, u_srcRect.xy + v_uv * u_srcRect.zw) * u_opacity;
         }`;
 
-      const prog = createProgram(gl, vs, fs);
+      return (this._blitStarted = startProgram(this.gl, vs, fs));
+    }
+
+    _initVideoBlit() {
+      if (this._vBlitReady !== undefined) return this._vBlitReady;
+
+      const gl = this.gl;
+      const prog = finishProgram(gl, this._startVideoBlit());
       if (!prog) {
         this._vBlitReady = false;
         return false;
@@ -4095,13 +4153,16 @@ fn fs() -> @location(0) vec4<f32> {
         );
         if (hasError) return null;
 
-        return new WebGPUBackend(
+        const backend = new WebGPUBackend(
           canvas,
           device,
           lensModule,
           blitModule,
           clearModule,
         );
+        await backend._pipelines;
+        backend._open();
+        return backend;
       } catch (e) {
         return null;
       }
@@ -4112,24 +4173,24 @@ fn fs() -> @location(0) vec4<f32> {
       this.canvas = canvas;
       this.device = device;
       this.maxTextureSize = device.limits.maxTextureDimension2D || 8192;
-
-      this.ctx = canvas.getContext("webgpu");
-      if (!this.ctx)
-        throw new Error("liquidGL: WebGPU canvas context unavailable");
       this.format = navigator.gpu.getPreferredCanvasFormat();
-      this.ctx.configure({
-        device,
-        format: this.format,
-        alphaMode: "premultiplied",
-        usage:
-          GPUTextureUsage.RENDER_ATTACHMENT |
-          GPUTextureUsage.COPY_SRC |
-          GPUTextureUsage.COPY_DST,
-      });
+
+      // Compiled beside everything else: made the plain way, each one keeps the graphics process, and with
+      // it whatever is moving on the page, waiting.
+      const pipelines = [];
+      const pipeline = (name, descriptor) => {
+        pipelines.push(
+          device.createRenderPipelineAsync(descriptor).then((made) => {
+            this[name] = made;
+          }),
+        );
+      };
 
       device.lost.then((info) => {
         if (info.reason !== "destroyed") {
           console.warn("liquidGL: WebGPU device lost:", info.message);
+          // A canvas hears of a lost WebGL context by itself, but not of this.
+          canvas.dispatchEvent(new Event("webgpudevicelost"));
         }
       });
 
@@ -4193,7 +4254,7 @@ fn fs() -> @location(0) vec4<f32> {
           { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: {} },
         ],
       });
-      this._lensPipe = device.createRenderPipeline({
+      pipeline("_lensPipe", {
         layout: device.createPipelineLayout({
           bindGroupLayouts: [this._lensTexLayout, this._dynamicUniformLayout],
         }),
@@ -4218,7 +4279,7 @@ fn fs() -> @location(0) vec4<f32> {
         primitive: { topology: "triangle-list" },
       });
 
-      this._blitPipe = device.createRenderPipeline({
+      pipeline("_blitPipe", {
         layout: device.createPipelineLayout({
           bindGroupLayouts: [this._texSampLayout, this._staticUniformLayout],
         }),
@@ -4235,7 +4296,7 @@ fn fs() -> @location(0) vec4<f32> {
         primitive: { topology: "triangle-list" },
       });
 
-      this._videoResolvePipe = device.createRenderPipeline({
+      pipeline("_videoResolvePipe", {
         layout: device.createPipelineLayout({
           bindGroupLayouts: [this._texSampLayout, this._staticUniformLayout],
         }),
@@ -4252,7 +4313,7 @@ fn fs() -> @location(0) vec4<f32> {
         primitive: { topology: "triangle-list" },
       });
 
-      this._videoFadePipe = device.createRenderPipeline({
+      pipeline("_videoFadePipe", {
         layout: device.createPipelineLayout({
           bindGroupLayouts: [this._texSampLayout, this._dynamicUniformLayout],
         }),
@@ -4277,7 +4338,7 @@ fn fs() -> @location(0) vec4<f32> {
         primitive: { topology: "triangle-list" },
       });
 
-      this._contentPipe = device.createRenderPipeline({
+      pipeline("_contentPipe", {
         layout: device.createPipelineLayout({
           bindGroupLayouts: [this._texSampLayout, this._dynamicUniformLayout],
         }),
@@ -4302,7 +4363,7 @@ fn fs() -> @location(0) vec4<f32> {
         primitive: { topology: "triangle-list" },
       });
 
-      this._clearPipe = device.createRenderPipeline({
+      pipeline("_clearPipe", {
         layout: device.createPipelineLayout({ bindGroupLayouts: [] }),
         vertex: {
           module: clearModule,
@@ -4316,6 +4377,8 @@ fn fs() -> @location(0) vec4<f32> {
         },
         primitive: { topology: "triangle-list" },
       });
+
+      this._pipelines = Promise.all(pipelines);
 
       this.texture = null;
       this._texBindGroup = null;
@@ -4340,6 +4403,22 @@ fn fs() -> @location(0) vec4<f32> {
       this._enc = null;
       this._drawQueue = [];
       this._frameTime = 0;
+    }
+
+    /* The canvas is taken last: one that WebGPU has had is no use to WebGL, should this not work out. */
+    _open() {
+      this.ctx = this.canvas.getContext("webgpu");
+      if (!this.ctx)
+        throw new Error("liquidGL: WebGPU canvas context unavailable");
+      this.ctx.configure({
+        device: this.device,
+        format: this.format,
+        alphaMode: "premultiplied",
+        usage:
+          GPUTextureUsage.RENDER_ATTACHMENT |
+          GPUTextureUsage.COPY_SRC |
+          GPUTextureUsage.COPY_DST,
+      });
     }
 
     drawContent(content, rect) {
@@ -5506,7 +5585,8 @@ fn fs() -> @location(0) vec4<f32> {
       this._destroyed = false;
       this._cleanups = [];
       this._naughtyQueued = false;
-      this.canvas = document.createElement("canvas");
+      this.canvas = spareCanvas || document.createElement("canvas");
+      spareCanvas = null;
       this.canvas.style.cssText = `position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:0;`;
       this.canvas.setAttribute("data-liquid-ignore", "");
       this._anchor.appendChild(this.canvas);
@@ -5568,9 +5648,9 @@ fn fs() -> @location(0) vec4<f32> {
         }
         this._pendingViewportResize = false;
 
-        if (window.visualViewport && window.visualViewport.scale !== 1) {
-          return;
-        }
+        // Drawn larger with two fingers: once it is back to its size.
+        this._resizedInZoom = Boolean(window.visualViewport && window.visualViewport.scale > 1.01);
+        if (this._resizedInZoom) return;
 
         this._dynamicNodes.forEach((node) => {
           const meta = this._dynMeta.get(node.el);
@@ -5595,6 +5675,9 @@ fn fs() -> @location(0) vec4<f32> {
         },
         { passive: true },
       );
+      if (window.visualViewport) {
+        listen(this, window.visualViewport, "resize", () => { if (this._resizedInZoom) onResize(); }, { passive: true });
+      }
       this._cleanups.push(() => {
         clearTimeout(scrollTimeout);
         onResize.cancel();
@@ -5706,19 +5789,19 @@ fn fs() -> @location(0) vec4<f32> {
         }
       }
 
-      if (this._destroyed) {
-        destroyBackend(backend);
-        return false;
-      }
-      if (!backend) {
+      if (!backend && !this._destroyed) {
         const glChain = chain.filter((c) => c !== "webgpu");
         if (glChain.length) {
           try {
-            backend = new WebGLBackend(this.canvas, glChain);
+            backend = await WebGLBackend.create(this.canvas, glChain);
           } catch (e) {
             backend = null;
           }
         }
+      }
+      if (this._destroyed) {
+        destroyBackend(backend);
+        return false;
       }
 
       this.backend = backend;
@@ -5732,6 +5815,7 @@ fn fs() -> @location(0) vec4<f32> {
       }
 
       backend.renderer = this;
+      backend.resize(); // the canvas was sized before there was a backend to tell
       const pending = this._pendingLensActivation.splice(0);
       pending.forEach((ln) => ln._activate());
       return true;
@@ -5815,6 +5899,8 @@ fn fs() -> @location(0) vec4<f32> {
     /* ----------------------------- */
     async captureSnapshot() {
       if (this._destroyed) return;
+      // Under a dialog the page is not as it is without one (what it came from is hidden): the host looks again.
+      if (document.querySelector("dialog[open]")) this.underDialog = true;
       // A request made while a snapshot is being taken is kept and served right after it: the page it
       // asks about may have changed since that snapshot measured it.
       if (this._capturing) {
@@ -6256,7 +6342,7 @@ fn fs() -> @location(0) vec4<f32> {
           rect.left + rect.width > -margin &&
           rect.top + rect.height > -margin;
         for (const renderer of ordered) {
-          if (!renderer.backend || !renderer.hasTexture) continue;
+          if (!renderer.backend || !renderer.hasTexture || renderer.backend.gl?.isContextLost()) continue;
           const active =
             renderer.lenses.some((lens) =>
               visible(
@@ -6946,7 +7032,8 @@ fn fs() -> @location(0) vec4<f32> {
     }
 
     _videoIsOpaque(vid) {
-      if (vid instanceof HTMLCanvasElement) return vid.dataset.mediaOpaque === 'true' || vid.getContext('2d')?.getContextAttributes?.().alpha === false;
+      if (vid.dataset.mediaOpaque === 'true') return true; // the host knows: no frame has to be read back
+      if (vid instanceof HTMLCanvasElement) return vid.getContext('2d')?.getContextAttributes?.().alpha === false;
       if (!vid.videoWidth || !vid.videoHeight) return false;
 
       const key = vid.videoWidth + "x" + vid.videoHeight;
@@ -8991,14 +9078,11 @@ fn fs() -> @location(0) vec4<f32> {
       "gpu" in navigator;
     let hasWebGL = false;
     const glChain = chain.filter((c) => c !== "webgpu");
-    if (glChain.length) {
-      const testCanvas = document.createElement("canvas");
-      for (const name of glChain) {
-        if (testCanvas.getContext(name)) {
-          hasWebGL = true;
-          break;
-        }
-      }
+    // With WebGPU about, the renderer looks for WebGL itself, should it come to that.
+    if (glChain.length && !hasWebGPU) {
+      spareCanvas ||= document.createElement("canvas");
+      hasWebGL = glChain.some((name) => spareCanvas.getContext(name, CONTEXT));
+      if (!hasWebGL) spareCanvas = null;
     }
     const noGPU = !hasWebGPU && !hasWebGL;
 
