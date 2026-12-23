@@ -7,8 +7,9 @@
 // silent film by itself (an iPhone saving power, some in-app browsers), the player is taken away and the program
 // draws the film frame by frame (AnimatedHeroFallback.tsx).
 import { deliver, here } from "../lib/delivery";
-import { canPlay, COVER_FILM, runFilm } from "../lib/film";
+import { canPlay, COVER_FILM, playsInPage, runFilm } from "../lib/film";
 import { getView, isCoverHash, onViewChange, pageTop } from "../lib/siteView";
+import { fault } from "../lib/trouble";
 
 export type Cover = {
   /** Why the browser's own player was given up, if it was. */
@@ -46,6 +47,7 @@ export function startCover() {
     document.documentElement.style.setProperty("--visible-height", `${window.innerHeight}px`);
   }
   function rest() {
+    if ("scrolls" in hero.dataset) return; // the plain cover (PlainCover.tsx) is left that way
     if (getView() === "cover" && Math.abs(window.scrollY - pageTop()) > 1) window.scrollTo({ top: pageTop(), behavior: "instant" });
   }
   measure();
@@ -257,11 +259,19 @@ export function startCover() {
   function prepare() {
     fetchPoster();
     if (player || cover.fallback || still.matches || !canPlay()) return;
-    player = createPlayer((reason) => {
-      player?.remove();
-      player = null;
-      setFallback(reason);
-    });
+    if (!playsInPage()) { setFallback("fills-the-screen"); return; }
+    try {
+      player = createPlayer((reason) => {
+        player?.remove();
+        player = null;
+        setFallback(reason);
+      });
+    } catch (error) { // something put into the browser broke it half way: the program draws the film by hand
+      hero.querySelector(".hero-video")?.remove();
+      photo.dataset.coverPlayer = "false";
+      setFallback("broken");
+      fault(error);
+    }
   }
   const open = () => { if (getView() === "cover") prepare(); };
 

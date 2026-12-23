@@ -1,4 +1,5 @@
 import { useEffect, type RefObject } from "react";
+import { onDensityChange } from "../../lib/density";
 import { fontsReady } from "../../lib/fonts";
 
 // Text as frosted glass over the hero video, the way the lock-screen clock sits on an iOS
@@ -79,6 +80,7 @@ export function useGlassText(ref: RefObject<HTMLElement | null>) {
     const schedule = () => { if (!frame && !disposed) frame = requestAnimationFrame(draw); };
     // The font can arrive after the first paint without changing the box.
     const stopFonts = fontsReady(schedule);
+    const stopDensity = onDensityChange(schedule);
     const size = new ResizeObserver(schedule);
     size.observe(element);
     const text = new MutationObserver(schedule);
@@ -87,6 +89,7 @@ export function useGlassText(ref: RefObject<HTMLElement | null>) {
       disposed = true;
       cancelAnimationFrame(frame);
       stopFonts();
+      stopDensity();
       size.disconnect();
       text.disconnect();
       delete element.dataset.glass;

@@ -32,6 +32,14 @@ const byShare = /Chrom(e|ium)\//.test(agent);
 
 export const canPlay = () => Boolean(document.createElement("video").canPlayType('video/mp4; codecs="avc1.640028"'));
 
+/** Whether films move within the page here. An app on an iPhone may show pages in a browser of its own that knows films only
+ * as a player over the whole screen: play() is refused there or, once the visitor has touched the page, takes the screen. */
+export function playsInPage() {
+  const video: HTMLVideoElement & { webkitSupportsPresentationMode?(mode: string): boolean } = document.createElement("video");
+  video.setAttribute("playsinline", "");
+  return video.webkitSupportsPresentationMode?.("inline") ?? true;
+}
+
 export const filmAt = (path: string): Film => {
   const { v, b, s, kb } = films[path];
   return { path, version: v, bytes: b, length: s, needs: kb };

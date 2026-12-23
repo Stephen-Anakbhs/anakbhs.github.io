@@ -3,7 +3,7 @@
 set -u
 OUT="$PWD/output/probe"
 mkdir -p "$OUT"
-npm ci >/dev/null 2>&1; npx playwright install webkit 2>&1 | tail -1; npm run build 2>&1 | tail -2
+npm ci >/dev/null 2>&1; case "$*" in *monkey*) npm i --no-save sharp >/dev/null 2>&1 ;; esac; npx playwright install webkit 2>&1 | tail -1; npm run build 2>&1 | tail -2
 # The runner's image asks for less motion, and the cover's film heeds that.
 defaults write com.apple.universalaccess reduceMotion -bool false; defaults write com.apple.Accessibility ReduceMotionEnabled -int 0; killall cfprefsd 2>/dev/null
 defaults write NSGlobalDomain NSAppSleepDisabled -bool YES
@@ -16,6 +16,10 @@ for one in "$@"; do
   case "$one" in
     clipped) limit 1200 node probe/regress/clipped.mjs http://127.0.0.1:4173 --engine webkit --shots "$OUT/clipped" ;;
     translated) limit 600 node probe/regress/translated.mjs http://127.0.0.1:4173 webkit "$OUT/translated" ;;
+    heading_lift) limit 300 node probe/regress/heading_lift.mjs http://127.0.0.1:4173 webkit ;;
+    heading_mac) limit 600 node probe/regress/heading_mac.mjs "$OUT/headings" webkit new=http://127.0.0.1:4173 ;;
+    monkey-*) limit 1500 node probe/regress/monkey3.mjs http://127.0.0.1:4173 webkit --seed "${one#monkey-}" --rounds 8 --shots "$OUT/monkey" ;;
+    phone-monkey-*) limit 1500 node probe/regress/monkey3.mjs http://127.0.0.1:4173 webkit --seed "${one#phone-monkey-}" --rounds 8 --size phone --shots "$OUT/monkey" ;;
     round[678]) limit 1500 node "probe/regress/$one.mjs" dist webkit --shots "$OUT/$one" ;;
     *) limit 1500 node "probe/regress/$one.mjs" dist webkit ;;
   esac 2>&1 | tee "$OUT/$one.txt"

@@ -8,10 +8,13 @@ targets:
     type: application
     platform: iOS
     sources: [Host]
+    info:
+      path: Host/Info.plist
+      properties:
+        UILaunchScreen: {}
+        NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
     settings:
       base:
-        GENERATE_INFOPLIST_FILE: "YES"
-        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
         CODE_SIGNING_ALLOWED: "NO"
         SWIFT_VERSION: "5.0"
   DriveUITests:

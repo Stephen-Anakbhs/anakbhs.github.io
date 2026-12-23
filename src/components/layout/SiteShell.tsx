@@ -43,6 +43,7 @@ export function SiteShell({ children }: PropsWithChildren) {
   }, []);
 
   useEffect(() => {
+    if (location.pathname !== "/") pendingSection.current = null; // Back or Forward while the page was still on its way there
     let frame = 0;
     let measureLayout = true;
     let sections: { id: string; top: number }[] = [];
@@ -195,7 +196,7 @@ export function SiteShell({ children }: PropsWithChildren) {
         <span>Renjun Gao &copy; {new Date().getFullYear()}. All rights reserved.</span>
       </footer>
       {/* The veil of an open dialog as the page draws it; shown on iOS only (glass-dialog.css). */}
-      <div className="page-veil" aria-hidden="true" />
+      <div className="page-veil" aria-hidden="true" data-liquid-ignore="" />
     </div>
   );
 }

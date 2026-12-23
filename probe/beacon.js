@@ -10,6 +10,8 @@
   for (const type of ["pageshow", "pagehide"]) addEventListener(type, (event) => send(`${type} persisted=${event.persisted}`));
   document.addEventListener("visibilitychange", () => send(`visibility ${document.visibilityState}`));
   send(`OPEN ${location.pathname}${location.search}${location.hash} ${navigator.userAgent.replace(/.*(Version\/\S+).*/, "$1")} linear=${CSS.supports("animation-timing-function", "linear(0, 1)")} mix=${CSS.supports("color", "color-mix(in srgb, red, red)")} has=${CSS.supports("selector(:has(a))")} secure=${isSecureContext} still=${matchMedia("(prefers-reduced-motion: reduce)").matches} dpr=${devicePixelRatio} ${innerWidth}x${innerHeight}`);
+  // A film that takes the whole screen.
+  for (const type of ["webkitbeginfullscreen", "webkitendfullscreen", "webkitpresentationmodechanged"]) document.addEventListener(type, ({ target }) => send(`SCREEN ${type} ${target.className} ${target.webkitPresentationMode}`), true);
   // The cover's film as its player tells it.
   for (const type of ["loadstart", "loadedmetadata", "canplay", "playing", "waiting", "stalled", "suspend", "seeking", "seeked", "pause", "error", "emptied"]) document.addEventListener(type, ({ target }) => {
     if (target instanceof HTMLVideoElement && target.matches(".hero-video")) send(`FILM ${type} at ${Math.round(performance.now())} t=${target.currentTime.toFixed(2)} ready=${target.readyState} net=${target.networkState}`);

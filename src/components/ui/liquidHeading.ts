@@ -1,5 +1,6 @@
 import { useLayoutEffect, type RefObject } from "react";
 import { fullGlass } from "./glassQuality";
+import { onDensityChange } from "../../lib/density";
 import { onSceneGlass, type Scene } from "../../content/scenes";
 
 // Glass lettering, modelled on clear tinted glass rather than a bevel. Each heading is
@@ -16,6 +17,7 @@ const opticsFor: Optics[] = [
   { id: FILTER_ID, blur: 3.4, refraction: 36 },
   { id: `${FILTER_ID}-compact`, blur: 2.6, refraction: 26 },
 ];
+const RELIEF = 1.2; // how high the strokes stand for the light that glints on them
 
 const filterMarkup = opticsFor.map(({ id, blur, refraction }) => `
 <filter id="${id}" x="-6%" y="-25%" width="112%" height="150%" color-interpolation-filters="sRGB">
@@ -42,7 +44,7 @@ const filterMarkup = opticsFor.map(({ id, blur, refraction }) => `
   <feGaussianBlur in="ring" stdDeviation="0.3" result="ringSoft" />
   <feFlood flood-color="#ffffff" flood-opacity="0.58" />
   <feComposite in2="ringSoft" operator="in" result="rim" />
-  <feSpecularLighting in="soft" surfaceScale="1.2" specularConstant="1" specularExponent="70" lighting-color="#fff" result="specular">
+  <feSpecularLighting in="soft" surfaceScale="${RELIEF}" specularConstant="1" specularExponent="70" lighting-color="#fff" result="specular">
     <feDistantLight azimuth="235" elevation="30" />
   </feSpecularLighting>
   <feComposite in="specular" in2="mask" operator="in" result="glintRaw" />
@@ -60,6 +62,20 @@ function installFilter() {
   holder.style.position = "absolute";
   holder.innerHTML = filterMarkup;
   document.body.append(holder);
+  fitPixels();
+  onDensityChange(fitPixels);
+}
+
+// The filter reads an edge's slope from one pixel of the screen to the next. Its numbers are for screens with two to a
+// point; with one, the same edge is twice as steep, and the picture would be bent clean out of the letters (Chrome
+// leaves holes in them there).
+function fitPixels() {
+  const share = Math.min(1, (window.devicePixelRatio || 1) / 2);
+  for (const { id, refraction } of opticsFor) {
+    const filter = document.getElementById(id);
+    filter?.querySelector("feDisplacementMap")?.setAttribute("scale", (refraction * share).toFixed(2));
+    filter?.querySelector("feSpecularLighting")?.setAttribute("surfaceScale", (RELIEF * share).toFixed(2));
+  }
 }
 installFilter();
 
@@ -112,7 +128,16 @@ function align(headings: Iterable<HTMLElement>) {
     heading.style.setProperty("--wall-position", `${(left - rect.left).toFixed(1)}px ${(top - rect.top).toFixed(1)}px`);
   }
 }
-const scheduleAlign = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; align(visible); }); };
+let coming = 0; // a page on its way in from beneath the cover
+const scheduleAlign = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (!coming) align(visible); }); };
+/** Lines every heading up where it stands now. */
+export function alignHeadings() { align(document.querySelectorAll<HTMLElement>(".section-heading :is(h1, h2)")); }
+/** What comes in from beneath the cover is scaled on its way, and so is the wallpaper: nothing measured then would still
+ *  be right once they are there, so nothing is. */
+export function holdHeadings(arrivals: Animation[]) {
+  coming += 1;
+  void Promise.allSettled(arrivals.map(({ finished }) => finished)).then(() => { coming -= 1; scheduleAlign(); });
+}
 let settle = 0;
 // Lite devices realign once scrolling settles instead of repainting every frame.
 const onScroll = fullGlass ? scheduleAlign : () => { clearTimeout(settle); settle = window.setTimeout(scheduleAlign, 120); };
@@ -132,6 +157,7 @@ export function useLiquidHeading(heading: RefObject<HTMLElement | null>) {
       }, { rootMargin: "200px 0px" });
       addEventListener("scroll", onScroll, { passive: true });
       addEventListener("resize", scheduleAlign);
+      new ResizeObserver(onScroll).observe(document.body); // a scene with wider gaps, the awards unfolded: they move all the same
     }
     observer.observe(element);
     return () => {

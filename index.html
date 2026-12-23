@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Dark Reader would make the words white and leave the light backgrounds light; the page has dark ones of its own. -->
+    <meta name="darkreader-lock" />
     <script>
       // Which of the homepage's two pages this address is (lib/siteView.ts), settled before the first paint.
       document.documentElement.dataset.view = location.pathname === "/" && /^(#|#home)?$/.test(location.hash) ? "cover" : "content";
@@ -87,6 +89,11 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // When a page has loaded, Firefox goes to the section its address names unless it has found it before, and would
+      // fetch back a visitor who has gone on meanwhile. The program makes the sections late: this one it finds in time.
+      if (window.CSS && CSS.supports("-moz-appearance", "none") && location.hash) document.body.appendChild(document.createElement("a")).name = location.hash.slice(1);
+    </script>
     <!-- The homepage's cover, here before the program is: its words are replaced by the living ones (components/home/Hero.tsx),
          its picture and film stay (src/cover/start.ts). -->
     <section class="hero hero--video" id="home" data-liquid-skip="" aria-label="Homepage introduction">
@@ -99,7 +106,7 @@
       </div>
       <a class="scroll-cue" href="#about" aria-label="Scroll to about" data-early><svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></a>
     </section>
-    <p id="boot-note" role="status" hidden>Still loading. The connection seems slow.<button type="button" onclick="rgPlain()">Read as text</button></p>
+    <div role="status"><p id="boot-note" hidden>Still loading. The connection seems slow.<button type="button" onclick="rgPlain()">Read as text</button></p></div>
     <noscript id="plain"><style>#home { display: none; }</style><main class="plain-page">
 %PLAIN_PAGE%
 </main></noscript>
@@ -118,9 +125,9 @@
         scrollTo(0, 0);
         document.dispatchEvent(new CustomEvent("rg-view-change", { detail: "content" }));
       }
-      // Too old for the program (before 2021): no need to wait for it.
+      // Too old for the program or for its styles (before 2021): no need to wait for it.
       // (Where an extension or a company's network forbids Function, nothing is known, and the program is tried.)
-      try { Function("a ??= b?.c"); } catch (error) { if (error instanceof SyntaxError) rgPlain(); }
+      try { if (!CSS.supports("aspect-ratio", "1")) rgPlain(); else Function("a ??= b?.c"); } catch (error) { if (error instanceof SyntaxError || !window.CSS) rgPlain(); }
       addEventListener("error", function (event) {
         if (!/\/assets\//.test(event.filename) || /has its program/.test(event.message) || document.getElementById("root").firstChild) return;
         // It was cut short on its way: the other server's copy, once.

@@ -89,6 +89,9 @@ export function applyScene(scene: Scene = current) {
     watchFonts();
   }
   root.style.colorScheme = scene.mode;
+  // "Only": browsers that darken every light page by themselves shall leave this one be. The wallpaper would stay light,
+  // and the words on it turn white. (Browsers that do not know the word keep the line above.)
+  if (scene.mode === "light") root.style.colorScheme = "only light";
   glassListeners.forEach((listener) => listener(scene));
 }
 

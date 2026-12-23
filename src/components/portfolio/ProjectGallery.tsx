@@ -1,4 +1,4 @@
-import { memo, useCallback, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowUpRight, X } from "lucide-react";
 import type { ShowcaseItem } from "../../content/site";
 import { GlassSurface } from "../ui/GlassSurface";
@@ -25,6 +25,26 @@ const variants = {
 };
 type Variant = (typeof variants)[keyof typeof variants];
 const detailOf = (item: ShowcaseItem) => item.detailFile ?? item.detailImage;
+
+/** A video on YouTube. Some countries and networks do not let it through: a still of the project is then in its place, and
+ * not the browser's error page. */
+function EmbeddedVideo({ address, project }: { address: string; project: ShowcaseItem }) {
+  const [unreachable, setUnreachable] = useState(false);
+  useEffect(() => {
+    let open = true;
+    // Neither the frame nor its events tell whether the player has come. The same question without the page itself does.
+    fetch(address, { method: "HEAD", mode: "no-cors", credentials: "omit" }).catch(() => { if (open) setUnreachable(true); });
+    return () => { open = false; };
+  }, [address]);
+  return (
+    <div className="video-frame" data-unreachable={unreachable ? "" : undefined}>
+      <Picture files={project.imageFiles ?? [project.image]} later={-2} alt="" />
+      <iframe src={address} title={`${project.title} video`} loading="lazy"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen />
+      {unreachable && <p>YouTube can’t be reached from this network.</p>}
+    </div>
+  );
+}
 
 // Memoised so opening or closing the dialog does not re-render every glass card.
 // The whole card opens the project; the button inside is what keyboards and screen readers reach.
@@ -172,10 +192,7 @@ export function ProjectGallery({ items, kind = "projects" }: { items: ShowcaseIt
                     </ul>
                   </>
                 : <p>{project.body}</p>}
-              {project.video && <div className="video-frame">
-                <iframe src={project.video} title={`${project.title} video`} loading="lazy"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen />
-              </div>}
+              {project.video && <EmbeddedVideo address={project.video} project={project} />}
               {project.href && <a className="text-link" href={project.href} target="_blank" rel="noopener noreferrer">
                 Watch on YouTube <ArrowUpRight size={17} aria-hidden="true" />
               </a>}

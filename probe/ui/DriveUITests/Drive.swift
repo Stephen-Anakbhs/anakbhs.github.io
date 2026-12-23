@@ -5,7 +5,7 @@ import XCTest
 // itself (probe/beacon.js asks the log server where to go), so everything happens in one tab; what the page has on it is in
 // the same log.
 final class Drive: XCTestCase {
-    let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+    var safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
     let log = "http://127.0.0.1:8123"
     var started = false
     var web: XCUIElement { safari.webViews.firstMatch }
@@ -68,10 +68,34 @@ final class Drive: XCTestCase {
 
     struct Case: Decodable { let name: String; let url: String; let ms: Int }
 
+    /// The same site in an app's own browser: one that plays films only over the whole screen, one that wants a touch first, one
+    /// that plays them as Safari does. A film must never take the screen, and every press must do what it does in Safari.
+    func inApp(_ page: String) {
+        for (name, inline, asks) in [("fills", "0", "0"), ("fills-asks", "0", "1"), ("asks", "1", "1"), ("plain", "1", "0")] {
+            safari = XCUIApplication()
+            safari.launchEnvironment = ["PAGE": page + "?scene=glacier", "INLINE": inline, "ASKS": asks]
+            note("APP \(name)"); safari.launch(); started = true
+            for _ in 0..<5 { safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap(); usleep(300_000) } // while it loads
+            shot("a-\(name)-1-early"); sleep(6); shot("a-\(name)-2-cover")
+            safari.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.45)).tap(); sleep(3); shot("a-\(name)-3-cover-touched")
+            run("'plays in the page: ' + document.createElement('video').webkitSupportsPresentationMode('inline') + ', given up: ' + rgCover.fallback + ', drawn by hand: ' + Boolean(document.querySelector('.hero-fallback[data-media-ready=\"true\"]')) + ', full screen: ' + [...document.querySelectorAll('video')].some((v) => v.webkitDisplayingFullscreen)", wait: 1)
+            drag(0.78, 0.3); sleep(5); shot("a-\(name)-4-about")
+            run("location.hash = '#projects'", wait: 5); safari.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)).tap(); sleep(4); shot("a-\(name)-5-projects")
+            run("location.hash = '#publications'", wait: 5); if tap("Enlarge image: ", wait: 4) { shot("a-\(name)-6-lightbox"); run("document.querySelector('dialog[open] button[aria-label^=Close]')?.click()") }
+            run("location.hash = '#home'", wait: 6); shot("a-\(name)-7-cover-again")
+            run("'full screen: ' + [...document.querySelectorAll('video')].some((v) => v.webkitDisplayingFullscreen) + ', view ' + document.documentElement.dataset.view", wait: 1)
+            safari.terminate(); sleep(2)
+        }
+    }
+
     func testWalk() {
         continueAfterFailure = true
         XCUIDevice.shared.orientation = .portrait
         let part = ProcessInfo.processInfo.environment["PART"] ?? "all"
+        if part == "app" {
+            guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let first = cases.first else { note("no cases"); return }
+            inApp(first.url); note("end"); return
+        }
         guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data) else { note("no cases"); return }
         // Past Safari's first-run screens: the walk's page once, unphotographed.
         if let first = cases.first { open(first.url); sleep(12); safari.activate(); sleep(2) }
