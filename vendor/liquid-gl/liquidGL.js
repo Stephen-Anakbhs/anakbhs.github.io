@@ -558,6 +558,24 @@ const liquidGL = (() => {
       return entry;
     }
 
+    // Chromium keeps every picture it has had from a data: address, and with a drawing its whole document, a third of a
+    // megabyte: one more set of them for each change of colors. One made of a file in memory goes when it is replaced.
+    const FILES = /\b(?:Chrome|Chromium)\//.test(navigator.userAgent);
+    function loadDrawing(svg) {
+      if (!FILES) {
+        return loadImage(
+          "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg),
+          false,
+        );
+      }
+      const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+      const entry = loadImage(url, false);
+      const release = () => URL.revokeObjectURL(url);
+      entry.img.addEventListener("load", release, { once: true });
+      entry.img.addEventListener("error", release, { once: true });
+      return entry;
+    }
+
     const SVG_PAINT = [
       "fill",
       "fill-opacity",
@@ -631,10 +649,7 @@ const liquidGL = (() => {
       if (!/xmlns=/.test(html)) {
         html = html.replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
       }
-      const entry = loadImage(
-        "data:image/svg+xml;charset=utf-8," + encodeURIComponent(html),
-        false,
-      );
+      const entry = loadDrawing(html);
       svgCache.set(el, { signature, entry });
       return entry;
     }
