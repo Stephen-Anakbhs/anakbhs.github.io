@@ -4,6 +4,8 @@
 // the bottom it draws exactly what the hero shows at rest); the sheet that comes back down over
 // a page draws it over a snapshot of that page, leaving everything below its edge see-through, and most of the
 // way the flat of the glass as well.
+import { drawingGone } from "../../lib/film";
+
 export type CoverSource = HTMLVideoElement | HTMLCanvasElement | HTMLImageElement;
 
 export type CoverLayout = {
@@ -181,6 +183,7 @@ export function createCoverRenderer(canvas: HTMLCanvasElement) {
       if (lost || !layout || !uniforms) return false;
       const source = layout.source;
       if (source && (uploaded !== source || layout.live)) {
+        if (source instanceof HTMLVideoElement && drawingGone(gl)) return false;
         try {
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, source);
           uploaded = source;

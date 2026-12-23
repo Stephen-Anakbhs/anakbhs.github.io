@@ -39,7 +39,9 @@ manuscripts out of `public/` until their full text is approved for publication.
 The cover (picture, film, name) is in the page's own markup and starts before the program
 arrives: `src/cover/start.ts`, which `vite build` writes into `index.html`. Its film is
 `COVER_FILM` in `src/lib/film.ts`, with a light version for slow lines; the poster remains
-visible when reduced motion is enabled. Films begin when the line can carry them to the end.
+visible when reduced motion is enabled. Films begin when the line can carry them to the end;
+of several, the one nearest to the middle of the screen arrives first, and one the visitor has
+left stops arriving while something in front of them is short of the line.
 
 Pictures are named in `src/content/*.ts` as before. After adding or replacing one, run
 
@@ -82,7 +84,7 @@ needs something to fall back on: a value with `var()` in it that a browser does 
 the whole declaration with it. The two `@font-face` rules stay in their own `<style>` in
 `index.html`; next to other rules they make the text flicker when the window is resized.
 
-Three things browsers would do by themselves and the page does not let them:
+Four things browsers would do by themselves and the page does not let them:
 
 - Darken a light background and leave its wallpaper light (Android's dark theme for pages, Dark
   Reader): light scenes are `color-scheme: only light`, and `index.html` carries `darkreader-lock`.
@@ -90,6 +92,9 @@ Three things browsers would do by themselves and the page does not let them:
   never called (`playsInPage` in `src/lib/film.ts`), and the pictures are drawn one by one.
 - Lose the section an address names when the fonts arrive after the page has gone there: it is
   held (`src/lib/stayAt.ts`) until the visitor does anything at all.
+- Stand still for good, as Safari does when its graphics process goes while a page that asked to
+  be told of a film's frames (`requestVideoFrameCallback`) draws them with WebGL: there the page
+  goes by the clock (`tellsFrames` and `frameAt` in `src/lib/film.ts`: thirty frames a second).
 
 ## Authors
 

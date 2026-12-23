@@ -37,6 +37,10 @@ const byItself = apple || /MicroMessenger/i.test(agent);
  * then (the first a phone ends when memory runs out), the page waits for that frame and never moves again. Not asked, it
  * looks for the frame first, and finds nothing. (WebKit 625, in December 2026; seen in Safari 27.2.) */
 export const tellsFrames = !apple && "requestVideoFrameCallback" in HTMLVideoElement.prototype;
+/** Whether that process is gone, though the page has not been told yet: to be asked before WebGL is handed a film. Only
+ * Safari is (its lens may have asked for the frames of the cover's film by itself, with WebGPU); elsewhere the page would
+ * wait for the answer each time, and for nothing. */
+export const drawingGone = (gl: WebGLRenderingContext) => apple && (gl.getError(), gl.isContextLost());
 /** The frame a film is at, where nobody tells: all of them have thirty a second. A quarter late, when it is surely there. */
 export const frameAt = (seconds: number) => Math.floor(seconds * 30 - 0.25);
 /** Chromium tells what has arrived as a share of the file drawn out over its length, the others in real seconds. */
