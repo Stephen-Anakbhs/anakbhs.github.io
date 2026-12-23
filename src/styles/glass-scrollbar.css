@@ -52,6 +52,7 @@ body > .os-theme-glass.os-scrollbar-auto-hide {
   visibility: visible;
 }
 body > .os-theme-glass:has(.os-scrollbar-handle:focus-visible) { opacity: 1; }
+@supports not selector(:has(a)) { body > .os-theme-glass:focus-within { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
   body > .os-theme-glass.os-scrollbar-auto-hide { transition: none; }

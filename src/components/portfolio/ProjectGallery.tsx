@@ -154,7 +154,7 @@ export function ProjectGallery({ items, kind = "projects" }: { items: ShowcaseIt
                     <Picture className="project-detail-image" files={[detailOf(project)]} later={-2} width={pictureOf(detailOf(project))?.w}
                       height={pictureOf(detailOf(project))?.h} alt={project.title} />
                   </div>}
-              <header className="project-detail-heading">
+              <header className="project-detail-heading" data-link={project.portfolio ? "" : undefined}>
                 <h2 id={`${variant.track}-${project.id}-title`}>{project.title}</h2>
                 {/* No noreferrer: the portfolio's own visit log then names this site as the source. */}
                 {project.portfolio && <a className="project-portfolio" href={project.portfolio} target="_blank" rel="noopener">

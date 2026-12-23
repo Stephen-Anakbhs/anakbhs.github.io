@@ -13,14 +13,16 @@ const pixelScale = () => Math.min(window.devicePixelRatio || 1, 2);
 let faithful: boolean | undefined;
 function readsBackFaithfully() {
   if (faithful !== undefined) return faithful;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 8;
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-  if (!context) return faithful = false;
-  context.fillRect(0, 0, 4, 8);
-  const { data } = context.getImageData(0, 0, 8, 8);
-  faithful = true;
-  for (let pixel = 0; pixel < 64; pixel += 1) if ((data[pixel * 4 + 3] > 127) !== (pixel % 8 < 4)) faithful = false;
+  faithful = false;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 8;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return false;
+    context.fillRect(0, 0, 4, 8);
+    const { data } = context.getImageData(0, 0, 8, 8);
+    faithful = Array.from({ length: 64 }, (_, pixel) => (data[pixel * 4 + 3] > 127) === (pixel % 8 < 4)).every(Boolean);
+  } catch { /* it cannot be read at all */ }
   return faithful;
 }
 
@@ -55,7 +57,8 @@ function paintGlyphs(element: HTMLElement, box: DOMRect) {
       painted = true;
     }
   }
-  return painted ? canvas.toDataURL() : null;
+  const picture = painted ? canvas.toDataURL() : "";
+  return picture.length > 99 ? picture : null; // "data:," when there was no memory for it: that would mask the letters away
 }
 
 /** Keeps the glass layer inside `ref`'s element masked to its current text. */

@@ -5,13 +5,14 @@ import { startCover, type Cover } from "../cover/start";
 import { onViewChange } from "./siteView";
 import { fault, report } from "./trouble";
 
+const page = window as Window & { rgCover?: Cover };
 /** Where scripts inside the page are forbidden (by an extension, by a company's network) the program starts the film. */
 function late(): Cover {
-  try { return startCover(); } catch (error) { fault(error); }
+  try { startCover(); } catch (error) { fault(error); }
   const nothing = () => {};
-  return { fallback: null, showing: false, due: () => false, settle: nothing, onChange: () => nothing, prepare: nothing, again: nothing, measure: nothing, hungry: () => false, arrived: () => undefined };
+  return page.rgCover ?? { fallback: null, showing: false, due: () => false, settle: nothing, onChange: () => nothing, prepare: nothing, again: nothing, measure: nothing, hungry: () => false, arrived: () => undefined };
 }
-export const cover = (window as Window & { rgCover?: Cover }).rgCover ?? late();
+export const cover = page.rgCover ?? late();
 
 let told: string | null = null;
 const tellFallback = () => {

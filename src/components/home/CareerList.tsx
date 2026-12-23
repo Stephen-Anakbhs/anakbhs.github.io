@@ -12,7 +12,7 @@ export function CareerList({ items }: { items: CareerEntry[] }) {
             <Picture files={item.logoFiles ?? [item.logo]} alt={`${item.institution} logo`} />
           </a>
           </GlassSurface>
-          <div className="career-copy">
+          <div className="career-copy" data-periods={typeof item.period === "string" ? undefined : ""}>
             <div className="career-heading">
               <h3><a href={item.href} target="_blank" rel="noopener noreferrer">{item.institution}</a></h3>
               <span className="career-date">{typeof item.period === "string" ? item.period

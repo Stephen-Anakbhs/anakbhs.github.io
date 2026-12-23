@@ -79,6 +79,7 @@ body {
   font-optical-sizing: auto;
   letter-spacing: 0;
   line-height: 1.5;
+  overflow-wrap: break-word; /* a word wider than its column, with large letters in a narrow window */
   -webkit-font-smoothing: antialiased;
   text-rendering: geometricPrecision;
 }
@@ -677,12 +678,12 @@ html[data-view="cover"][data-scene] { background: #05080a; }
 /* A position held more than once lists each period, newest first; the extra lines sit beside the role
    instead of pushing it down. */
 @media (min-width: 641px) {
-  .career-copy:has(.career-date > span) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; }
-  .career-copy:has(.career-date > span) > * { grid-column: 1 / -1; }
-  .career-copy:has(.career-date > span) > .career-heading { display: contents; }
-  .career-copy:has(.career-date > span) h3 { grid-column: 1; grid-row: 1; align-self: baseline; }
-  .career-copy:has(.career-date > span) .career-date { grid-column: 2; grid-row: 1 / span 2; align-self: baseline; margin: 0; }
-  .career-copy:has(.career-date > span) > .career-role { grid-column: 1; grid-row: 2; }
+  .career-copy[data-periods] { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; }
+  .career-copy[data-periods] > * { grid-column: 1 / -1; }
+  .career-copy[data-periods] > .career-heading { display: contents; }
+  .career-copy[data-periods] h3 { grid-column: 1; grid-row: 1; align-self: baseline; }
+  .career-copy[data-periods] .career-date { grid-column: 2; grid-row: 1 / span 2; align-self: baseline; margin: 0; }
+  .career-copy[data-periods] > .career-role { grid-column: 1; grid-row: 2; }
 }
 .career-copy a, .about-text > p a { text-decoration: underline; text-decoration-color: #bcc3c7; text-underline-offset: 4px; }
 .career-copy a:hover, .about-text > p a:hover { text-decoration-color: currentColor; }
@@ -746,6 +747,7 @@ html[data-view="cover"][data-scene] { background: #05080a; }
 
 .publication-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
 }
 
@@ -870,7 +872,8 @@ html[data-view="cover"][data-scene] { background: #05080a; }
   background: rgba(20, 22, 26, 0.26);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
-  font-size: clamp(9px, 4.4cqi, 12px);
+  font-size: 11px;
+  font-size: clamp(9px, 4.4cqi, 12px); /* Chrome 105, Firefox 110, Safari 16 */
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: 0.01em;
@@ -886,6 +889,7 @@ html[data-view="cover"][data-scene] { background: #05080a; }
 .honor-label[data-active] { opacity: 1; }
 /* Narrow cards show the year alone rather than a cramped line. */
 @container (max-width: 210px) { .honor-label i { display: none; } }
+@supports not (container-type: inline-size) { .honor-label i { display: none; } }
 
 .honor-dots {
   position: absolute;
@@ -963,10 +967,11 @@ html[data-view="cover"][data-scene] { background: #05080a; }
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  transition: grid-template-rows 520ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 360ms ease;
+  visibility: hidden; /* no focus in it, also where the browser does not know "inert" */
+  transition: grid-template-rows 520ms cubic-bezier(0.2, 0.7, 0.2, 1), opacity 360ms ease, visibility 0s 520ms;
 }
 
-.awards-more[data-expanded] { grid-template-rows: 1fr; opacity: 1; }
+.awards-more[data-expanded] { grid-template-rows: 1fr; opacity: 1; visibility: inherit; transition-delay: 0s; }
 .awards-more > .awards-list { min-height: 0; overflow: hidden; }
 
 .awards-toggle-row {
@@ -1347,7 +1352,7 @@ html[data-view="cover"][data-scene] { background: #05080a; }
   .showcase-grid { grid-template-columns: 1fr; max-width: 480px; margin: 0 auto; }
   .showcase-image { aspect-ratio: 4 / 3; }
   .publication-item {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
 

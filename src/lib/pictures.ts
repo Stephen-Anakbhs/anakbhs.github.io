@@ -59,7 +59,7 @@ let avif: Promise<boolean> | undefined;
 const animatedAvif = typeof navigator !== "undefined" && !(/AppleWebKit/i.test(navigator.userAgent) && !/(?:Chrome|Chromium)\/|Android/i.test(navigator.userAgent));
 
 // A search engine keeps a picture by its address, and passes over one that is only in the page's memory.
-const searchEngine = typeof navigator !== "undefined" && /(?:google|bing|apple|yandex|duckduck|petal)bot|google-inspectiontool|googleother|baiduspider|sogou|slurp/i.test(navigator.userAgent);
+const searchEngine = typeof navigator !== "undefined" && /(?:google|bing|apple|yandex|duckduck|petal)bot|google-inspectiontool|googleother|baiduspider|sogou[ \w-]*spider|slurp/i.test(navigator.userAgent);
 
 /** What the build knows of a picture; nothing for one that scripts/media.mjs has not seen. */
 export const pictureOf = (path: string): PictureEntry | undefined => pictures[path];

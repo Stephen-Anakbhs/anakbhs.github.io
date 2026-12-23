@@ -20,7 +20,7 @@
   .liquid-surface { border: 1px solid #c9ccd0; }
   .site-shell .section-heading :is(h1, h2) { background: none !important; -webkit-text-fill-color: currentColor; filter: none !important; font-size: 24px; }
 
-  .awards-more { display: block !important; opacity: 1 !important; }
+  .awards-more { display: block !important; opacity: 1 !important; visibility: inherit !important; }
   .awards-more > .awards-list { overflow: visible !important; }
   .awards-list p { overflow: visible !important; font-size: 16px !important; white-space: normal !important; }
 

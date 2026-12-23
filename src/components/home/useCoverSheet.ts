@@ -436,7 +436,8 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       }
       const ghost = hero.dataset.cover === "lift";
       if (ghost) hero.dataset.cover = "ghost";
-      if (section) popIn(section.querySelectorAll<HTMLElement>(POP_IN), 1.22);
+      // Without `overflow: clip` (Safari before 16) the page could be moved sideways to whatever lies beyond its edge.
+      if (section) popIn(section.querySelectorAll<HTMLElement>(POP_IN), CSS.supports("overflow", "clip") ? 1.22 : 1.06);
       // The wallpaper settles, and with it what the sheets show of it.
       for (const wallpaper of document.querySelectorAll(".site-backdrop, .sheet-picture > img")) {
         wallpaper.animate({ transform: ["scale(1.08)", "none"] }, { duration: closeMotion.duration + 200, easing: closeMotion.easing });
