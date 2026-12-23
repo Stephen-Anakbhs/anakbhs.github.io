@@ -18,12 +18,12 @@ import { onSiteLook, SHEET_SATURATION, sheetBlurOf } from "./siteLook";
 // Safari (and every browser on an iPhone) always composites on the graphics chip and keeps the live filter.
 
 export type SheetPicture = {
-  key: string;
+  key: number;
   url: string;
   /** Fading in over the picture before it, in step with the wallpaper (SceneBackdrop). */
   entering: boolean;
 };
-type Made = { key: string; url: string; scene: string; blur: number; scale: number };
+type Made = { url: string; scene: string; blur: number; scale: number };
 
 const WALLPAPER = { width: 2560, height: 1520 }; // every scene's (scenes.ts)
 const CROSSFADE = 760; // ms: scene-in (scene.css) and a little
@@ -40,6 +40,7 @@ let made: Made[] = []; // most recently used last
 let making = false;
 let changedAt = -Infinity; // when the scene last changed
 let fadeTimer = 0, resizeTimer = 0;
+let shownKey = 0;
 
 const listeners = new Set<() => void>();
 
@@ -55,11 +56,13 @@ const fits = (picture: Made, scene: string, blur: number, scale: number) => pict
 
 function show(next: Made | null, fade: boolean) {
   window.clearTimeout(fadeTimer);
-  const below = fade ? shown.slice(-1).map((picture) => ({ ...picture, entering: false })) : [];
-  current = next;
-  if (!next) { if (!shown.length) return; shown = LIVE; }
+  const top = shown[shown.length - 1];
+  if (!next) { current = null; if (!top) return; shown = LIVE; }
   else {
-    shown = [...below, { key: next.key, url: next.url, entering: fade }];
+    // One that is still fading in goes on doing so under the next.
+    if (!fade && current === next && top) shown = [{ ...top, entering: false }];
+    else { shownKey += 1; shown = [...(fade ? shown.slice(-3) : []), { key: shownKey, url: next.url, entering: fade }]; }
+    current = next;
     made = [...made.filter((picture) => picture !== next), next];
     if (fade) fadeTimer = window.setTimeout(() => { if (current === next) show(next, false); }, CROSSFADE);
   }
@@ -105,9 +108,10 @@ async function make(scene: Scene, blur: number, scale: number) {
       const image = new Image();
       image.src = url;
       await image.decode().catch((error: unknown) => { URL.revokeObjectURL(url); throw error; });
-      made.push({ key: url, url, scene: scene.id, blur, scale });
+      made.push({ url, scene: scene.id, blur, scale });
       while (made.length > KEPT) { // the oldest that is not on the page
         const oldest = made.findIndex(({ url }) => !shown.some((picture) => picture.url === url));
+        if (oldest < 0) break;
         URL.revokeObjectURL(made.splice(oldest, 1)[0].url);
       }
       done = true;

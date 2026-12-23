@@ -44,9 +44,13 @@ const wanted = () => getView() === "cover" && !document.hidden;
 function measure() {
   document.documentElement.style.setProperty("--visible-height", `${window.innerHeight}px`);
 }
+function rest() {
+  if (getView() === "cover" && Math.abs(window.scrollY - pageTop()) > 1) window.scrollTo({ top: pageTop(), behavior: "instant" });
+}
 measure();
-window.addEventListener("resize", measure);
-if (getView() === "cover" && pageTop()) window.scrollTo({ top: pageTop(), behavior: "instant" });
+rest();
+window.addEventListener("resize", () => { measure(); rest(); });
+window.addEventListener("scroll", rest, { passive: true }); // to "#home", say, by the browser itself
 
 let posterAsked = false;
 function fetchPoster() {

@@ -119,7 +119,7 @@ export function siteMedia(): Plugin[] {
             return sheet?.type === "asset" ? `<style>${String(sheet.source)}</style>` : link;
           })
           // Should the program itself not arrive, index.html asks the second server for it.
-          .replace(/<script type="module" crossorigin src="(\/assets\/[^"]+)">/, `<script type="module" crossorigin src="$1" data-app onerror="rgBoot()">`);
+          .replace(/<script type="module" crossorigin src="(\/assets\/[^"]+)">/, `<script type="module" crossorigin src="$1" data-app onerror="window.rgBoot?rgBoot():rgFailed=1">`);
       },
     },
   };

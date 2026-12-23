@@ -36,6 +36,9 @@ void main() {
 
 type Source = TexImageSource;
 
+/** Paints the film's present frame once more: such a canvas can be read only right after it has been painted. */
+export type FilmSurface = HTMLCanvasElement & { repaint?: () => boolean };
+
 /** A WebGL context can be taken away at any time (iOS does when a tab has been in the background). */
 function createPainter(canvas: HTMLCanvasElement, onLost: () => void) {
   const gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: "low-power" }) as WebGLRenderingContext | null;
@@ -176,6 +179,8 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       surface.dataset.liquidIgnore = "";
       box.insertBefore(surface, element);
       painter = createPainter(surface, onLost);
+      (surface as FilmSurface).repaint = () => !refused && element.readyState > 1 && element.videoWidth > 0
+        && Boolean(painter?.draw(element, element.videoWidth, element.videoHeight));
       if (painter) return true;
       surface.remove();
       surface = null;

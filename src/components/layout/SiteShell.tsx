@@ -97,6 +97,8 @@ export function SiteShell({ children }: PropsWithChildren) {
       releaseSelection();
       window.scrollTo({ top: window.scrollY, behavior: "instant" });
     };
+    // What the cover has kept for itself (useCoverSheet) moves nothing here.
+    const onWheel = (event: WheelEvent) => { if (!event.defaultPrevented) interruptScroll(); };
     const onPointerDown = (event: PointerEvent) => {
       if (event.target instanceof Element && event.target.closest(".site-header")) return;
       interruptScroll();
@@ -110,7 +112,7 @@ export function SiteShell({ children }: PropsWithChildren) {
     scheduleUpdate();
     window.addEventListener("scroll", scheduleUpdate, { passive: true });
     window.addEventListener("scrollend", releaseSelection);
-    window.addEventListener("wheel", interruptScroll, { passive: true });
+    window.addEventListener("wheel", onWheel, { passive: true });
     window.addEventListener("touchstart", interruptScroll, { passive: true });
     window.addEventListener("pointerdown", onPointerDown, { passive: true });
     window.addEventListener("keydown", onKeyDown);
@@ -124,7 +126,7 @@ export function SiteShell({ children }: PropsWithChildren) {
       refreshScrollState.current = () => {};
       window.removeEventListener("scroll", scheduleUpdate);
       window.removeEventListener("scrollend", releaseSelection);
-      window.removeEventListener("wheel", interruptScroll);
+      window.removeEventListener("wheel", onWheel);
       window.removeEventListener("touchstart", interruptScroll);
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);

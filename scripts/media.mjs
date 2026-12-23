@@ -33,7 +33,9 @@ const kb = (bytes) => `${(bytes / 1024).toFixed(0)} KB`;
 // Photographs hide compression better than figures full of thin lines and small type.
 const FIGURE = { quality: 76, effort: 8, chromaSubsampling: "4:4:4" };
 const PHOTO = { quality: 68, effort: 8, chromaSubsampling: "4:4:4" };
-const WALL = { quality: 72, effort: 7, chromaSubsampling: "4:4:4" };
+// A wallpaper keeps a quarter of the color samples, all that its WebP original has: with every one of them it looks the
+// same and takes up twice the graphics memory (15.6 MB each instead of 7.8).
+const WALL = { quality: 72, effort: 7, chromaSubsampling: "4:2:0" };
 const GRAINY_WALL = { ...WALL, quality: 62 }; // water, rock, stars, film grain: a third smaller and nothing to see
 const BLUR = { width: 36, quality: 60, soft: 1 }; // softened first: enlarged tenfold, the blocks of a small file are what one sees
 const LOGO = { width: 136, quality: 35 }; // the logo box is 136 x 88: near enough the real thing

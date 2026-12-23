@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigationType } from "react-router-dom";
 import { SiteShell } from "./components/layout/SiteShell";
+import { closeDialogs } from "./components/ui/glassMorph";
 import { reducedMotion } from "./lib/reducedMotion";
 import { getView, pageTop, setView, viewFor } from "./lib/siteView";
 import { trackPageView } from "./lib/visits";
@@ -25,9 +26,13 @@ function ScrollPosition() {
   }, []);
   useLayoutEffect(() => {
     currentKey.current = key;
+    closeDialogs();
     const samePage = previousPath.current === pathname;
     previousPath.current = pathname;
-    if (!samePage) setView(viewFor(pathname, hash));
+    if (!samePage) {
+      setView(viewFor(pathname, hash));
+      if (getView() === "cover") window.scrollTo({ top: pageTop(), behavior: "instant" });
+    }
     if (getView() === "cover" || (samePage && viewFor(pathname, hash) === "cover")) return;
     // A finished transition is already where its address says; a late scroll would undo the user's own.
     if (navigation !== "POP" && (location.state as { landed?: boolean } | null)?.landed) return;

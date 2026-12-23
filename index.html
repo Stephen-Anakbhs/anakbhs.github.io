@@ -105,19 +105,25 @@
 </main></noscript>
     <script>
       // The page as text, in place of a program that does not arrive, does not run in this browser, or has broken.
-      window.rgPlain = () => {
+      // Written so that browsers of any age can read it.
+      function rgPlain() {
         if (document.querySelector(".plain-page")) return;
-        const place = document.createElement("div");
+        var place = document.createElement("div"), note = document.getElementById("boot-note");
         place.innerHTML = document.getElementById("plain").textContent;
         place.querySelector("h1").insertAdjacentHTML("beforebegin", '<p>This is the text version. <a href="">Load the full page</a></p>');
-        document.body.append(place);
-        document.getElementById("boot-note")?.remove();
-        document.documentElement.dataset.view = "content";
-        document.dispatchEvent(new CustomEvent("rg-view-change", { detail: "content" }));
+        document.body.appendChild(place);
+        if (note) note.parentNode.removeChild(note);
+        document.documentElement.setAttribute("data-view", "content");
         scrollTo(0, 0);
-      };
-      addEventListener("error", ({ filename, message }) => {
-        if (/\/assets\//.test(filename) && !/has its program/.test(message) && !document.getElementById("root").firstChild) rgPlain();
+        document.dispatchEvent(new CustomEvent("rg-view-change", { detail: "content" }));
+      }
+      // Too old for the program (before 2021): no need to wait for it.
+      try { Function("a ??= b?.c"); } catch (error) { rgPlain(); }
+      addEventListener("error", function (event) {
+        if (!/\/assets\//.test(event.filename) || /has its program/.test(event.message) || document.getElementById("root").firstChild) return;
+        // It was cut short on its way: the other server's copy, once.
+        if (/SyntaxError/.test(event.message) && !window.rgCut && window.rgBoot) { window.rgCut = true; rgBoot(); }
+        else rgPlain();
       });
     </script>
     <script data-cover></script>
@@ -171,9 +177,9 @@
           if (asked < 2 || !failed) return ask(); // silent, not failed: the other server as well, at once
           if (!navigator.onLine) return addEventListener("online", ask, { once: true });
           timer = setTimeout(ask, Math.min(30, 2 ** (asked - 1)) * 1000);
-          if (failed > 1) compare();
         }
-        window.rgBoot = () => { failed += 1; next(); };
+        window.rgBoot = () => { failed += 1; if (asked % 2) compare(); next(); };
+        if (window.rgFailed) rgBoot(); // before there was anyone to tell
       })();
     </script>
     <noscript><img src="https://stats.renjun.one/line.png" alt="" width="1" height="1" referrerpolicy="no-referrer-when-downgrade" /></noscript>

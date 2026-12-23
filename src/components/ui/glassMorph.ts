@@ -70,7 +70,9 @@ const finished = (animations: Animation[]) => Promise.race([
   new Promise(resolve => { window.setTimeout(resolve, 2500); }),
 ]);
 
-const openDialogs = new Set<HTMLDialogElement>();
+const openDialogs = new Map<HTMLDialogElement, () => void>(); // with what closes each at once
+/** Closes whatever is open over the page, without a transition: the page itself is about to move on (Back, say). */
+export const closeDialogs = () => { for (const closeNow of [...openDialogs.values()]) closeNow(); };
 // Whether the last input was a keyboard: focus that a pointer brought about, by opening a dialog or closing one,
 // gets no ring (WebKit shows one for scripted focus), a keyboard user keeps theirs.
 let keyboardInput = false;
@@ -104,6 +106,17 @@ export function useMorphDialog(onClosed: () => void) {
   const onClosedRef = useRef(onClosed);
   onClosedRef.current = onClosed;
 
+  const closeNow = useCallback(() => {
+    const dialog = dialogRef.current;
+    const current = state.current;
+    current.running.forEach(animation => animation.cancel());
+    current.returnFocus = null;
+    if (current.origin) current.origin.style.visibility = "";
+    if (!dialog) return;
+    releaseScrollLock(dialog);
+    dialog.close();
+  }, []);
+
   const show = useCallback((origin: HTMLElement | null | undefined) => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -118,7 +131,7 @@ export function useMorphDialog(onClosed: () => void) {
           ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     }
     delete dialog.dataset.settled;
-    openDialogs.add(dialog);
+    openDialogs.set(dialog, closeNow);
     document.documentElement.classList.add("glass-dialog-open");
     if (!dialog.open) {
       try {
