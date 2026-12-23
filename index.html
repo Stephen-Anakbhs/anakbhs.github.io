@@ -236,18 +236,26 @@
     <link rel="icon" href="/favicon-192.png?v=logo6" type="image/png" sizes="192x192" />
     <script>
       // The fonts are fetched by hand (lib/fonts.ts), like the program: one that the browser is waiting for keeps its tab
-      // turning. The text font, where the system does not bring its own (Apple's do), comes right after the program.
+      // turning. The text font, where the system does not bring its own (Apple's do): on a good line it is here before
+      // anything is drawn; on others the program goes first, and tells which server to ask.
       (() => {
         const sheet = document.getElementById("fonts"), inter = [...sheet.sheet.cssRules].find((rule) => /Inter/.test(rule.cssText));
         sheet.media = "not all";
         if (/Mac OS X|iPhone|iPad/.test(navigator.userAgent)) return;
-        window.rgFont = Promise.resolve(window.rgProgram).then(async (server) => {
-          const answer = await fetch(server ? "%MEDIA_BACKUP%/%FONT_VERSION%/fonts/inter-latin.woff2" : "/fonts/inter-latin.woff2?v=%FONT_VERSION%", { cache: "force-cache" });
-          if (!answer.ok) throw 0;
-          const file = await answer.arrayBuffer();
-          if (window.rgBytes) rgBytes[server] += file.byteLength;
-          document.fonts.add(await new FontFace("Inter", file, { weight: "100 900", unicodeRange: inter.style.getPropertyValue("unicode-range") }).load());
-        });
+        const stop = new AbortController(), parts = [];
+        const bring = async (server, signal) => {
+          const { ok, body } = await fetch(server ? "%MEDIA_BACKUP%/%FONT_VERSION%/fonts/inter-latin.woff2" : "/fonts/inter-latin.woff2?v=%FONT_VERSION%", { cache: "force-cache", signal });
+          if (!ok) throw 0;
+          for (let reader = body.getReader(), part = await reader.read(); !part.done; part = await reader.read()) {
+            parts.push(part.value);
+            if (window.rgBytes) rgBytes[server] += part.value.length;
+          }
+          return new Blob(parts).arrayBuffer();
+        };
+        setTimeout(() => { if (parts.reduce((sum, { length }) => sum + length, 0) < 8000) stop.abort(); }, 500);
+        window.rgFont = bring(window.rgServer || 0, stop.signal).catch(async () => { const server = await window.rgProgram || 0; parts.length = 0; return bring(server); })
+          .then((file) => new FontFace("Inter", file, { weight: "100 900", unicodeRange: inter.style.getPropertyValue("unicode-range") }).load())
+          .then((font) => { document.fonts.add(font); });
         window.rgFont.catch(() => {}); // lib/fonts.ts fetches it, then
       })();
     </script>
