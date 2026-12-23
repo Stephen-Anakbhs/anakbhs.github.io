@@ -106,13 +106,12 @@ export function useMorphDialog(onClosed: () => void) {
   const onClosedRef = useRef(onClosed);
   onClosedRef.current = onClosed;
 
-  const closeNow = useCallback(() => {
-    const dialog = dialogRef.current;
+  // By the time a page has made way for another, its dialog is no longer in dialogRef.
+  const closeNow = useCallback((dialog: HTMLDialogElement) => {
     const current = state.current;
     current.running.forEach(animation => animation.cancel());
     current.returnFocus = null;
     if (current.origin) current.origin.style.visibility = "";
-    if (!dialog) return;
     releaseScrollLock(dialog);
     dialog.close();
   }, []);
@@ -131,7 +130,7 @@ export function useMorphDialog(onClosed: () => void) {
           ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
     }
     delete dialog.dataset.settled;
-    openDialogs.set(dialog, closeNow);
+    openDialogs.set(dialog, () => closeNow(dialog));
     document.documentElement.classList.add("glass-dialog-open");
     if (!dialog.open) {
       try {

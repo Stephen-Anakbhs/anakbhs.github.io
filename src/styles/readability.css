@@ -87,6 +87,9 @@ html[data-look="sheets"] .sheet-picture {
 .section-body:not([data-near]) > .sheet-picture > img { visibility: hidden; }
 @keyframes sheet-in { from { opacity: 0; } }
 
+@media (max-width: 920px) { /* the page's margins are 24px there */
+  html[data-look="sheets"] .section-body::before, html[data-look="sheets"] .sheet-picture { left: -14px; right: -14px; }
+}
 @media (max-width: 640px) {
   html[data-look="sheets"] .section-body::before { inset: -18px -12px; border-radius: 22px; }
   html[data-look="sheets"] .sheet-picture { inset: -18px -12px; clip-path: inset(0 round 22px); }

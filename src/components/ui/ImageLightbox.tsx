@@ -44,13 +44,14 @@ type Layout = { sheet: Box; card: Box; caption: Box; close: Box; radius: number 
 function finalLayout(natural: { width: number; height: number }, caption: HTMLElement, closeSize: number): Layout {
   const viewportWidth = document.documentElement.clientWidth;
   const viewportHeight = window.innerHeight;
-  const compact = viewportWidth < 640;
+  const compact = viewportWidth < 640 || viewportHeight < 480;
   const margin = compact ? 12 : 36;
   const pad = compact ? 10 : 16;
   const gap = compact ? 10 : 14;
   const radius = compact ? 24 : 32;
   const maxWidth = Math.min(viewportWidth - 2 * margin, 1360) - 2 * pad;
   const maxHeight = viewportHeight - 2 * margin - 2 * pad - gap;
+  const least = Math.min(maxWidth, 320); // the caption's, beside a tall picture in a low window
   const heights = new Map<number, number>();
   const captionHeight = (width: number) => {
     const cached = heights.get(width);
@@ -65,22 +66,23 @@ function finalLayout(natural: { width: number; height: number }, caption: HTMLEl
   let text = 0;
   // The caption wraps to the figure width, so settle the two together.
   for (let pass = 0; pass < 3; pass++) {
-    text = captionHeight(width);
+    text = captionHeight(Math.max(width, least));
     const scale = Math.min(maxWidth / natural.width, Math.max(48, maxHeight - text) / natural.height, 2);
     width = natural.width * scale;
     height = natural.height * scale;
   }
-  text = captionHeight(width);
-  const sheetWidth = width + 2 * pad;
+  const column = Math.max(width, least);
+  text = captionHeight(column);
+  const sheetWidth = column + 2 * pad;
   const sheetHeight = pad + height + gap + text + pad;
   const sheet = { x: (viewportWidth - sheetWidth) / 2, y: Math.max(margin, (viewportHeight - sheetHeight) / 2), width: sheetWidth, height: sheetHeight };
-  const card = { x: sheet.x + pad, y: sheet.y + pad, width, height };
+  const card = { x: sheet.x + pad + (column - width) / 2, y: sheet.y + pad, width, height };
   // Small screens float the close button above the sheet so it never covers a short figure.
   const above = compact && sheet.y >= closeSize + 16;
   const close = above
     ? { x: sheet.x + sheet.width - closeSize, y: sheet.y - closeSize - 10, width: closeSize, height: closeSize }
     : { x: card.x + card.width - closeSize - 10, y: card.y + 10, width: closeSize, height: closeSize };
-  return { sheet, card, caption: { x: card.x, y: card.y + height + gap, width, height: text }, close, radius };
+  return { sheet, card, caption: { x: sheet.x + pad, y: card.y + height + gap, width: column, height: text }, close, radius };
 }
 
 const place = (element: HTMLElement, box: Box) => {

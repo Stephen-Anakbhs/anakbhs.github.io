@@ -91,6 +91,7 @@ export function App() {
       <VisitTracker />
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/index.html" element={<Navigate to="/" replace />} />
         <Route path="/about" element={<Navigate to="/#about" replace />} />
         <Route path="/research" element={<Navigate to="/publications" replace />} />
         <Route path="/publications" element={<ResearchPage />} />
