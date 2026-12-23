@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import liquidGL from "liquid-gl";
 import { afterFirstFrame, cover } from "../../lib/cover";
 import type { FilmSurface } from "../ui/TransparentVideo";
+import { alignHeadings, holdHeadings } from "../ui/liquidHeading";
 import { closeDialogs, closeMotion, openMotion, reducedMotion } from "../ui/glassMorph";
 import { getView, isCoverHash, onViewChange, pageTop, setView } from "../../lib/siteView";
 import { fault } from "../../lib/trouble";
@@ -354,15 +355,17 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       const centerX = window.innerWidth / 2;
       const centerY = window.innerHeight / 2;
       const reach = Math.hypot(centerX, centerY);
+      const arrivals: Animation[] = [];
       for (const item of items) {
         const box = item.getBoundingClientRect();
         if (box.bottom < 0 || box.top > window.innerHeight) continue;
         const origin = `${centerX - box.left}px ${centerY - box.top}px`;
         const delay = (Math.hypot(box.left + box.width / 2 - centerX, box.top + box.height / 2 - centerY) / reach) * 80;
-        item.animate({ transform: [`scale(${scale})`, "none"], transformOrigin: [origin, origin] },
-          { duration: openMotion.duration, easing: openMotion.easing, delay, fill: "backwards" });
+        arrivals.push(item.animate({ transform: [`scale(${scale})`, "none"], transformOrigin: [origin, origin] },
+          { duration: openMotion.duration, easing: openMotion.easing, delay, fill: "backwards" }));
         item.animate({ opacity: [0, 1] }, { duration: 240, easing: settle, delay, fill: "backwards" });
       }
+      return arrivals;
     };
     // Scroll anchoring would chase the transformed elements (WebKit) and drift the page.
     const holdAnchor = () => {
@@ -420,6 +423,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       const asked = currentHash !== startHash && !isCoverHash(currentHash) ? document.getElementById(currentHash.slice(1)) : null;
       const section = asked ?? document.getElementById(target ?? "about");
       section?.scrollIntoView({ block: "start", behavior: "instant" });
+      alignHeadings();
       const focused = document.activeElement;
       if (!focused || focused === document.body || hero.contains(focused)) document.getElementById("main-content")?.focus({ preventScroll: true });
       reset();
@@ -440,11 +444,12 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       const ghost = hero.dataset.cover === "lift";
       if (ghost) hero.dataset.cover = "ghost";
       // Without `overflow: clip` (Safari before 16) the page could be moved sideways to whatever lies beyond its edge.
-      if (section) popIn(section.querySelectorAll<HTMLElement>(POP_IN), CSS.supports("overflow", "clip") ? 1.22 : 1.06);
+      const arrivals = section ? popIn(section.querySelectorAll<HTMLElement>(POP_IN), CSS.supports("overflow", "clip") ? 1.22 : 1.06) : [];
       // The wallpaper settles, and with it what the sheets show of it.
       for (const wallpaper of document.querySelectorAll(".site-backdrop, .sheet-picture > img")) {
-        wallpaper.animate({ transform: ["scale(1.08)", "none"] }, { duration: closeMotion.duration + 200, easing: closeMotion.easing });
+        arrivals.push(wallpaper.animate({ transform: ["scale(1.08)", "none"] }, { duration: closeMotion.duration + 200, easing: closeMotion.easing }));
       }
+      holdHeadings(arrivals);
       if (ghost) fadeOut(canvas, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(1.04)" }], finished);
       else finished();
     };
@@ -594,9 +599,11 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       drag = { id: point.identifier, touch: true, mode: next, x: point.clientX, y: point.clientY, base: regrab ? offset : 0, travel: 0 };
       if (regrab) { phase = "drag"; samples = []; }
     };
+    /** The page shall not scroll with it; where it is scrolling already, the browser cannot be stopped and says so. */
+    const keep = (event: TouchEvent) => { if (event.cancelable) event.preventDefault(); };
     const onTouchMove = (event: TouchEvent) => {
       // Nothing scrolls under the cover.
-      if (getView() === "cover" && event.touches.length === 1 && event.cancelable && !enlarged()) event.preventDefault();
+      if (getView() === "cover" && event.touches.length === 1 && !enlarged()) keep(event);
       if (!drag?.touch) return;
       const point = Array.from(event.changedTouches).find((item) => item.identifier === drag?.id);
       if (!point) return;
@@ -610,14 +617,14 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
         const direction = drag.mode;
         const href = direction === "lift" ? TO_CONTENT : TO_COVER;
         if (reducedMotion()) {
-          if (travel > 40) { drag = null; event.preventDefault(); turn(direction, null, href); }
+          if (travel > 40) { drag = null; keep(event); turn(direction, null, href); }
           return;
         }
         aim(direction, null, href);
         begin();
         phase = "drag";
       }
-      event.preventDefault();
+      keep(event);
       drag.travel = travel;
       follow(drag.base + travel, event.timeStamp);
     };
