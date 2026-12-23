@@ -83,7 +83,12 @@ if (typeof window !== "undefined") {
 const withoutRing = (element: HTMLElement) => {
   if (keyboardInput) return;
   element.dataset.quietFocus = "";
-  element.addEventListener("blur", () => { delete element.dataset.quietFocus; }, { once: true });
+  const left = () => {
+    if (document.activeElement === element) return; // only the window was: the focus is back here afterwards
+    delete element.dataset.quietFocus;
+    element.removeEventListener("blur", left);
+  };
+  element.addEventListener("blur", left);
 };
 const releaseScrollLock = (dialog: HTMLDialogElement) => {
   if (!openDialogs.delete(dialog)) return;
@@ -184,13 +189,20 @@ export function useMorphDialog(onClosed: () => void) {
     const target = current.returnFocus;
     state.current = { closing: false, running: [] };
     onClosedRef.current();
-    // Native dialog focus cleanup and React's close update must finish first.
+    // Native dialog focus cleanup and React's close update must finish first. The glass around the source comes back by a
+    // transition, hidden still in its first frame, and what is hidden takes no focus: then it is offered again.
     cancelAnimationFrame(focusFrame.current);
-    focusFrame.current = requestAnimationFrame(() => {
-      if (!target?.isConnected || dialogRef.current?.open) return;
-      withoutRing(target);
-      target.focus({ preventScroll: true });
-    });
+    const giveBack = (tries: number) => {
+      focusFrame.current = requestAnimationFrame(() => {
+        if (!target?.isConnected || dialogRef.current?.open) return;
+        withoutRing(target);
+        target.focus({ preventScroll: true });
+        if (document.activeElement === target) return;
+        delete target.dataset.quietFocus;
+        if (tries) giveBack(tries - 1);
+      });
+    };
+    giveBack(4);
   }, []);
 
   useEffect(() => {

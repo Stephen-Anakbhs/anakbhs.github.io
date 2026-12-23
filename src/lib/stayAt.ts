@@ -14,21 +14,27 @@ export const leaveSection = () => leave();
 export function stayAt(section: Element) {
   leave();
   const place = () => section.getBoundingClientRect().top + window.scrollY; // in the document
-  let at = place(), y = window.scrollY;
+  const end = () => document.documentElement.scrollHeight - window.innerHeight - pageTail(); // where the page's end rests
+  let at = 0, y = 0;
+  const arrive = () => {
+    // Past its end the page would only come back from there, a moment later (keepPageAtRest).
+    if (pageTail() && window.scrollY > end() + 1) window.scrollTo({ top: Math.max(pageTop(), end()), behavior: "instant" });
+    at = place();
+    y = window.scrollY;
+  };
+  arrive();
   const look = () => {
     if (!section.isConnected) return leave();
     const now = place();
     if (Math.abs(now - at) >= 1) {
       section.scrollIntoView({ block: "start", behavior: "instant" });
-      at = place();
-      y = window.scrollY;
+      arrive();
     } else if (Math.abs(window.scrollY - y) > 2) {
       // Thrown to its very top by an iPhone that has just loaded it, the page is about to come back (App.tsx).
       if (window.scrollY < pageTop() / 2 && y > pageTop() * 2) return;
-      // The page has become shorter than that, or comes back to where its end rests (keepPageAtRest).
-      const end = document.documentElement.scrollHeight - window.innerHeight - pageTail();
-      if (y > end && window.scrollY < y && window.scrollY >= end - 2) return;
-      leave();
+      // The page has become shorter than that, and is on its way to where its end rests now.
+      if (y > end() && window.scrollY < y && window.scrollY >= end() - 2) y = window.scrollY;
+      else leave();
     }
   };
   const onInput = (event: Event) => { if (!event.defaultPrevented) leave(); }; // not the wheel that lifted the cover

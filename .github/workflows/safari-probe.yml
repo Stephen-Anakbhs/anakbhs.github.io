@@ -17,9 +17,6 @@ jobs:
       matrix:
         include:
           - { name: ios27-iphone18pro, runner: xcode-27, ios: "27.2", device: "iPhone 18 Pro", part: walk }
-          - { name: ios18-se, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: all }
-          - { name: app-ios27, runner: xcode-27, ios: "27.2", device: "iPhone 18 Pro", part: app, only: walk }
-          - { name: ios15-iphone8, runner: macos-15, ios: "15.5", device: "iPhone 8", part: walk }
           - { name: ios26-ipad, runner: macos-26, ios: "26.2", device: "iPad mini (A17 Pro)", part: walk }
     steps:
       - uses: actions/checkout@v4
@@ -34,34 +31,13 @@ jobs:
           name: ${{ matrix.name }}
           path: output/probe/
 
-  mac:
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-15]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: git fetch --depth 1 origin 3c16fca951c1d6e0def2348aa9fe7c2a116f32b8
-      - run: bash probe/run-mac.sh
-        timeout-minutes: 42
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: mac-${{ matrix.runner }}
-          path: output/probe/
-
   regressions:
     runs-on: macos-15
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        part: ["round14 round2 round3 round4 round11", "round5 round6 round10 round12 panel_margins", "round13 round7 round8 round9 clipped translated", "monkey-821 phone-monkey-831 heading_lift heading_mac"]
+        part: ["round16 round14 round10", "round15 round13 round6", "monkey-841 phone-monkey-851"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

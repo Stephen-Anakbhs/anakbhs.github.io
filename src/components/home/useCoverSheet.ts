@@ -477,6 +477,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     };
     // The address changed on its own (Back, Forward, a typed fragment): the page follows it.
     const followAddress = (next: string) => {
+      if (next !== currentHash) pendingLink = null; // later than the link
       currentHash = next;
       if (phase !== "idle" || isCoverHash(next) === (getView() === "cover")) return;
       closeDialogs();
@@ -694,11 +695,11 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       const down = event.key === "PageDown" || event.key === "ArrowDown" || event.key === "End" || (event.key === " " && !event.shiftKey);
       const up = event.key === "PageUp" || event.key === "ArrowUp" || event.key === "Home" || (event.key === " " && event.shiftKey);
       if (!down && !up) return;
+      if (!event.repeat) turner = "";
       // Nothing scrolls under the sheet, and a key held on after the turn does not carry the page past its target.
       const turning = phase !== "idle" && !(phase === "finish" && mode === "lift");
       if (turning || (event.repeat && event.key === turner)) { event.preventDefault(); return; }
       if (event.repeat || phase !== "idle") return;
-      turner = "";
       if (down && ready()) {
         event.preventDefault();
         turner = event.key;
@@ -734,7 +735,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
         event.preventDefault();
         event.stopPropagation();
         pendingLink = null;
-        if (phase === "commit" && mode === "lift" && id !== "home") { target = id; push = `/#${id}`; } // not there yet: it lands on this one
+        if (phase === "commit" && mode === "lift" && id !== "home") { target = id; push = `/#${id}`; startHash = currentHash; } // not there yet: it lands on this one
         else pendingLink = id;
         document.dispatchEvent(new CustomEvent("rg-section-select", { detail: id }));
         return;

@@ -71,7 +71,7 @@ export function SiteShell({ children }: PropsWithChildren) {
         const target = location.pathname === "/" && pending !== "home" ? document.getElementById(pending) : null;
         if (pending === "home") {
           if (cover) pendingSection.current = null;
-        } else if (target) {
+        } else if (target && !cover) {
           const margin = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
           const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
           const targetY = Math.max(0, Math.min(maxY, target.getBoundingClientRect().top + y - margin));

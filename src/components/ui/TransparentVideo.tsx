@@ -145,6 +145,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     const fills = !playsInPage(); // it would take the whole screen: never play()
     let refused = fills; // the browser will not play it by itself
     let unreadable = false;
+    let bare = false; // the browser gives nothing to draw on, for now
     let tries = 0; // to get a surface, since the last one
     let announced = false;
     let lastSeen = -1;
@@ -161,13 +162,19 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       announced = false;
       setPlaying(false);
     };
+    /** Takes the canvas away with what was drawn last, once the poster is there: the two would show through each other. */
+    const clear = () => {
+      const old = { painter, surface };
+      painter = surface = null;
+      window.setTimeout(() => { old.painter?.release(); old.surface?.remove(); }, 320);
+    };
     // A context that is not given back after a while is gone for good: the film gets another canvas.
     const onLost = () => {
       giveUp();
-      window.setTimeout(() => { if (!disposed && onScreen()) prepareSurface(); }, 3000);
+      window.setTimeout(() => { if (!disposed && !bare && onScreen()) prepareSurface(); }, 3000);
     };
     const onScreen = () => inView && activeNow.current && !document.hidden && getView() === "content";
-    const wanted = () => onScreen() && !refused && !unreadable;
+    const wanted = () => onScreen() && !refused && !unreadable && !bare;
 
     // A canvas keeps its WebGL context for life and the page may only hold a few at once, so each film gets its
     // own canvas when it is about to play and gives the context back when it goes.
@@ -186,15 +193,18 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       if (painter) { tries = 0; return true; }
       surface.remove();
       surface = null;
-      unreadable = true;
+      bare = true;
+      decoding?.abort();
+      decoding = null;
+      film.sync(); // it rests until there is one
       // After a graphics driver has started anew, a browser may give no page a context for a while.
-      if (tries < 5) window.setTimeout(() => { if (!disposed) { unreadable = false; sync(); } }, 3000 * 2 ** tries++);
+      if (tries < 5) window.setTimeout(() => { if (!disposed) { bare = false; sync(); } }, 3000 * 2 ** tries++);
       return false;
     };
 
     // Native playback was refused: decode the frames ourselves, or keep the poster.
     const fallBack = () => {
-      if (decoding || disposed || unreadable || typeof VideoDecoder === "undefined" || !prepareSurface()) return;
+      if (decoding || disposed || unreadable || bare || typeof VideoDecoder === "undefined" || !prepareSurface()) return;
       const controller = decoding = new AbortController();
       void playDecodedFrames([src, light], controller.signal, resumeAt, (decoded, end) => {
         resumeAt = end;
@@ -203,6 +213,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
         if (controller.signal.aborted) return;
         unreadable = true;
         giveUp();
+        clear();
       });
     };
     const refuse = () => {
@@ -212,6 +223,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       if (element.currentTime) resumeAt = element.currentTime; // it goes on from there
       if (onScreen()) fallBack();
       if (decoding) { element.removeAttribute("src"); element.load(); } // the film is fetched by hand from here on
+      else { giveUp(); clear(); }
     };
     // WeChat plays a film only from inside its own callback.
     let bridgeAsked = false;
@@ -296,14 +308,14 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
         decoding?.abort();
         decoding = null;
       }
-      if (close && activeNow.current && getView() === "content" && !refused && !unreadable) film.open();
+      if (close && activeNow.current && getView() === "content" && !refused && !unreadable && !bare) film.open();
       film.sync();
       if (refused && onScreen()) fallBack();
     };
     syncRef.current = sync;
     // A touch may be all the browser was waiting for.
     const onTouch = () => {
-      if (!refused || fills || decoding || unreadable || !onScreen()) return;
+      if (!refused || fills || decoding || unreadable || bare || !onScreen()) return;
       refused = false;
       film.sync();
     };

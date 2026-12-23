@@ -31,7 +31,8 @@ export function Hero() {
     hero.hidden = false;
     return () => { hero.hidden = true; };
   }, []);
-  useCoverSheet(heroRef, sheetRef, hash, (href, landed) => navigate(href, landed ? { state: { landed } } : undefined));
+  useCoverSheet(heroRef, sheetRef, hash, (href, landed) =>
+    navigate(href, { replace: href === location.pathname + location.hash, state: landed ? { landed } : undefined }));
 
   return createPortal(
     <>
