@@ -560,7 +560,7 @@ const liquidGL = (() => {
 
     // Chromium keeps every picture it has had from a data: address, and with a drawing its whole document, a third of a
     // megabyte: one more set of them for each change of colors. One made of a file in memory goes when it is replaced.
-    const FILES = /\b(?:Chrome|Chromium)\//.test(navigator.userAgent);
+    const FILES = /(?:Chrome|Chromium)\//.test(navigator.userAgent);
     function loadDrawing(svg) {
       if (!FILES) {
         return loadImage(
