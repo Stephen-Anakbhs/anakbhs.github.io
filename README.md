@@ -50,16 +50,30 @@ them (`src/lib/pictures.ts`, `src/lib/delivery.ts`): asked again on a silent or 
 connection, from a second server if the first does not answer, checked against their digest,
 and kept in the browser for the next visit. Until a picture is here its stand-in is shown.
 
+After adding or replacing a film (one track, `ffmpeg -an -movflags +faststart`), run
+
+    node scripts/film-chunks.mjs public/media/<film>.mp4
+
+It encodes nothing anew. It lays the pictures out in chunks of half a second, without which an
+iPhone on a slow line sits on seconds of film before it plays them. The build warns if this
+was forgotten.
+
 The second server is a copy of the published files on Cloudflare Pages
 (`renjun-media.pages.dev`, `cloudflare/media-backup/`). **After every release** build the same
 commit and run `npm run backup`: without it the second server still answers, by fetching the
-new files from the site itself, but cannot stand in for a site that is down.
+new files from the site itself, but cannot stand in for a site that is down. The names of the
+program's files depend on the line ends of the sources, so the script refuses a checkout with
+Windows ones (`.gitattributes` keeps them out).
+
+A release takes the program that was live until then along beside the new one
+(`scripts/keep-live-program.mjs`, run by `pages.yml`), for pages opened just before it. A page
+older than that loads itself anew.
 
 ## When Something Is Missing
 
 The page holds without its program: `scripts/plain-page.ts` writes everything it says into
 `index.html` as plain text, for visitors without scripts and wherever the program does not
-arrive or cannot run. A part that breaks takes only itself away (`src/components/ui/Boundary.tsx`)
+arrive or cannot run (browsers from before 2021 get it at once). A part that breaks takes only itself away (`src/components/ui/Boundary.tsx`)
 and is reported with the visit (`src/lib/trouble.ts`). Printing has a sheet of its own
 (`src/styles/print.css`).
 

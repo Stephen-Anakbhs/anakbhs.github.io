@@ -11,8 +11,9 @@
 import { backup } from "virtual:site-media";
 import { report } from "./trouble";
 
-/** `version` is the beginning of its SHA-256, `bytes` the size of the whole file ("" and 0: not known). */
-export type Wanted = { path: string; version: string; bytes: number };
+/** `version` is the beginning of its SHA-256, `bytes` the size of the whole file ("" and 0: not known). `spoiled`: so many
+ * copies of it have turned out to be no good; the next one is asked of the other server. */
+export type Wanted = { path: string; version: string; bytes: number; spoiled?: number };
 export type Delivered = { blob: Blob; /** The file this page was built with, to the byte. */ exact: boolean };
 
 export const here = ({ path, version }: Wanted) => (version ? `${path}?v=${version}` : path);
@@ -139,7 +140,7 @@ async function whole(file: Blob) {
  * silent. The first to finish wins. It fails with whatever whole file there was, if it was only not the right one. */
 function round(file: Wanted, held: Held, tries: number, rest: Rest, waiting?: () => void) {
   return new Promise<Held>((resolve, reject) => {
-    const order = [first, 1 - first];
+    const order = (file.spoiled ?? 0) % 2 ? [1 - first, first] : [first, 1 - first];
     const requests: { stop: () => void }[] = [];
     let open = 0, over = false;
     let odd: Held | undefined;
@@ -163,7 +164,7 @@ function round(file: Wanted, held: Held, tries: number, rest: Rest, waiting?: ()
         last = lastByte = performance.now();
       };
       const again = tries + (turn >> 1);
-      take(server.address(file), file, held, { signal: controller.signal, cache: again ? "reload" : "default", credentials: server.credentials[again % 2] }, heard, rest).then(async (got) => {
+      take(server.address(file), file, held, { signal: controller.signal, cache: again || file.spoiled ? "reload" : "default", credentials: server.credentials[again % 2] }, heard, rest).then(async (got) => {
         if (!await genuine(file, got)) throw odd = got;
         if (over) return;
         end();

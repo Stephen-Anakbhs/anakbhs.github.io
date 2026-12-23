@@ -153,7 +153,7 @@ textarea {
   --navigation-edge: max(44px, calc((100vw - 1320px) / 2), env(safe-area-inset-right));
   --navigation-start: var(--navigation-edge);
   --navigation-top: 20px;
-  --navigation-brand-reserve: 132px;
+  --navigation-brand-reserve: 104px; /* the name and the space around it */
   display: contents;
   pointer-events: none;
 }
@@ -197,10 +197,16 @@ textarea {
 .site-header .header-toggle { right: var(--navigation-edge); }
 .site-header .header-navigation { right: calc(var(--navigation-edge) + var(--navigation-height) + 12px); }
 @media (min-width: 641px) {
-  /* Inner pages show the brand on the left; the equal segments give way before overlapping it. */
-  .brand ~ .nav-reveal .header-navigation {
-    max-width: calc(100% - var(--navigation-start) - var(--navigation-edge) - var(--navigation-height) - 12px - var(--navigation-brand-reserve));
+  /* The equal segments give way before they reach the scene button (scene.css) or, on inner pages, the brand after it. */
+  .site-header .header-navigation {
+    max-width: calc(100% - var(--navigation-start) - var(--navigation-edge) - 2 * (var(--navigation-height) + 12px));
   }
+  .site-header .brand ~ .nav-reveal .header-navigation {
+    max-width: calc(100% - var(--navigation-start) - var(--navigation-edge) - 2 * (var(--navigation-height) + 12px) - var(--navigation-brand-reserve));
+  }
+}
+@media (min-width: 641px) and (max-width: 720px) {
+  .nav-links a { padding-inline: 9px; }
 }
 .site-header :is(.header-navigation, .header-toggle)[data-glass-enabled="true"] {
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));

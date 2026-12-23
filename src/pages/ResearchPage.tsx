@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { PublicationList } from "../components/research/PublicationList";
 import { GlassSurface } from "../components/ui/GlassSurface";
+import { SectionBody } from "../components/ui/SectionBody";
 import { SectionHeading } from "../components/ui/SectionHeading";
 import { site } from "../content/site";
 
@@ -18,7 +19,7 @@ export function ResearchPage() {
             </GlassSurface>
           </div>
           <SectionHeading title="Publications" level={1} />
-          <PublicationList publications={site.publications} headingLevel={2} />
+          <SectionBody><PublicationList publications={site.publications} headingLevel={2} /></SectionBody>
         </div>
       </section>
     </main>

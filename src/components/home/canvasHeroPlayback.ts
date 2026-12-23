@@ -13,7 +13,12 @@ class SlowLine extends LineError {}
 const SILENT = 6000; // ms without a byte after which the line counts as lost
 const BEHIND = 2500; // ms spent waiting for frames that call for the light version
 let workerAt = workerUrl; // this site's own, or a copy fetched by hand once that one has failed
-const fetchWorker = async () => { workerAt = URL.createObjectURL((await deliver({ path: workerUrl, version: '', bytes: 0 })).blob); };
+let copies = 0; // fetched by hand
+let fetching: Promise<void> | undefined;
+const fetchWorker = () => fetching ??= (async () => {
+  workerAt = URL.createObjectURL((await deliver({ path: workerUrl, version: '', bytes: 0, spoiled: copies })).blob);
+  copies += 1;
+})().finally(() => { fetching = undefined; });
 
 /** Decode ahead off-thread, then hand over each original frame on its media timestamp. A line that fails or falls
  * silent is not the end of it: it goes on from the frame it had reached, by turns from the two servers. */
@@ -121,7 +126,10 @@ async function playFrom(src: string, signal: AbortSignal, start: number, present
     for (const item of queue) item.frame.close();
     worker.onmessage = null;
     worker.onerror = null;
-    if (failure && !alive && workerAt === workerUrl && !signal.aborted) await fetchWorker(); // failed, or never arrived
+    if (failure && !alive && !signal.aborted) { // it failed, or never arrived
+      if (copies > 3) throw new Error('The decoder does not run here');
+      await fetchWorker();
+    }
   }
 }
 

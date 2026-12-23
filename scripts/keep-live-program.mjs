@@ -11,7 +11,7 @@ const read = async (path) => {
 };
 /** Everything this text names, and what that names in turn. */
 async function take(text) {
-  for (const name of new Set(text.match(/(?<=\bassets\/)[\w-]+\.(?:js|css)\b/g))) {
+  for (const name of new Set(text.match(/(?<=\bassets\/|["'`]\.\/)[\w-]+\.(?:js|css)\b/g))) {
     const file = `dist/assets/${name}`;
     if (existsSync(file)) continue;
     const content = await read(`/assets/${name}`);

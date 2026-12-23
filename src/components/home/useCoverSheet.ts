@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import liquidGL from "liquid-gl";
 import { afterFirstFrame, cover } from "../../lib/cover";
-import { closeMotion, openMotion, reducedMotion } from "../ui/glassMorph";
+import type { FilmSurface } from "../ui/TransparentVideo";
+import { closeDialogs, closeMotion, openMotion, reducedMotion } from "../ui/glassMorph";
 import { getView, isCoverHash, onViewChange, pageTop, setView } from "../../lib/siteView";
 import { fault } from "../../lib/trouble";
 import { coverBox, createCoverRenderer, releaseCoverRenderer, type CoverRenderer, type CoverSource } from "./coverSheetRenderer";
@@ -167,7 +168,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
         return null;
       }
       drawStandIns(page, scale);
-      snapshot = { canvas: page, key };
+      snapshot = drawFilms(page, scale) ? null : { canvas: page, key };
       return page;
     };
     // Glass lettering as solid lettering in its glass color, masked icons as their image in ink.
@@ -215,6 +216,32 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
         context.drawImage(tinted, rect.left, rect.top, rect.width, rect.height);
       }
       context.setTransform(1, 0, 0, 1, 0, 0);
+    };
+
+    // Each film as it is at this moment, or its poster; whether there is any.
+    const drawFilms = (page: HTMLCanvasElement, scale: number) => {
+      const context = page.getContext("2d");
+      let any = false;
+      for (const film of document.querySelectorAll<HTMLElement>('main .transparent-video[data-playing="true"]')) {
+        const box = film.getBoundingClientRect();
+        if (!context || box.bottom < 0 || box.top > window.innerHeight) continue;
+        any = true;
+        const surface = film.querySelector<FilmSurface>(".transparent-video-canvas");
+        const poster = film.querySelector("img");
+        let picture: HTMLCanvasElement | HTMLImageElement | null = poster;
+        try { if (surface?.repaint?.()) picture = surface; } catch { /* the poster, then */ }
+        const [width, height] = picture instanceof HTMLImageElement ? [picture.naturalWidth, picture.naturalHeight] : [picture?.width ?? 0, picture?.height ?? 0];
+        if (!picture || !width) continue;
+        const fit = (getComputedStyle(picture).objectFit === "cover" ? Math.max : Math.min)(box.width / width, box.height / height);
+        context.save();
+        context.setTransform(scale, 0, 0, scale, 0, 0);
+        context.beginPath();
+        context.rect(box.left, box.top, box.width, box.height);
+        context.clip();
+        context.drawImage(picture, box.left + (box.width - width * fit) / 2, box.top + (box.height - height * fit) / 2, width * fit, height * fit);
+        context.restore();
+      }
+      return any;
     };
 
     const begin = () => {
@@ -271,7 +298,8 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       const glass = smooth(clamp(offset / GLASS_IN));
       const clearing = smooth(clamp(offset / CLEAR_IN));
       if (mode === "return") {
-        if (returnLive && returnRenderer?.draw(offset, glass, 1)) {
+        // The page leaves when the sheet is all the way down: by then the sheet shows its picture of it.
+        if (returnLive && returnRenderer?.draw(offset, glass, 1, 1 - smooth(clamp((offset / height - 0.78) / 0.2)))) {
           sheet.dataset.active = "";
           return;
         }
@@ -416,7 +444,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     const followAddress = (next: string) => {
       currentHash = next;
       if (phase !== "idle" || isCoverHash(next) === (getView() === "cover")) return;
-      for (const dialog of document.querySelectorAll<HTMLDialogElement>("dialog[open]")) dialog.close();
+      closeDialogs();
       if (isCoverHash(next)) turn("return", null, null);
       else turn("lift", next.slice(1), null);
     };
@@ -672,21 +700,22 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       syncInput();
     };
     const onImageLoad = (event: Event) => {
-      if (event.target instanceof HTMLImageElement && event.target.closest("main") && !event.target.closest(".sheet-picture")) snapshot = null;
+      if (event.target instanceof HTMLImageElement && event.target.closest("main, .site-backdrop") && !event.target.closest(".sheet-picture")) snapshot = null;
     };
 
     // Wheel and touch-move listeners that can cancel scrolling make every scroll wait for the
     // main thread, so they are only on while there is something to respond to: on the cover, at
-    // the top of the content, or during a gesture.
+    // the top of the content, during a gesture, or while the wheel that lifted the cover may still be turning (a link
+    // pressed meanwhile scrolls the page, and nothing shall stop it).
     const syncInput = () => {
-      const wanted = phase !== "idle" || getView() === "cover" || atPageTop();
+      const wanted = phase !== "idle" || getView() === "cover" || atPageTop() || (swallowSign !== 0 && performance.now() < swallowEnd);
       if (wanted === listening) return;
       listening = wanted;
       if (wanted) {
-        window.addEventListener("wheel", onWheel, { passive: false });
+        window.addEventListener("wheel", onWheel, { passive: false, capture: true }); // before SiteShell hears of it
         window.addEventListener("touchmove", onTouchMove, { passive: false });
       } else {
-        window.removeEventListener("wheel", onWheel);
+        window.removeEventListener("wheel", onWheel, true);
         window.removeEventListener("touchmove", onTouchMove);
       }
     };
@@ -721,7 +750,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       window.clearTimeout(anchorTimer);
       cancelAnimationFrame(frame);
       window.removeEventListener("wheel", onWheelPassive);
-      window.removeEventListener("wheel", onWheel);
+      window.removeEventListener("wheel", onWheel, true);
       window.removeEventListener("touchstart", onTouchStart);
       window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("touchend", onTouchEnd);
