@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>The plainest canvas pages there are</title>
+<style>body { margin: 0; font: 16px sans-serif; background: #dde; } canvas { width: 240px; height: 135px; }</style>
+<h1></h1>
+<div id="stage"></div>
+<script>
+// Nothing of the site, no film, one thing at a time, as any page does it: does this machine's Safari get through it?
+const query = new URLSearchParams(location.search), at = Number(query.get("at") || 0), turn = Number(query.get("turn") || 1), place = query.get("place") || "Safari";
+const log = (text) => fetch(`/log?${encodeURIComponent(`${place} ${text}`)}`, { method: "POST" }).catch(() => {});
+const paper = (options) => { const canvas = Object.assign(document.createElement("canvas"), { width: 640, height: 360 }), context = canvas.getContext("2d", options); context.fillStyle = "teal"; context.fillRect(0, 0, 99, 99); return { canvas, context }; };
+let gl, surface;
+const glass = () => { if (!gl) { surface = Object.assign(document.createElement("canvas"), { width: 640, height: 360 }); document.getElementById("stage").append(surface); gl = surface.getContext("webgl"); } gl.clearColor(Math.random(), 0.5, 0.5, 1); gl.clear(gl.COLOR_BUFFER_BIT); return surface; };
+const VARIANTS = {
+  "nothing": () => {},
+  "2d drawn on 2d": () => paper().context.drawImage(paper().canvas, 0, 0),
+  "webgl drawn on 2d": () => paper().context.drawImage(glass(), 0, 0),
+  "2d given to webgl": () => { glass(); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paper().canvas); },
+  "webgl readPixels": () => { glass(); gl.readPixels(0, 0, 9, 9, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(324)); },
+  "2d getImageData": () => paper().context.getImageData(0, 0, 9, 9),
+  "2d getImageData, willReadFrequently": () => paper({ willReadFrequently: true }).context.getImageData(0, 0, 9, 9),
+  "2d toDataURL": () => paper().canvas.toDataURL(),
+};
+const names = Object.keys(VARIANTS), name = names[at], work = VARIANTS[name];
+document.querySelector("h1").textContent = `${turn}: ${name}`;
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+(async () => {
+  log(`begin ${turn} | ${name}`);
+  await pause(1200);
+  const took = [];
+  for (let i = 0; i < 8; i += 1) { const from = performance.now(); work(); took.push(Math.round(performance.now() - from)); if (took[i] > 400) log(`still ${turn} | ${name}: ${took[i]} ms in round ${i + 1}`); await pause(350); }
+  await log(`end ${turn} | ${name}: ${took.join(" ")} ms`);
+  const next = (at + 1) % names.length;
+  if (next || turn < 2) location.search = `?turn=${next ? turn : turn + 1}&at=${next}&place=${place}`; else log("done");
+})();
+</script>
+</html>
