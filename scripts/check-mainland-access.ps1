@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $origin = 'https://renjun.one'
 $html = (Invoke-WebRequest "$origin/" -TimeoutSec 25).Content
-$js = [regex]::Match($html, 'src="(/assets/index-[^"]+\.js)"').Groups[1].Value
+$js = [regex]::Match($html, '"(/assets/index-[^"]+\.js)"').Groups[1].Value
 if (-not $js) { throw 'Could not locate the deployed entry script' }
 $checks = @(
   @{name='http-home';protocol='HTTP';path='/'},
