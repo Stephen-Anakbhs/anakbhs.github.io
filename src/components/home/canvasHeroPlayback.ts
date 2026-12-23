@@ -6,17 +6,18 @@ import { giveWay } from '../../lib/pictures';
 
 type Present = (frame: VideoFrame, endTime: number, item: HeroFrameMessage, drawMs: number) => void;
 /** Whether frames are wanted before the film can go on, when they last were on a line that has been too slow for it once
- * (0: never), and when a byte or a frame last came. */
+ * (0: never), and when a byte last came. */
 type Supply = { short: boolean; slow: number; heard: number };
 
 /** The line's fault, not the film's: worth another try. */
 class LineError extends Error {}
-/** The line is alive, but slower than the film. */
+/** The line is alive, but slower than the film; or this device is, and a smaller film helps it just as well. */
 class SlowLine extends LineError {}
 
 const SILENT = 6000; // ms without a byte after which the line counts as lost
 const BEHIND = 2500; // ms spent waiting for frames that call for the light version
 const BEHIND_AT_FIRST = 5000; // the same before the first one, with everything else still on its way
+const FORGIVEN = 20; // a wait no longer counts after so many times as long without one
 let workerAt = workerUrl; // this site's own, or a copy fetched by hand once that one has failed
 let copies = 0; // fetched by hand
 let fetching: Promise<void> | undefined;
@@ -70,8 +71,7 @@ async function playFrom(src: string, signal: AbortSignal, start: number, present
   let alive = false; // the worker has said something
   worker.onmessage = (event: MessageEvent<HeroFrameMessage | { error: string; final: boolean } | 'bytes'>) => {
     alive = true;
-    supply.heard = performance.now();
-    if (event.data === 'bytes') { /* the line is alive */ }
+    if (event.data === 'bytes') supply.heard = performance.now();
     else if ('error' in event.data) failure = event.data.final ? new Error(event.data.error) : new LineError(event.data.error);
     else if (signal.aborted) event.data.frame.close();
     else queue.push(event.data);
@@ -86,7 +86,7 @@ async function playFrom(src: string, signal: AbortSignal, start: number, present
     }, SILENT);
     wake = () => { clearTimeout(silence); resolve(); };
   });
-  let behind = 0;
+  let behind = 0, waited = 0; // ms of waiting in all, and when the last of it ended
   /** Collects a supply of frames, unless the light version would be here sooner. */
   const fill = async (since: number, patience: number, frames = capacity) => {
     supply.short = true;
@@ -119,13 +119,17 @@ async function playFrom(src: string, signal: AbortSignal, start: number, present
       if (failure && !queue.length) throw failure;
       if (!queue.length) {
         const since = performance.now();
+        behind = Math.max(0, behind - (since - waited) / FORGIVEN);
         await fill(since, BEHIND, 1);
-        if (performance.now() - since < 250) continue;
-        // The line has fallen behind. Collect a supply again and go on from here, not hurrying to catch up.
-        supply.slow = performance.now();
-        await fill(since, BEHIND);
-        behind += performance.now() - since;
-        origin = undefined;
+        const standstill = performance.now() - since >= 250;
+        if (standstill) {
+          // The line has fallen behind. Collect a supply again and go on from here, not hurrying to catch up.
+          supply.slow = performance.now();
+          await fill(since, BEHIND);
+          origin = undefined;
+        }
+        waited = performance.now();
+        behind += waited - since; // short waits, too: many of them are a film in slow motion
         continue;
       }
       const item = queue.shift()!;

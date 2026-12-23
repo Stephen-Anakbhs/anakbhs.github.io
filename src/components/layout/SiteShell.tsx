@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PropsWithChildren } from "react";
 import { flushSync } from "react-dom";
-import { Link, useLocation, useNavigationType } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Menu, X } from "lucide-react";
 import { site } from "../../content/site";
 import { Boundary } from "../ui/Boundary";
@@ -24,7 +24,6 @@ export function SiteShell({ children }: PropsWithChildren) {
   const [menuOpen, setMenuOpen] = useState(() => window.matchMedia("(min-width: 641px)").matches);
   const menuButton = useRef<HTMLButtonElement>(null);
   const location = useLocation();
-  const navigation = useNavigationType();
   const darkScene = useScene().mode === "dark";
 
   const selectSection = (id: string) => {
@@ -43,11 +42,20 @@ export function SiteShell({ children }: PropsWithChildren) {
     return () => document.removeEventListener("rg-section-select", onSelect);
   }, []);
 
-  // Back or Forward while the page was still on its way there: it goes elsewhere now.
   useEffect(() => {
-    if (navigation === "POP" || location.pathname !== "/") pendingSection.current = null;
+    if (location.pathname !== "/") pendingSection.current = null;
     refreshScrollState.current();
   }, [location.key]);
+  // Back or Forward while the page was still on its way there: it goes elsewhere now.
+  useEffect(() => {
+    const onPop = () => {
+      pendingSection.current = null;
+      refreshScrollState.current();
+      if (window.matchMedia("(max-width: 640px)").matches) setMenuOpen(false);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   useEffect(() => {
     let frame = 0;

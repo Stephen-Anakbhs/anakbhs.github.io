@@ -1105,18 +1105,20 @@ const liquidGL = (() => {
               height: r.height,
             });
           } else {
-            const per = Math.ceil(text.length / rects.length);
-            for (let k = 0; k < rects.length; k++) {
-              const slice = text.substr(k * per, per);
-              if (!slice) continue;
-              const r = rects[k];
-              runs.push({
-                text: slice,
-                left: r.left,
-                top: r.top,
-                right: r.right,
-                height: r.height,
-              });
+            // A word that goes on in the next line, after a hyphen say: each letter belongs to the line it stands on.
+            let line = null;
+            for (let k = 0; k < text.length; k++) {
+              const at = match.index + Math.min(k, match[0].length - 1);
+              range.setStart(textNode, at);
+              range.setEnd(textNode, at + 1);
+              const r = range.getClientRects()[0];
+              if (line && (!r || Math.abs(r.top - line.top) < line.height / 2)) {
+                line.text += text[k];
+                if (r) line.right = Math.max(line.right, r.right);
+              } else if (r) {
+                line = { text: text[k], left: r.left, top: r.top, right: r.right, height: r.height };
+                runs.push(line);
+              }
             }
           }
         }
@@ -1396,6 +1398,8 @@ const liquidGL = (() => {
       const images = style.backgroundImage;
       const hasImages = images && images !== "none";
       if (isTransparent(style.backgroundColor) && !hasImages) return;
+      // Seen through its letters only: they are drawn in their own color (text), and nothing around them.
+      if (/text/.test(`${style.backgroundClip} ${style.webkitBackgroundClip}`)) return;
 
       const clipList = splitTopLevel(style.backgroundClip || "border-box");
       const clipBox = boxFor(clipList[clipList.length - 1], node, style);

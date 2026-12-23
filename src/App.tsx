@@ -23,7 +23,11 @@ function ScrollPosition() {
     // Scroll events arrive late: by then a route change has already moved on to its own entry.
     const remember = () => { if (getView() === "content") positions.current.set(currentKey.current, window.scrollY); };
     window.addEventListener("scroll", remember, { passive: true });
-    return () => window.removeEventListener("scroll", remember);
+    window.addEventListener("popstate", closeDialogs); // also when it is no news to the router (useCoverSheet)
+    return () => {
+      window.removeEventListener("scroll", remember);
+      window.removeEventListener("popstate", closeDialogs);
+    };
   }, []);
   useLayoutEffect(() => {
     currentKey.current = key;
@@ -74,7 +78,10 @@ function ScrollPosition() {
       if (!loading.current) return window.removeEventListener("scroll", restore);
       const thrown = window.scrollY < top / 2 && last > top * 2;
       last = window.scrollY;
-      if (thrown && section.getBoundingClientRect().top > 40) section.scrollIntoView({ block: "start", behavior: "instant" });
+      if (thrown && section.getBoundingClientRect().top > 40) {
+        section.scrollIntoView({ block: "start", behavior: "instant" });
+        stayAt(section);
+      }
     };
     window.addEventListener("scroll", restore, { passive: true });
     restore();

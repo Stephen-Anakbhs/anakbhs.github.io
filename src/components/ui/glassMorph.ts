@@ -192,9 +192,12 @@ export function useMorphDialog(onClosed: () => void) {
     // Native dialog focus cleanup and React's close update must finish first. The glass around the source comes back by a
     // transition, hidden still in its first frame, and what is hidden takes no focus: then it is offered again.
     cancelAnimationFrame(focusFrame.current);
+    const left = document.activeElement;
     const giveBack = (tries: number) => {
       focusFrame.current = requestAnimationFrame(() => {
         if (!target?.isConnected || dialogRef.current?.open) return;
+        const now = document.activeElement;
+        if (now && now !== left && now !== document.body && !dialog?.contains(now)) return; // the visitor has moved on
         withoutRing(target);
         target.focus({ preventScroll: true });
         if (document.activeElement === target) return;

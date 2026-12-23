@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Film lab</title>
+<style>body{margin:0;background:#222;color:#fff;font:16px system-ui}video{display:block;width:100vw;height:56vw;background:#444}</style>
+<p id="what"></p>
+<script>
+// One film over one line, as the player itself reports it; then on to the next case by itself.
+const tell = "http://127.0.0.1:8123", q = new URLSearchParams(location.search), name = q.get("name"), film = q.get("film"), mode = q.get("mode"), ms = Number(q.get("ms"));
+document.getElementById("what").textContent = name;
+const video = document.createElement("video");
+for (const a of ["muted", "playsinline", "loop"]) video.setAttribute(a, "");
+video.muted = video.defaultMuted = true; video.preload = "auto";
+if (mode === "auto") video.setAttribute("autoplay", "");
+document.body.prepend(video);
+const t0 = performance.now(), now = () => Math.round(performance.now() - t0), rows = [], events = [];
+for (const e of ["loadstart", "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "playing", "waiting", "stalled", "suspend", "progress", "error", "pause"]) video.addEventListener(e, () => events.push([now(), e]));
+let first = 0; video.requestVideoFrameCallback?.(() => { first = now(); });
+let last = "";
+const look = () => {
+  const b = video.buffered, end = b.length ? Math.round(b.end(b.length - 1) * 100) / 100 : 0;
+  const row = [video.readyState, video.networkState, end, Math.round(video.currentTime * 100) / 100, video.paused ? 1 : 0], text = row.join();
+  if (text !== last) rows.push([now(), ...row]);
+  last = text;
+  if (mode === "hold" && video.paused && (end >= 4 || now() > 12000)) video.play().catch(() => {});
+};
+setInterval(look, 100);
+video.src = film;
+if (mode === "auto") video.play().catch((error) => events.push([now(), `refused ${error.name}`]));
+setTimeout(async () => {
+  look();
+  await fetch(`${tell}/data?${encodeURIComponent(name)}`, { method: "POST", mode: "no-cors", body: JSON.stringify({ name, agent: navigator.userAgent, first, rows, events, reduced: matchMedia("(prefers-reduced-motion: reduce)").matches }) }).catch(() => {});
+  const next = await (await fetch(`${tell}/lab?after=${encodeURIComponent(name)}`)).text();
+  if (next) location.href = next; else document.getElementById("what").textContent = "done";
+}, ms);
+</script>

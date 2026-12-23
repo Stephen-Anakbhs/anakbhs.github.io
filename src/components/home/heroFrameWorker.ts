@@ -31,7 +31,7 @@ worker.onmessage = ({ data }) => {
 /** Tells the page that something is arriving, however long the next frame takes. */
 const fetchAloud: typeof fetch = async (request, init) => {
   const response = await fetch(request, init);
-  let told = 0;
+  let told = -Infinity;
   const aloud = new TransformStream<Uint8Array, Uint8Array>({ transform(part, out) {
     if (performance.now() - told > 500) { told = performance.now(); worker.postMessage('bytes'); }
     out.enqueue(part);
