@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ["round16 round14 round10", "round15 round13 round6", "monkey-841 phone-monkey-851"]
+        part: ["wheel_mac round17 round16", "round12 round14", "round15 round2 round5", "monkey-861 phone-monkey-871"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

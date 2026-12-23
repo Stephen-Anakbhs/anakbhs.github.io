@@ -46,7 +46,7 @@ const hold = (y: number) => { if (Math.abs(window.scrollY - y) > 1) window.scrol
 export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef: RefObject<HTMLCanvasElement | null>, hash: string, onLink: (href: string, landed: boolean) => void) {
   const linkTarget = useRef(onLink);
   linkTarget.current = onLink;
-  const followHash = useRef<(next: string) => void>(() => {});
+  const followHash = useRef(() => {});
 
   // Before the program's first paint, so the cover opens in its final place.
   useLayoutEffect(() => {
@@ -484,7 +484,10 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       if (isCoverHash(next)) turn("return", null, null);
       else turn("lift", next.slice(1), null);
     };
-    followHash.current = followAddress;
+    // Back and Forward are heard from the browser itself, too. The router tells of them when React gets round to it: of a
+    // landing and of Back pressed right after it both at once, which is no change at all, and the page would stay there.
+    const onAddress = () => { if (location.pathname === "/") followAddress(location.hash); };
+    followHash.current = onAddress;
 
     const step = (dt: number) => {
       if (phase === "settle") {
@@ -801,6 +804,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     window.addEventListener("pointercancel", onPointerUp);
     window.addEventListener("blur", onLeave);
     document.addEventListener("visibilitychange", onLeave);
+    window.addEventListener("popstate", onAddress);
     window.addEventListener("keydown", onKeyDown);
     document.addEventListener("click", onClick, true);
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -831,6 +835,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       window.removeEventListener("pointercancel", onPointerUp);
       window.removeEventListener("blur", onLeave);
       document.removeEventListener("visibilitychange", onLeave);
+      window.removeEventListener("popstate", onAddress);
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("click", onClick, true);
       window.removeEventListener("scroll", onScroll);
@@ -850,5 +855,5 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     };
   }, [heroRef, canvasRef]);
 
-  useEffect(() => { followHash.current(hash); }, [hash]);
+  useEffect(() => { followHash.current(); }, [hash]);
 }

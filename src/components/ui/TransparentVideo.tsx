@@ -171,7 +171,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     // A context that is not given back after a while is gone for good: the film gets another canvas.
     const onLost = () => {
       giveUp();
-      window.setTimeout(() => { if (!disposed && !bare && onScreen()) prepareSurface(); }, 3000);
+      window.setTimeout(() => { if (!disposed && (decoding || wanted())) prepareSurface(); }, 3000);
     };
     const onScreen = () => inView && activeNow.current && !document.hidden && getView() === "content";
     const wanted = () => onScreen() && !refused && !unreadable && !bare;
@@ -180,6 +180,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     // own canvas when it is about to play and gives the context back when it goes.
     const prepareSurface = () => {
       if (painter && !painter.lost()) return true;
+      if (painter) giveUp(); // nobody may have told of it yet
       painter?.release();
       surface?.remove();
       surface = document.createElement("canvas");

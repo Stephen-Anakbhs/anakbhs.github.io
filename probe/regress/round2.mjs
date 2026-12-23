@@ -9,7 +9,7 @@ const [dist, engine = "chromium"] = args.filter((a, i) => !a.startsWith("--") &&
 const program = `/assets/${readdirSync(`${dist}/assets`).find((f) => /^index-.*\.js$/.test(f))}`;
 const PROGRAM = /\/assets\/index-.*\.js$/, PICTURE = /\/media\/.*\.(avif|webp|png|jpe?g|svg)$/, content = "/?scene=stone#about";
 const browser = await playwright[engine].launch({ headless: true, args: engine === "chromium" ? ["--enable-gpu", "--ignore-gpu-blocklist", "--force_low_power_gpu"] : [] });
-let port = 4300 + (process.pid % 40) * 10;
+let port = 5200 + (process.pid % 40) * 10; // clear of the previews
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** A fault that strikes each file `times` times. */
 const each = (pattern, times) => { const seen = new Map(); return { test: (path) => { if (!pattern.test(path)) return false; const n = seen.get(path) ?? 0; seen.set(path, n + 1); return n < times; } }; };
