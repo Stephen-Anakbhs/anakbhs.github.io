@@ -62,8 +62,19 @@ function paintGlyphs(element: HTMLElement, box: DOMRect) {
       painted = true;
     }
   }
-  const picture = painted ? canvas.toDataURL() : "";
-  return picture.length > 99 ? { picture, right } : null; // "data:," when there was no memory for it: that would mask the letters away
+  return painted ? { canvas, right } : null;
+}
+
+/** The same picture without the last `spare` px, as wide as the screen has pixels there: the browser has nothing left to fit
+ * in that direction, and the letters stay exactly where the whole picture has them. */
+function cutGlyphs(glyphs: HTMLCanvasElement, { left, right }: DOMRect, spare: number) {
+  const ratio = window.devicePixelRatio || 1;
+  const across = Math.round(right * ratio) - Math.round(left * ratio);
+  const canvas = document.createElement("canvas");
+  canvas.width = across - Math.round(spare * ratio);
+  canvas.height = glyphs.height;
+  canvas.getContext("2d")?.drawImage(glyphs, 0, 0, across, glyphs.height);
+  return canvas;
 }
 
 /** Keeps the glass layer inside `ref`'s element masked to its current text. */
@@ -78,14 +89,13 @@ export function useGlassText(ref: RefObject<HTMLElement | null>) {
       frame = 0;
       const box = element.getBoundingClientRect();
       const glyphs = paintGlyphs(element, box);
-      if (!glyphs) { delete element.dataset.glass; return; }
-      layer.style.setProperty("--glyphs", `url("${glyphs.picture}")`);
-      if (withoutChip()) {
-        // There every blurred pixel takes the processor its time in every frame of the film, and half of the layer lies
-        // behind the last word: it ends there, so far off that the blur of the letters does not notice. The mask stays as wide as the text's box.
-        layer.style.setProperty("--glyphs-width", `${box.width}px`);
-        layer.style.right = `${Math.max(0, Math.floor((box.width - glyphs.right - BLUR_REACH) / 32) * 32)}px`;
-      }
+      // Without a graphics chip every blurred pixel takes the processor its time in every frame of the film, and half of the
+      // layer lies behind the last word: it ends there, so far off that the blur of the letters does not notice.
+      const spare = glyphs && withoutChip() ? Math.max(0, Math.floor((box.width - glyphs.right - BLUR_REACH) / 32) * 32) : 0;
+      const picture = glyphs ? (spare ? cutGlyphs(glyphs.canvas, box, spare) : glyphs.canvas).toDataURL() : "";
+      if (picture.length < 100) { delete element.dataset.glass; return; } // "data:," when there was no memory for it: that would mask the letters away
+      layer.style.setProperty("--glyphs", `url("${picture}")`);
+      layer.style.right = spare ? `${spare}px` : "";
       element.dataset.glass = "";
     };
     const schedule = () => { if (!frame && !disposed) frame = requestAnimationFrame(draw); };
