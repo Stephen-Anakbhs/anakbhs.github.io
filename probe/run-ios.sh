@@ -11,7 +11,7 @@ xcodebuild -version; sw_vers | head -3
 npm ci >/dev/null 2>&1; npm run build 2>&1 | tail -2
 say "built"
 if [ "$PART" = away ] || [ "$PART" = start ]; then # the site as it is live, beside the new one
-  git fetch -q --depth 1 origin 82d4e1bf6b426df457a50d09b7400dbe3f1439dd && git worktree add -q "$RUNNER_TEMP/old" 82d4e1bf6b426df457a50d09b7400dbe3f1439dd
+  git fetch -q --depth 1 origin cc1394213b4d6dc07f237cace9dde9fd56870341 && git worktree add -q "$RUNNER_TEMP/old" cc1394213b4d6dc07f237cace9dde9fd56870341
   ( cd "$RUNNER_TEMP/old" && npm ci >/dev/null 2>&1 && npm run build 2>&1 | tail -1 ) && cp -R "$RUNNER_TEMP/old/dist" dist-old; ls -d dist-old || exit 1
 fi
 

@@ -108,6 +108,8 @@ for (const [name, encode] of [["hero-bus", PHOTO], ["project-hand", FIGURE]]) {
 await picture("/media/derived/lego-bus-collage.full.webp", { encode: PHOTO, mini: BLUR });
 await picture("/media/derived/pub-brick-but-agile.full.webp", { encode: FIGURE, mini: BLUR });
 await picture("/media/wheel-film-poster.webp", { encode: PHOTO, mini: BLUR });
+await picture("/media/hand-film-poster.webp", { encode: PHOTO, mini: BLUR });
+await picture("/media/bus-film-poster.webp", { encode: PHOTO, mini: BLUR });
 
 // ---------- Logos ----------
 // The lab's mark is one large picture inside an SVG: cut to the logo box at two and three times its size.

@@ -532,6 +532,7 @@ export const site = {
       summary: "A motorized 1:20 Macau city bus with three working doors.",
       body:
         "I designed this 1:20 model of the bus I rode to school in Macau. It uses more than 4,000 LEGO parts, and seven phone-controlled motors let it drive, steer, kneel at the curb, and open all three doors inward.",
+      film: { card: "/media/bus-film-card.mp4", detail: "/media/bus-film-detail.mp4", poster: "/media/bus-film-poster.webp" },
       image: "/media/hero-bus.jpg",
       imageFiles: ["/media/derived/hero-bus.thumb-640.webp", "/media/derived/hero-bus.thumb-960.webp"],
       detailImage: "/media/lego-bus-collage.png",
@@ -559,6 +560,7 @@ export const site = {
       summary: "The world's first human-scale LEGO dexterous hand.",
       body: "I independently designed and developed Brick But Agile, including its motor control, camera teleoperation, and tendon simulation. Eight motors drive 18 joint axes. The hand reproduces all 33 grasps in the GRASP taxonomy and can pinch a single 1 × 2 brick.",
       portfolio: "https://portfolio.renjun.one/projects/brick-but-agile/",
+      film: { card: "/media/hand-film-card.mp4", detail: "/media/hand-film-detail.mp4", poster: "/media/hand-film-poster.webp" },
       image: "/media/project-hand.png",
       imageFiles: ["/media/derived/project-hand.thumb-640.webp", "/media/derived/project-hand.thumb-960.webp"],
       imageFit: "contain",

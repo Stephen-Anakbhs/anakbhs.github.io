@@ -6,7 +6,7 @@ mkdir -p "$OUT"
 sw_vers | head -3; echo "Safari $(defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString)" | tee "$OUT/device.txt"
 npm ci >/dev/null 2>&1; npm run build 2>&1 | tail -2
 # The site as it is now, for the comparison of cold starts.
-git worktree add -q "$RUNNER_TEMP/old" 82d4e1bf6b426df457a50d09b7400dbe3f1439dd
+git worktree add -q "$RUNNER_TEMP/old" cc1394213b4d6dc07f237cace9dde9fd56870341
 ( cd "$RUNNER_TEMP/old" && npm ci >/dev/null 2>&1 && npm run build 2>&1 | tail -1 ) && cp -R "$RUNNER_TEMP/old/dist" dist-old; ls -d dist-old
 # The runner's image asks for less motion (actions/runner-images), and the cover's film heeds that.
 echo "reduce motion was $(defaults read com.apple.universalaccess reduceMotion 2>/dev/null)"
