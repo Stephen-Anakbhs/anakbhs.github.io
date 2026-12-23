@@ -3,7 +3,7 @@ import LiquidGlass from "liquid-glass-react";
 import { type GlassAppearance, type GlassMaterial, type GlassTone } from "../../content/appearance";
 import { observeGlassVisibility } from "./glassVisibility";
 import { fullGlass } from "./glassQuality";
-import { lensBezel, lensMap } from "./lensMap";
+import { lensBezel, lensMap, lensPiece } from "./lensMap";
 import { surfaceAppearance, useGlassProfile } from '../../content/glassStore';
 import type { GlassType } from '../../content/glassSchema';
 import { useScene } from '../../content/scenes';
@@ -107,6 +107,7 @@ export function GlassSurface({ children, className = "", style, material = "cont
   const refract = lens && fullGlass;
   const radius = appearance.cornerRadius;
   const lensDisplacement = useCallback((width: number, height: number) => lensMap(width, height, radius), [radius]);
+  const lensStrip = useCallback((width: number, height: number, side: Parameters<typeof lensPiece>[3], depth: number) => lensPiece(width, height, radius, side, depth), [radius]);
   const pressable = pressableTypes.has(componentType);
   useLiquidHover(surface, pressable, refract ? appearance.displacementScale : 0);
   useEffect(() => {
@@ -136,6 +137,7 @@ export function GlassSurface({ children, className = "", style, material = "cont
         mode={lens ? "standard" : appearance.mode as Exclude<GlassAppearance["mode"], "lens">}
         displacementMap={refract ? lensDisplacement : undefined}
         refractedRim={refract && !pressable && withoutChip() ? lensBezel : undefined}
+        displacementPiece={lensStrip}
         rims={lens || material === "navigation" ? 0 : 1}
         overLight={appearance.overLight}
         globalMousePos={trackPointer ? undefined : staticPointer}

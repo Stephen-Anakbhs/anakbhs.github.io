@@ -129,21 +129,24 @@ var mapSign = (mode, mapUrl) => mapUrl || mode === "shader" ? 1 : -1;
 // A pane in five parts: the four strips along its edges, `rim` wide, where a caller-supplied map bends anything, and the middle.
 // The cuts lie on whole CSS pixels that are whole device pixels too: only there a part and its piece of the map are rounded to
 // the screen's pixels the way the whole pane is. Each part is drawn a little beyond what it shows, so that the blur at a cut has
-// the pixels of the other side to take from.
-var paneParts = (width, height, rim, ratio) => {
-  const whole = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find((step) => Math.abs(step * ratio - Math.round(step * ratio)) < 1e-3) ?? 1;
+// the pixels of the other side to take from. Where the page's zoom leaves no such place for a cut, the pane stays whole.
+var paneParts = (width, height, rim, ratio, piece) => {
+  const whole = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].find((step) => Math.abs(step * ratio - Math.round(step * ratio)) < 1e-3);
+  if (!whole) return null;
   const up = (length) => Math.ceil(length / whole) * whole, down = (length) => Math.floor(length / whole) * whole;
   const near = up(rim), right = down(width - rim), bottom = down(height - rim), seam = up(2);
   const part = (name, left, top, end, foot) => {
     const x = Math.max(0, left - seam), y = Math.max(0, top - seam);
-    return { name, left, top, x, y, shown: { width: end - left, height: foot - top }, drawn: { width: Math.min(width, end + seam) - x, height: Math.min(height, foot + seam) - y } };
+    const map = name === "middle" ? null : piece(width, height, name, name === "top" || name === "bottom" ? foot - top : end - left);
+    return { name, left, top, x, y, map, shown: { width: end - left, height: foot - top }, drawn: { width: Math.min(width, end + seam) - x, height: Math.min(height, foot + seam) - y } };
   };
-  return [part("top", 0, 0, width, near), part("bottom", 0, bottom, width, height), part("left", 0, near, near, bottom), part("right", right, near, width, bottom), part("middle", near, near, right, bottom)];
+  const parts = [part("top", 0, 0, width, near), part("bottom", 0, bottom, width, height), part("left", 0, near, near, bottom), part("right", right, near, width, bottom), part("middle", near, near, right, bottom)];
+  return parts.every(({ map }) => !map || map.href) ? parts : null;
 };
 // One filter for each strip: the pane's own, over the strip's piece of the map, cropped to what the strip shows.
-var RimFilters = ({ id, parts, displacementScale, width, height, mapUrl }) => jsx("svg", { style: { position: "absolute", width, height }, "aria-hidden": "true", children: jsx("defs", { children: parts.filter((part) => part.name !== "middle").map(({ name, left, top, x, y, shown }) =>
+var RimFilters = ({ id, parts, displacementScale, width, height }) => jsx("svg", { style: { position: "absolute", width, height }, "aria-hidden": "true", children: jsx("defs", { children: parts.filter((part) => part.map).map(({ name, left, top, x, y, map, shown }) =>
   jsxs("filter", { id: `${id}-${name}`, filterUnits: "userSpaceOnUse", x: -0.35 * width - x, y: -0.35 * height - y, width: 1.7 * width, height: 1.7 * height, colorInterpolationFilters: "sRGB", children: [
-    jsx("feImage", { x: -x, y: -y, width, height, preserveAspectRatio: "none", result: "DISPLACEMENT_MAP", href: mapUrl }),
+    jsx("feImage", { ...map, x: map.x - x, y: map.y - y, preserveAspectRatio: "none", result: "DISPLACEMENT_MAP" }),
     jsx("feDisplacementMap", { x: left - x, y: top - y, ...shown, in: "SourceGraphic", in2: "DISPLACEMENT_MAP", scale: displacementScale, xChannelSelector: "R", yChannelSelector: "B" })
   ] }, name)) }) });
 var GlassFilter = ({
@@ -237,12 +240,12 @@ var GlassContainer = forwardRef(
     onClick,
     mode = "standard",
     displacementMap,
+    displacementPiece,
     refractedRim
   }, ref) => {
     const filterId = useId();
-    const mapUrl = displacementMap ? displacementMap(glassSize.width, glassSize.height) : void 0;
     // Two pixels more than the map bends, for its own smoothing. A pane that would be little else but rim stays whole.
-    const rim = mapUrl && refractedRim && aberrationIntensity === 0 ? Math.ceil(refractedRim(glassSize.width, glassSize.height)) + 2 : 0;
+    const rim = displacementMap && refractedRim && displacementPiece && aberrationIntensity === 0 ? Math.ceil(refractedRim(glassSize.width, glassSize.height)) + 2 : 0;
     const [shaderMapUrl, setShaderMapUrl] = useState("");
     const isFirefox = navigator.userAgent.toLowerCase().includes("firefox");
     const [ratio, setRatio] = useState(devicePixelRatio);
@@ -252,7 +255,8 @@ var GlassContainer = forwardRef(
       addEventListener("resize", zoomed);
       return () => removeEventListener("resize", zoomed);
     }, [!rim]);
-    const parts = rim && !isFirefox && Math.min(glassSize.width, glassSize.height) >= 4 * rim ? paneParts(glassSize.width, glassSize.height, rim, ratio) : null;
+    const parts = rim && !isFirefox && Math.min(glassSize.width, glassSize.height) >= 4 * rim ? paneParts(glassSize.width, glassSize.height, rim, ratio, displacementPiece) : null;
+    const mapUrl = displacementMap && !parts ? displacementMap(glassSize.width, glassSize.height) : void 0;
     useEffect(() => {
       if (mode === "shader" && !displacementMap) {
         const url = generateShaderDisplacementMap(glassSize.width, glassSize.height);
@@ -264,7 +268,7 @@ var GlassContainer = forwardRef(
       backdropFilter: `blur(${(overLight ? 12 : 4) + blurAmount * 32}px) saturate(${saturation}%)`
     };
     return /* @__PURE__ */ jsxs("div", { ref, className: `relative ${className} ${active ? "active" : ""} ${Boolean(onClick) ? "cursor-pointer" : ""}`, style, onClick, children: [
-      parts ? jsx(RimFilters, { id: filterId, parts, displacementScale, width: glassSize.width, height: glassSize.height, mapUrl }) : /* @__PURE__ */ jsx(GlassFilter, { mode, id: filterId, displacementScale, aberrationIntensity, width: glassSize.width, height: glassSize.height, shaderMapUrl, mapUrl }),
+      parts ? jsx(RimFilters, { id: filterId, parts, displacementScale, width: glassSize.width, height: glassSize.height }) : /* @__PURE__ */ jsx(GlassFilter, { mode, id: filterId, displacementScale, aberrationIntensity, width: glassSize.width, height: glassSize.height, shaderMapUrl, mapUrl }),
       /* @__PURE__ */ jsxs(
         "div",
         {
@@ -337,6 +341,7 @@ function LiquidGlass({
   style = {},
   mode = "standard",
   displacementMap,
+  displacementPiece,
   refractedRim,
   rims = 2,
   onClick
@@ -521,6 +526,7 @@ function LiquidGlass({
         onClick,
         mode,
         displacementMap,
+        displacementPiece,
         refractedRim,
         children
       }

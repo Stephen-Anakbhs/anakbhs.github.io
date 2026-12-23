@@ -3,22 +3,67 @@
 // Channels follow feDisplacementMap: R = x offset, B = y offset, 128 = none.
 const cache = new Map<string, string>();
 const MAX_SIDE = 320;
+const MARGIN = 3; // px of the map beyond what a strip shows, for the smoothing between them
 const NEUTRAL = 0xff808080;
 
 export function lensBezel(width: number, height: number): number {
   return Math.max(4, Math.min(28, Math.min(width, height) * 0.24));
 }
 
-export function lensMap(width: number, height: number, radius: number, bezel = lensBezel(width, height)): string {
+function measure(width: number, height: number, radius: number, bezel: number) {
   const w = Math.max(2, Math.round(width));
   const h = Math.max(2, Math.round(height));
-  const key = `${w}x${h}:${Math.round(radius)}:${Math.round(bezel)}`;
-  const cached = cache.get(key);
-  if (cached) return cached;
-
   const scale = Math.min(1, MAX_SIDE / Math.max(w, h));
-  const cw = Math.max(2, Math.round(w * scale));
-  const ch = Math.max(2, Math.round(h * scale));
+  return {
+    key: `${w}x${h}:${Math.round(radius)}:${Math.round(bezel)}`, scale,
+    cw: Math.max(2, Math.round(w * scale)), ch: Math.max(2, Math.round(h * scale)),
+  };
+}
+
+function remember(key: string, url: string) {
+  if (cache.size > 96) cache.delete(cache.keys().next().value!);
+  cache.set(key, url);
+  return url;
+}
+
+export function lensMap(width: number, height: number, radius: number, bezel = lensBezel(width, height)): string {
+  const { key } = measure(width, height, radius, bezel);
+  return cache.get(key) ?? remember(key, draw(width, height, radius, bezel)?.toDataURL("image/png") ?? "");
+}
+
+export type LensPiece = { href: string; x: number; y: number; width: number; height: number };
+let whole: { key: string; canvas: HTMLCanvasElement } | undefined; // the last one that pieces were cut from: the four of a pane are asked for in a row
+
+/** The piece of the same map under a strip along one edge of the pane, `depth` px wide, and where on the pane it lies.
+ * Every frame hands the maps of all glass on the screen from one process to the other: a strip brings only what it needs. */
+export function lensPiece(width: number, height: number, radius: number, side: "top" | "bottom" | "left" | "right", depth: number): LensPiece {
+  const bezel = lensBezel(width, height);
+  const { key, cw, ch } = measure(width, height, radius, bezel);
+  const across = side === "top" || side === "bottom"; // it is cut from the map's rows, else from its columns
+  const all = across ? ch : cw;
+  const length = across ? height : width;
+  const count = Math.min(all, Math.ceil(depth * all / length) + MARGIN);
+  const start = side === "bottom" || side === "right" ? all - count : 0;
+  const name = `${key}:${side}:${count}`;
+  let href = cache.get(name);
+  if (href === undefined) {
+    if (whole?.key !== key) {
+      const canvas = draw(width, height, radius, bezel);
+      whole = canvas && { key, canvas };
+    }
+    const piece = document.createElement("canvas");
+    piece.width = across ? cw : count;
+    piece.height = across ? count : ch;
+    const context = piece.getContext("2d", { willReadFrequently: true });
+    if (whole) context?.drawImage(whole.canvas, across ? 0 : -start, across ? -start : 0);
+    href = remember(name, whole && context ? piece.toDataURL("image/png") : "");
+  }
+  const from = start * length / all, size = count * length / all;
+  return across ? { href, x: 0, y: from, width, height: size } : { href, x: from, y: 0, width: size, height };
+}
+
+function draw(width: number, height: number, radius: number, bezel: number) {
+  const { scale, cw, ch } = measure(width, height, radius, bezel);
   const hx = cw / 2;
   const hy = ch / 2;
   const r = Math.min(radius * scale, hx, hy);
@@ -29,7 +74,7 @@ export function lensMap(width: number, height: number, radius: number, bezel = l
   canvas.width = cw;
   canvas.height = ch;
   const context = canvas.getContext("2d", { willReadFrequently: true }); // read back at once: no business of the graphics card
-  if (!context) return "";
+  if (!context) return;
   const image = context.createImageData(cw, ch);
   const pixels = new Uint32Array(image.data.buffer);
   pixels.fill(NEUTRAL);
@@ -69,8 +114,5 @@ export function lensMap(width: number, height: number, radius: number, bezel = l
   }
 
   context.putImageData(image, 0, 0);
-  const url = canvas.toDataURL("image/png");
-  if (cache.size > 48) cache.delete(cache.keys().next().value!);
-  cache.set(key, url);
-  return url;
+  return canvas;
 }

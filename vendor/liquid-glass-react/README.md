@@ -19,7 +19,10 @@ Local changes:
   bends anything: the refraction then runs in four strips along the edges, and
   the middle, which it would leave as it is, keeps blur and saturation only.
   For browsers that draw without a graphics chip, where each filtered pixel
-  costs the processor its time in every frame.
+  costs the processor its time in every frame. Optional
+  `displacementPiece(width, height, side, depth)` gives the piece of the map
+  under one of the strips: the browser copies the maps of all glass on the
+  screen from process to process with every frame.
 - The over-light contrast layers render only when `overLight` is set, and
   `rims` (2 upstream, 1 or 0) skips rim highlight layers the site never shows.
 - Explicit normal-flow positioning (`relative`, `top: auto`, `left: auto`) keeps
