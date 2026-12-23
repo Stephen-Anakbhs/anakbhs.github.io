@@ -3,7 +3,7 @@ name: Safari probe
 on:
   push:
     branches:
-      - probe/one
+      - probe/media
 
 permissions:
   contents: read
@@ -17,6 +17,11 @@ jobs:
       matrix:
         include:
           - { name: ios27-iphone18pro, runner: xcode-27, ios: "27.2", device: "iPhone 18 Pro", part: all }
+          - { name: ios27-duo, runner: xcode-27, ios: "27.2", device: "iPhone Duo", part: walk }
+          - { name: ios26-ipad, runner: macos-26, ios: "26.2", device: "iPad mini (A17 Pro)", part: walk }
+          - { name: ios18-se, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: all }
+          - { name: ios16-iphone8, runner: macos-15, ios: "16.4", device: "iPhone 8", part: all }
+          - { name: ios15-iphone8, runner: macos-15, ios: "15.5", device: "iPhone 8", part: all }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,3 +35,66 @@ jobs:
           name: ${{ matrix.name }}
           path: output/probe/
 
+  mac:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, xcode-27]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: git fetch --depth 1 origin 3c16fca951c1d6e0def2348aa9fe7c2a116f32b8
+      - run: bash probe/run-mac.sh
+        timeout-minutes: 42
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-${{ matrix.runner }}
+          path: output/probe/
+
+  release-checks:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install webkit
+      - run: npm run build
+      - name: Start preview
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/autoplay-preview.log" 2>&1 &
+          for attempt in {1..50}; do
+            if curl --silent --fail http://127.0.0.1:4173/ > /dev/null; then break; fi
+            sleep 0.2
+          done
+          defaults write NSGlobalDomain NSAppSleepDisabled -bool YES
+          caffeinate -d -i -u -t 900 &
+      - name: Verify Apple animation transparency
+        env:
+          ANIMATION_APP_ONLY: "1"
+          ANIMATION_PROFILES: webkit
+          ANIMATION_OUTPUT: output/verification/publication-animation
+        run: node scripts/verify-publication-animation.mjs http://127.0.0.1:4173
+      - name: Verify unactivated mobile video playback
+        if: always()
+        env:
+          AUTOPLAY_ENGINES: webkit
+        run: node scripts/verify-mobile-autoplay.mjs http://127.0.0.1:4173
+      - name: Verify hero fallback playback
+        if: always()
+        env:
+          AUTOPLAY_ENGINES: webkit
+        run: node scripts/verify-hero-fallback.mjs http://127.0.0.1:4173
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-checks
+          path: output/verification/

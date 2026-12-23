@@ -82,6 +82,7 @@
 
 .liquid-engine > .glass > div {
   width: 100%;
+  border-radius: inherit; /* handed on to the button in it: iOS 15 does not clip its hover fill at the glass's edge */
   font: inherit !important;
   text-shadow: none !important;
 }
@@ -294,6 +295,14 @@
 }
 .icon-control:is(:hover, :has(:focus-visible)) .icon-tooltip::before,
 .icon-control:is(:hover, :has(:focus-visible)) .icon-tooltip::after { opacity: 1; }
+/* A finger leaves its hover behind: there the label goes by itself. A new scene brings the background button's back
+   (the mode changes with each, and with it the animation's name). */
+@media (hover: none) {
+  .icon-control:hover .icon-tooltip { animation: label-leaves 200ms ease-in 2400ms forwards; }
+  html[data-scene-mode="dark"] .scene-control:hover .icon-tooltip { animation-name: label-leaves-dark; }
+}
+@keyframes label-leaves { to { color: transparent; transform: translate(calc(-50% + var(--tooltip-shift, 0px)), -8px) scale(0.6); visibility: hidden; } }
+@keyframes label-leaves-dark { to { color: transparent; transform: translate(calc(-50% + var(--tooltip-shift, 0px)), -8px) scale(0.6); visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) {
   .icon-tooltip, .icon-control:is(:hover, :has(:focus-visible)) .icon-tooltip { transform: translate(calc(-50% + var(--tooltip-shift, 0px)), 0); transition: color 120ms ease, visibility 0s; }
 }
@@ -371,6 +380,9 @@
   .liquid-surface > span {
     display: none !important;
   }
+  /* Figures and logos are drawn for a pale ground. */
+  .liquid-surface:is([data-material="media"], [data-material="logo"]) { --glass-fill: #f1f3f4 !important; --glass-ink: #30353a !important; }
+  html[data-scene-mode="dark"] .liquid-surface:is([data-material="media"], [data-material="logo"]) { --glass-fill: #d9e2e8 !important; }
 
   .liquid-engine > .glass::after,
   .liquid-surface[data-glass-optics="lens"] .liquid-engine > .glass::after {

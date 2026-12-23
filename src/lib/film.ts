@@ -37,10 +37,15 @@ export const filmAt = (path: string): Film => {
   return { path, version: v, bytes: b, length: s, needs: kb };
 };
 
-/** The version for this line, before anything is known of it but what the browser says. */
+/** Whether this visit has found its line too slow for a film as it is. Kept on the window: the cover's script and
+ * the program each have a copy of this file. */
+const visit = window as Window & { rgSlowLine?: boolean };
+export const lineIsSlow = () => { visit.rgSlowLine = true; };
+
+/** The version to begin with, before anything is known of the line but what the browser says or this visit has found. */
 export function firstFilm(paths: string[]) {
   const line = (navigator as Navigator & { connection?: { saveData?: boolean; downlink?: number } }).connection;
-  return line?.saveData || (line?.downlink ?? 10) < 1.5 ? paths[paths.length - 1] : paths[0];
+  return visit.rgSlowLine || line?.saveData || (line?.downlink ?? 10) < 1.5 ? paths[paths.length - 1] : paths[0];
 }
 
 /** The bytes that must be here for the picture at this second. */
@@ -69,6 +74,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
   let open = false, closed = false, moving = false, asked = false;
   let openedAt = 0, heldAt = 0, grewAt = 0; // when the source was set, when it began to wait, when a byte last came
   let got = 0; // bytes from the picture's place onward, counted from the start of the file
+  let goal = film.bytes; // up to where they are needed: what lies behind may be here already, from the round before
   let base = 0, from = 0; // the same when the source was set, and the place it was set for
   let place = 0; // seconds
   let samples: [at: number, got: number][] = [];
@@ -82,10 +88,13 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
     if (video.readyState) place = video.currentTime;
     if (place < from - 1) base = from = 0; // round again, from the beginning
     let have = base;
+    goal = film.bytes;
     if (duration > 0) {
       const at = byShare ? (needed(film, place) / film.bytes) * duration : place;
+      const bytes = (time: number) => (byShare ? (time / duration) * film.bytes : needed(film, time));
       for (let i = 0; i < buffered.length; i++) {
-        if (buffered.start(i) <= at + 0.3) have = Math.max(base, byShare ? (buffered.end(i) / duration) * film.bytes : needed(film, buffered.end(i)));
+        if (buffered.start(i) <= at + 0.3) have = Math.max(base, bytes(buffered.end(i)));
+        else if (buffered.end(i) > duration - 0.5) goal = bytes(buffered.start(i));
       }
     }
     if (have > got) grewAt = now;
@@ -113,7 +122,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
   const outlook = (speed: number) => {
     let wait = 0, lasts = Infinity;
     for (let second = place; ; second = Math.min(film.length, Math.floor(second) + 1)) {
-      const short = needed(film, second + LEAD) - got - speed * (second - place);
+      const short = Math.min(needed(film, second + LEAD), goal) - got - speed * (second - place);
       if (short > 0) {
         wait = Math.max(wait, speed ? short / speed : Infinity);
         lasts = Math.min(lasts, second - place);
@@ -122,7 +131,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
     }
   };
   const enough = (now: number) => {
-    if (byItself || got >= film.bytes * 0.999) return true;
+    if (byItself || got >= goal * 0.999) return true;
     if (video.readyState >= 2 && video.networkState === video.NETWORK_IDLE) return true; // the browser fetches no more ahead
     if (video.readyState < 3) return false;
     const { wait, lasts } = outlook(rate() * CAUTION), waited = now - heldAt;
@@ -182,6 +191,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
     const light = paths[paths.length - 1];
     if (film.path !== light && grewAt > openedAt && now - openedAt > JUDGE && now - samples[0][0] > 1000 && outlook(Math.max(rate(), rate(700)) * CAUTION).wait > TOO_LONG) {
       film = filmAt(light);
+      lineIsSlow();
       load();
     }
   };
@@ -200,6 +210,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
   // Not every browser says so (Firefox): the picture just stays where it is.
   const pulse = window.setInterval(() => {
     const now = performance.now();
+    if (grewAt > openedAt && video.networkState !== video.NETWORK_LOADING) grewAt = now; // it asks for nothing: that is no silence
     if (video.paused || video.currentTime !== seen) { stuck = false; seen = video.currentTime; seenAt = now; }
     else if (now - seenAt > 1000 && !stuck) {
       stuck = true;
@@ -236,18 +247,21 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
     open() { if (!closed && !moving && !open) load(); },
     /** Plays, waits or rests, whichever is right: to be called when `wanted` may have changed. */
     sync() {
-      if (closed || moving) return;
+      if (closed) return;
       if (!wanted()) { rest(); return; }
+      if (moving) return;
       if (!timer) heldAt = grewAt = performance.now(); // it was resting or running: whatever it waits for begins now
       if (open) look(); else load();
     },
-    /** Whether it is the film that is waiting, not the browser that does not play it. */
-    waiting: () => moving || !asked || (video.networkState === video.NETWORK_LOADING && (video.readyState < 4 || (stuck && video.currentTime > 0.1))),
+    /** Whether it is the film that is waiting, not the browser that does not play it. With seconds of film ahead of a
+     * picture that stands still, it is the browser. */
+    waiting: () => moving || !asked || (video.networkState === video.NETWORK_LOADING
+      && (video.readyState < 4 || (stuck && video.currentTime > 0.1 && got < Math.min(needed(film, place + 2), goal * 0.999)))),
     /** Whether it needs the line to itself. */
     hungry() {
       if (closed || moving || !open || !wanted() || video.networkState !== video.NETWORK_LOADING) return false;
       if (measure() - grewAt > 2000) return false; // nothing comes: it is not the film that fills the line
-      return got < film.bytes * 0.999 && got - needed(film, place) < PLENTY && outlook(rate() / 3).wait > 0;
+      return got < goal * 0.999 && got - needed(film, place) < PLENTY && outlook(rate() / 3).wait > 0;
     },
     /** What has come of it so far, in bytes, and how long ago the last of it came, in ms. */
     arrived: (): [bytes: number, ago: number] => [got, performance.now() - grewAt],

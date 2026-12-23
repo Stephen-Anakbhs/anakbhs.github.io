@@ -113,7 +113,7 @@ const liquidGL = (() => {
   const videoFrames = new Map();
   const videoFrame = (video) => {
     if (video instanceof HTMLCanvasElement) return Number(video.dataset.frame || 0);
-    if (video instanceof HTMLImageElement) return Math.floor(performance.now() * 0.03);
+    if (video instanceof HTMLImageElement) return video.hasAttribute('data-media-still') ? 0 : Math.floor(performance.now() * 0.03);
     if (!video.requestVideoFrameCallback) return video.currentTime;
     let state = videoFrames.get(video);
     if (!state) {
@@ -4170,6 +4170,8 @@ fn fs() -> @location(0) vec4<f32> {
       device.lost.then((info) => {
         if (info.reason !== "destroyed") {
           console.warn("liquidGL: WebGPU device lost:", info.message);
+          // A canvas hears of a lost WebGL context by itself, but not of this.
+          canvas.dispatchEvent(new Event("webgpudevicelost"));
         }
       });
 
@@ -5627,9 +5629,9 @@ fn fs() -> @location(0) vec4<f32> {
         }
         this._pendingViewportResize = false;
 
-        if (window.visualViewport && window.visualViewport.scale !== 1) {
-          return;
-        }
+        // Drawn larger with two fingers: once it is back to its size.
+        this._resizedInZoom = Boolean(window.visualViewport && window.visualViewport.scale > 1.01);
+        if (this._resizedInZoom) return;
 
         this._dynamicNodes.forEach((node) => {
           const meta = this._dynMeta.get(node.el);
@@ -5654,6 +5656,9 @@ fn fs() -> @location(0) vec4<f32> {
         },
         { passive: true },
       );
+      if (window.visualViewport) {
+        listen(this, window.visualViewport, "resize", () => { if (this._resizedInZoom) onResize(); }, { passive: true });
+      }
       this._cleanups.push(() => {
         clearTimeout(scrollTimeout);
         onResize.cancel();
@@ -6316,7 +6321,7 @@ fn fs() -> @location(0) vec4<f32> {
           rect.left + rect.width > -margin &&
           rect.top + rect.height > -margin;
         for (const renderer of ordered) {
-          if (!renderer.backend || !renderer.hasTexture) continue;
+          if (!renderer.backend || !renderer.hasTexture || renderer.backend.gl?.isContextLost()) continue;
           const active =
             renderer.lenses.some((lens) =>
               visible(

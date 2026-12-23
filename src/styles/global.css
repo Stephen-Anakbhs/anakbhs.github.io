@@ -42,6 +42,11 @@ html {
 
 html.glass-dialog-open { overflow: hidden; }
 
+/* Pulling down at the top brings the cover back (useCoverSheet); an Android browser would reload the page instead. */
+@supports not (-webkit-touch-callout: none) {
+  html { overscroll-behavior-y: contain; }
+}
+
 /* Keep native dragging and keyboard scrolling; only change the chrome. */
 @media (pointer: fine) {
   @supports selector(::-webkit-scrollbar) {
@@ -94,9 +99,9 @@ a {
 
 .publication-thumbnail:focus-visible { outline-color: #234a42; outline-offset: -4px; }
 main:focus { outline: none; }
-/* Focus handed back by a dialog closed with a pointer (glassMorph.ts): no ring, the pointer user did not ask for one. */
-[data-quiet-focus]:focus-visible, [data-quiet-focus]:focus { outline: none; }
-.liquid-surface:has([data-quiet-focus]:focus-visible) { outline: none; }
+/* Focus given or handed back by a dialog opened or closed with a pointer (glassMorph.ts): no ring, the pointer user did
+   not ask for one. */
+[data-quiet-focus]:is(:focus-visible, :focus), .liquid-surface:has([data-quiet-focus]:focus-visible) { outline: none !important; }
 ::selection { background: #c6e6dd; color: #172923; }
 /* Clipped away in place until focused: nothing may wait above the screen, where iOS Safari shows it. */
 .skip-link {
@@ -297,6 +302,8 @@ textarea {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
   pointer-events: none;
 }
+/* Without a lens in it (components/layout/LiquidNavigation.tsx) a lively dark picture would hide it. */
+.site-header[data-tone="dark"] .nav-lens { background: rgba(255, 255, 255, 0.16); }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .nav-lens { display: none; }

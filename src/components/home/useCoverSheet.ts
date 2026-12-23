@@ -45,18 +45,10 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
   linkTarget.current = onLink;
   const followHash = useRef<(next: string) => void>(() => {});
 
-  // Before the first paint, so the cover opens in its final place. Its lettering and chevron go by what
-  // is visible now: in iPhone landscape 100dvh leaves out Safari's tab bar (measured on iOS 26.2).
+  // Before the program's first paint, so the cover opens in its final place.
   useLayoutEffect(() => {
-    const root = document.documentElement;
-    const measure = () => root.style.setProperty("--visible-height", `${window.innerHeight}px`);
-    measure();
-    window.addEventListener("resize", measure);
+    cover.measure();
     if (getView() === "cover") hold(pageTop());
-    return () => {
-      window.removeEventListener("resize", measure);
-      root.style.removeProperty("--visible-height");
-    };
   }, []);
 
   useEffect(() => {
@@ -67,7 +59,6 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     const content = hero.querySelector<HTMLElement>(".hero-content");
     const cue = hero.querySelector<HTMLElement>(".scroll-cue");
     const overlay = hero.querySelector<HTMLElement>(".hero-overlay");
-    const phoneLayout = matchMedia("(max-width: 640px)");
     // The sheet that comes back down over the page: glass over a snapshot of the page, or,
     // should the page painter be unavailable, a plain clear pane edged in light.
     const sheet = document.createElement("canvas");
@@ -123,8 +114,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       next();
     }, 900, 4000);
 
-    const free = () => !root.classList.contains("glass-dialog-open")
-      && !(phoneLayout.matches && document.querySelector('.site-header[data-menu-open="true"]'));
+    const free = () => !root.classList.contains("glass-dialog-open");
     const ready = () => getView() === "cover" && free();
     const atPageTop = () => window.scrollY <= pageTop() + 2;
     // On a page drawn larger with two fingers, one finger moves about in it.

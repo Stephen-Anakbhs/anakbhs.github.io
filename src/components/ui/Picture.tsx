@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ImgHTMLAttributes } from "react";
-import { pictureAt, pictureOf, screensAway, seek, standIn } from "../../lib/pictures";
+import { lost, pictureAt, pictureOf, screensAway, seek, standIn } from "../../lib/pictures";
 import { apart } from "./Boundary";
 
 type PictureProps = Omit<ImgHTMLAttributes<HTMLImageElement>, "src" | "srcSet" | "sizes" | "loading"> & {
@@ -37,6 +37,7 @@ function choose(files: string[], element: HTMLImageElement) {
 function LivePicture({ files, later = 0, alt, ...rest }: PictureProps) {
   const image = useRef<HTMLImageElement>(null);
   const [shown, setShown] = useState(() => best(files));
+  const [losses, setLosses] = useState(0);
   const wait = useRef(later);
   wait.current = later;
   const key = files.join(" ");
@@ -44,7 +45,7 @@ function LivePicture({ files, later = 0, alt, ...rest }: PictureProps) {
   useLayoutEffect(() => {
     const element = image.current;
     if (!element) return;
-    setShown((now) => (files.includes(now.file) || now.file === still(files[0]) ? now : best(files)));
+    setShown((now) => ((files.includes(now.file) || now.file === still(files[0])) && now.url === (pictureAt(now.file) ?? standIn(now.file)) ? now : best(files)));
     let wanted = "";
     let whole = false;
     let questions: (() => void)[] = [];
@@ -68,11 +69,19 @@ function LivePicture({ files, later = 0, alt, ...rest }: PictureProps) {
       window.removeEventListener("resize", resized);
       questions.forEach((stop) => stop());
     };
-  }, [key]);
+  }, [key, losses]);
 
-  return <img decoding="sync" {...rest} ref={image} src={shown.url} alt={alt} data-file={shown.file} data-arrived={shown.whole ? "" : undefined} />;
+  // What was looked at before it was shown can still be gone when the browser reads it again.
+  const onError = () => {
+    if (shown.url === standIn(shown.file)) return;
+    lost(shown.file, shown.url);
+    setLosses((count) => count + 1);
+  };
+  return <img decoding="sync" {...rest} ref={image} src={shown.url} onError={onError} alt={alt} data-file={shown.file} data-arrived={shown.whole ? "" : undefined} />;
 }
 
 /** An `<img>` that always has something to show (lib/pictures.ts). `data-file` names the picture in it and
  * `data-arrived` says that it is the real one. Its box must not depend on the picture's own size. */
-export const Picture = apart(LivePicture, ({ files, later, alt, ...rest }) => <img {...rest} src={files[0]} alt={alt} />);
+export const Picture = apart(LivePicture, ({ files, later, alt, ...rest }) => (
+  <img {...rest} src={files[0]} alt={alt} onError={({ currentTarget }) => { if (!currentTarget.src.startsWith("data:")) currentTarget.src = standIn(files[0]); }} />
+));

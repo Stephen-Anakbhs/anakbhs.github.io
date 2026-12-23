@@ -71,13 +71,18 @@ const finished = (animations: Animation[]) => Promise.race([
 ]);
 
 const openDialogs = new Set<HTMLDialogElement>();
-// Whether the last input was a keyboard: focus handed back after a pointer-driven close gets
-// no ring (WebKit shows one for scripted focus), a keyboard user keeps theirs.
+// Whether the last input was a keyboard: focus that a pointer brought about, by opening a dialog or closing one,
+// gets no ring (WebKit shows one for scripted focus), a keyboard user keeps theirs.
 let keyboardInput = false;
 if (typeof window !== "undefined") {
   window.addEventListener("keydown", (event) => { if (!event.metaKey && !event.ctrlKey && !event.altKey) keyboardInput = true; }, true);
   window.addEventListener("pointerdown", () => { keyboardInput = false; }, true);
 }
+const withoutRing = (element: HTMLElement) => {
+  if (keyboardInput) return;
+  element.dataset.quietFocus = "";
+  element.addEventListener("blur", () => { delete element.dataset.quietFocus; }, { once: true });
+};
 const releaseScrollLock = (dialog: HTMLDialogElement) => {
   if (!openDialogs.delete(dialog)) return;
   document.documentElement.classList.toggle("glass-dialog-open", openDialogs.size > 0);
@@ -122,6 +127,8 @@ export function useMorphDialog(onClosed: () => void) {
         releaseScrollLock(dialog);
         throw error;
       }
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && dialog.contains(focused)) withoutRing(focused);
     }
     current.origin = origin;
     current.closing = false;
@@ -169,10 +176,7 @@ export function useMorphDialog(onClosed: () => void) {
     cancelAnimationFrame(focusFrame.current);
     focusFrame.current = requestAnimationFrame(() => {
       if (!target?.isConnected || dialogRef.current?.open) return;
-      if (!keyboardInput) {
-        target.dataset.quietFocus = "";
-        target.addEventListener("blur", () => { delete target.dataset.quietFocus; }, { once: true });
-      }
+      withoutRing(target);
       target.focus({ preventScroll: true });
     });
   }, []);

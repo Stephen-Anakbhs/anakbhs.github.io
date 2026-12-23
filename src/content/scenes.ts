@@ -117,11 +117,19 @@ export function nextScene(from: Scene = current): Scene {
   return bags[mode].pop()!;
 }
 
-const LONGEST = 1500; // ms a click waits for its wallpaper; after that the scene comes in on the stand-in
+const LONGEST = 1500; // ms a press waits for its wallpaper; after that the scene comes in on the stand-in
 
 /** Resolves when the scene can come in: with its wallpaper here, or without it where the line is slow. */
 export function preloadScene(scene: Scene) {
   return Promise.race([fetchNow(scene.image), new Promise((resolve) => { window.setTimeout(resolve, LONGEST); })]);
+}
+
+let called = 0;
+/** Brings a scene in, once it can. One asked for later takes its place. */
+export async function bringScene(scene: Scene) {
+  const call = ++called;
+  await preloadScene(scene);
+  if (call === called) setScene(scene);
 }
 
 const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };

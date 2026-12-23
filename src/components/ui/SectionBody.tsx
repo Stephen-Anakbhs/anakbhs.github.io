@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { sheetPictures, useSheetPictures } from "../../lib/sheetPictures";
+import { sheetPictureLost, sheetPictures, useSheetPictures } from "../../lib/sheetPictures";
 
 // Marks the sheets within a window's height of the window: only those carry a picture the size of the window.
 let observer: IntersectionObserver | undefined;
@@ -23,7 +23,7 @@ export function SectionBody({ className, children }: { className?: string; child
       {children}
       {sheetPictures && <span className="sheet-picture" aria-hidden="true" data-liquid-ignore="">
         {pictures.map((picture) => (
-          <img key={picture.key} src={picture.url} alt="" decoding="sync" data-entering={picture.entering ? "" : undefined} />
+          <img key={picture.key} src={picture.url} alt="" decoding="sync" data-entering={picture.entering ? "" : undefined} onError={() => sheetPictureLost(picture.url)} />
         ))}
       </span>}
     </div>

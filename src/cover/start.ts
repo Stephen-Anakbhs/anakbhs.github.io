@@ -8,7 +8,7 @@
 // draws the film frame by frame (AnimatedHeroFallback.tsx).
 import { deliver, here } from "../lib/delivery";
 import { canPlay, COVER_FILM, runFilm } from "../lib/film";
-import { getView, isCoverHash, onViewChange } from "../lib/siteView";
+import { getView, isCoverHash, onViewChange, pageTop } from "../lib/siteView";
 
 export type Cover = {
   /** Why the browser's own player was given up, if it was. */
@@ -24,6 +24,8 @@ export type Cover = {
   prepare(): void;
   /** Tries the browser's player again: the visitor has touched the page, which may be all it was waiting for. */
   again(): void;
+  /** Puts the lettering and the chevron where they belong on the screen as it is now. */
+  measure(): void;
   /** Whether the film needs the line to itself. */
   hungry(): boolean;
   /** What has come of it so far, in bytes, and how long ago the last of it came, in ms; nothing if it is not asked for. */
@@ -35,6 +37,16 @@ const photo = hero.querySelector<HTMLImageElement>(".hero-photo")!;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const wechat = /MicroMessenger/i.test(navigator.userAgent);
 const wanted = () => getView() === "cover" && !document.hidden;
+
+// The cover is in its final place from the first paint on. Its lettering and chevron go by what is visible now: in
+// iPhone landscape 100dvh leaves out Safari's tab bar (measured on iOS 26.2). And on an iPhone the page rests a little
+// way down the document (--runway in global.css); left at the very top, it would jump when the program puts it there.
+function measure() {
+  document.documentElement.style.setProperty("--visible-height", `${window.innerHeight}px`);
+}
+measure();
+window.addEventListener("resize", measure);
+if (getView() === "cover" && pageTop()) window.scrollTo({ top: pageTop(), behavior: "instant" });
 
 let posterAsked = false;
 function fetchPoster() {
@@ -227,6 +239,7 @@ const cover: Cover = {
   onChange(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   prepare,
   again() { setFallback(null); prepare(); },
+  measure,
   hungry: () => player?.hungry() ?? false,
   arrived: () => player?.arrived(),
 };

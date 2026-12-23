@@ -14,6 +14,19 @@
   for (const type of ["loadstart", "loadedmetadata", "canplay", "playing", "waiting", "stalled", "suspend", "seeking", "seeked", "pause", "error", "emptied"]) document.addEventListener(type, ({ target }) => {
     if (target instanceof HTMLVideoElement && target.matches(".hero-video")) send(`FILM ${type} at ${Math.round(performance.now())} t=${target.currentTime.toFixed(2)} ready=${target.readyState} net=${target.networkState}`);
   }, true);
+  // Where the cover's title and chevron stand from the first frame on, and whether they move once the program is here.
+  {
+    let last = "", seen = 0;
+    const watch = () => {
+      const title = document.querySelector(".hero h1"), cue = document.querySelector(".scroll-cue");
+      if (title && document.documentElement.dataset.view === "cover") {
+        const now = `app=${Boolean(window.rgApp)} y=${Math.round(scrollY)} seen=${innerWidth}x${innerHeight} title=${Math.round(title.getBoundingClientRect().top)} chevron=${cue ? Math.round(cue.getBoundingClientRect().top) : "none"}`;
+        if (now !== last && seen < 40) { seen += 1; last = now; send(`PLACE at ${Math.round(performance.now())} ${now}`); }
+      }
+      if (performance.now() < 20000) requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+  }
   const file = (url) => (url || "").split("/").pop().split("?")[0].slice(0, 60);
   let before = "";
   const report = () => {

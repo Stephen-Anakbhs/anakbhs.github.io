@@ -42,12 +42,16 @@ export const better = () => first;
 /** The page's program came from the second server: so shall the rest. */
 export const beginWithSecond = () => { first = 1; };
 
-/** Resolves after `ms`, or at once when the connection or the tab comes back. */
+const sleepers = new Set<() => void>(); // those who wait for the line
+
+/** Resolves after `ms`, or at once when the connection or the tab comes back, or another file that had failed has come. */
 export function pause(ms: number) {
   return new Promise<void>((resolve) => {
     const timer = window.setTimeout(done, navigator.onLine ? ms : Math.max(ms, 15_000));
     const seen = () => { if (!document.hidden) done(); };
+    sleepers.add(done);
     function done() {
+      sleepers.delete(done);
       window.clearTimeout(timer);
       window.removeEventListener("online", done);
       window.removeEventListener("pageshow", done);
@@ -107,25 +111,27 @@ async function genuine({ version, bytes }: Wanted, { parts, size }: Held) {
   return Array.from(digest.subarray(0, 5), (byte) => byte.toString(16).padStart(2, "0")).join("") === version;
 }
 
-/** Whether a file that is not the expected one is at least a whole one: each kind says how long it is, or how it ends. */
+/** Whether a file that is not the expected one is at least a whole one: each kind says how long it is, or how it ends.
+ * The kind is told by its first bytes, for there are lines that hand out pictures in another format than was asked for. */
 async function whole(file: Blob) {
-  const word = async (at: number) => new DataView(await file.slice(at, at + 4).arrayBuffer());
+  const word = async (at: number, littleEndian = false) => new DataView(await file.slice(at, at + 4).arrayBuffer()).getUint32(0, littleEndian);
   try {
-    if (file.type === "image/webp") return (await word(4)).getUint32(0, true) + 8 <= file.size;
-    if (file.type === "font/woff2") return (await word(8)).getUint32(0) <= file.size;
-    if (file.type === "image/png") return (await word(file.size - 8)).getUint32(0) === 0x49454e44;
-    if (file.type === "image/avif") {
+    const begins = await word(0);
+    if (begins === 0x52494646) return await word(4, true) + 8 <= file.size; // RIFF: WebP
+    if (begins === 0x774f4632) return await word(8) <= file.size; // wOF2
+    if (begins === 0x89504e47) return await word(file.size - 8) === 0x49454e44; // PNG, IEND
+    if (await word(4) === 0x66747970) { // ftyp: AVIF
       let at = 0;
-      for (let length = 8; at < file.size && length > 7; at += length) length = (await word(at)).getUint32(0);
+      for (let length = 8; at < file.size && length > 7; at += length) length = await word(at);
       return at <= file.size;
     }
-    if (file.type === "image/jpeg") {
+    if (begins >>> 8 === 0xffd8ff) { // JPEG
       const bytes = new Uint8Array(await file.arrayBuffer());
       let at = bytes.length - 1;
       while (at > 0 && !(bytes[at - 1] === 0xff && (bytes[at] === 0xd9 || bytes[at] === 0xda))) at -= 1;
       return bytes[at] === 0xd9; // the last thing in it is the end of a picture, not the beginning of one
     }
-    return true;
+    return file.type === "image/svg+xml"; // half a drawing is none: the browser says so
   } catch { return false; }
 }
 
@@ -177,18 +183,21 @@ function round(file: Wanted, held: Held, tries: number, rest: Rest, waiting?: ()
 }
 
 /** Resolves with the file, however long that takes; `waiting` is called when it takes longer than it should. After two
- * rounds in vain, and after each further one, `otherwise` may have another way to it: then there is nothing to deliver. */
+ * rounds in vain, and after each further one, `otherwise` may have another way to it: then there is nothing to deliver
+ * (null). It is not asked once some of the file has come this way: it would get no more of it, and not see that.
+ * With a number of `rounds` it gives up after so many (undefined). */
 export function deliver(file: Wanted, waiting?: () => void): Promise<Delivered>;
-export function deliver(file: Wanted, waiting: () => void, otherwise: () => Promise<boolean>): Promise<Delivered | null>;
-export async function deliver(file: Wanted, waiting?: () => void, otherwise?: () => Promise<boolean>) {
+export function deliver(file: Wanted, waiting: () => void, otherwise: () => Promise<boolean>, rounds: number): Promise<Delivered | null | undefined>;
+export async function deliver(file: Wanted, waiting?: () => void, otherwise?: () => Promise<boolean>, rounds = Infinity) {
   let held = nothing;
+  let came = false; // some of it
   let odd = 0; // rounds that ended with a whole file of another size
   const type = typeOf(file.path);
   const asked = performance.now();
   const took = (tries: number) => `${Math.round((performance.now() - asked) / 1000)} s, ${tries} round${tries > 1 ? "s" : ""}`;
-  for (let tries = 0; ; tries++) {
+  for (let tries = 0; tries < rounds; tries++) {
     if (tries === 3) report(file.path, `not here yet: ${took(tries)}`);
-    if (tries > 1 && await otherwise?.()) {
+    if (tries > 1 && !came && await otherwise?.()) {
       report(file.path, `only the browser itself could fetch it: ${took(tries)}`);
       return null;
     }
@@ -197,13 +206,18 @@ export async function deliver(file: Wanted, waiting?: () => void, otherwise?: ()
       await pause(WAITS[Math.min(tries, WAITS.length - 1)]);
     }
     try {
-      const got = await round(file, held, tries, (part) => { if (!part) held = nothing; else if (part.size > held.size && part.size < file.bytes) held = part; }, waiting);
+      const got = await round(file, held, tries, (part) => {
+        if (part?.size) came = true;
+        if (!part) held = nothing; else if (part.size > held.size && part.size < file.bytes) held = part;
+      }, waiting);
       if (tries || performance.now() - asked > 20_000) report(file.path, `slow to arrive: ${took(tries + 1)}`);
+      if (tries) Array.from(sleepers).forEach((wake) => wake()); // the line is there again
       return { blob: new Blob(got.parts, { type }), exact: file.bytes > 0 };
     } catch (reason) {
       const other = reason as Held;
       if (!(reason instanceof Error) && other?.size) {
         // The site has been updated since this page was opened: after another look, what there is will do, if it is whole.
+        came = true;
         held = nothing;
         const blob = new Blob(other.parts, { type });
         if (++odd > 1 && await whole(blob)) return { blob, exact: false };

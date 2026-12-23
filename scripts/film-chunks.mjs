@@ -38,7 +38,11 @@ const words = (data, at, count) => Array.from({ length: count }, (_, i) => data.
 
 /** Where every picture lies in the file, how large it is, and how many of them a chunk may hold. */
 function contents(data) {
-  const inside = (body, ...path) => path.reduce((within, kind) => boxes(within).find((one) => one.kind === kind).body, body);
+  const inside = (body, ...path) => path.reduce((within, kind) => {
+    const one = boxes(within).find((candidate) => candidate.kind === kind);
+    if (!one) throw new Error(`no "${kind}" in it: not a film this script knows (ffmpeg -c:v libx264 -an -movflags +faststart)`);
+    return one.body;
+  }, body);
   const moov = inside(data, "moov");
   if (boxes(moov).filter(({ kind }) => kind === "trak").length !== 1) throw new Error("more than one track: export the film without sound");
   const mdhd = inside(moov, "trak", "mdia", "mdhd"), stbl = inside(moov, "trak", "mdia", "minf", "stbl");
@@ -47,6 +51,7 @@ function contents(data) {
   const sizes = each ? Array(count).fill(each) : words(stsz, 12, count);
   const starts = words(stco, 8, stco.readUInt32BE(4));
   const runs = Array.from({ length: stsc.readUInt32BE(4) }, (_, i) => words(stsc, 8 + 12 * i, 3));
+  if (runs.some(([, , description]) => description !== 1)) throw new Error("joined from films of different kinds: encode it in one piece");
   const places = [];
   runs.forEach(([first, amount], i) => {
     for (let chunk = first; chunk < (runs[i + 1]?.[0] ?? starts.length + 1); chunk += 1) {
@@ -59,13 +64,14 @@ function contents(data) {
 
 /** Whether the film still lies in the large chunks ffmpeg makes. */
 export function coarse(data) {
-  try { const { most, wanted } = contents(data); return most > wanted; } catch { return false; }
+  const { most, wanted } = contents(data);
+  return most > wanted;
 }
 
 export function regathered(data) {
   const { places, sizes, wanted } = contents(data);
-  const chunks = Math.ceil(places.length / wanted), rest = places.length % wanted;
-  const stsc = table([1, wanted, 1], ...(rest ? [[chunks, rest, 1]] : []));
+  const full = Math.floor(places.length / wanted), rest = places.length % wanted, chunks = full + (rest ? 1 : 0);
+  const stsc = table(...(full ? [[1, wanted, 1]] : []), ...(rest ? [[chunks, rest, 1]] : []));
   // The table of contents grows, and all that follows it moves by as much.
   const rebuilt = (kind, body, moved) => box(kind, NESTED.includes(kind) ? Buffer.concat(boxes(body).map((one) => rebuilt(one.kind, one.body, moved)))
     : kind === "stco" ? table(...Array.from({ length: chunks }, (_, i) => [places[i * wanted] + moved])) : kind === "stsc" ? stsc : body);
@@ -79,10 +85,15 @@ export function regathered(data) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   for (const path of process.argv.slice(2)) {
-    const data = readFileSync(path);
-    if (!coarse(data)) { console.log(`${path}: nothing to do`); continue; }
-    const film = regathered(data);
-    writeFileSync(path, film);
-    console.log(`${path}: chunks of half a second, ${film.length - data.length} bytes more`);
+    try {
+      const data = readFileSync(path);
+      if (!coarse(data)) { console.log(`${path}: nothing to do`); continue; }
+      const film = regathered(data);
+      writeFileSync(path, film);
+      console.log(`${path}: chunks of half a second, ${film.length - data.length} bytes more`);
+    } catch (error) {
+      console.error(`${path}: ${error.message}`);
+      process.exitCode = 1;
+    }
   }
 }

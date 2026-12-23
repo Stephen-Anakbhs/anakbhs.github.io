@@ -157,14 +157,22 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       if (video instanceof HTMLVideoElement && video.paused) return;
       if (getView() !== 'cover') return;
       lens.current?.renderer?.invalidate();
-      if (video instanceof HTMLVideoElement && 'requestVideoFrameCallback' in video) videoFrame = video.requestVideoFrameCallback(drawVideo);
-      else if (!(video instanceof HTMLCanvasElement)) animationFrame = requestAnimationFrame(drawVideo);
+      if (!(video instanceof HTMLVideoElement)) return; // one is a still, the other tells of its frames (hero-media-frame)
+      if ('requestVideoFrameCallback' in video) videoFrame = video.requestVideoFrameCallback(drawVideo);
+      else animationFrame = requestAnimationFrame(drawVideo);
+    };
+    /** What the cover shows: its film, or the frames drawn by hand, or its poster. */
+    const coverPicture = () => {
+      const film = document.querySelector<HTMLVideoElement>('.hero-video');
+      if (film && film.readyState >= 2) return film;
+      const poster = document.querySelector<HTMLImageElement>('.hero-photo');
+      return document.querySelector<HTMLCanvasElement>('.hero-fallback[data-media-ready="true"]') ?? (poster?.naturalWidth ? poster : film);
     };
     const watchVideo = () => {
       stopVideo();
       // The cover's picture is drawn over the page's own snapshot, which lies at the same place in
       // the document; once the cover has gone, the snapshot takes its place again.
-      video = getView() === 'cover' ? document.querySelector<HTMLVideoElement | HTMLImageElement | HTMLCanvasElement>('.hero-video, .hero-fallback[data-media-ready="true"]') : null;
+      video = getView() === 'cover' ? coverPicture() : null;
       const renderer = lens.current?.renderer;
       if (renderer && (renderer._videoNodes.length !== (video ? 1 : 0) || renderer._videoNodes[0] !== video)) {
         const left = renderer._videoNodes.length > 0 && !video;
@@ -192,6 +200,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       void lens.current?.renderer?.captureSnapshot();
     };
     const onImageLoad = (event: Event) => {
+      if (event.target instanceof HTMLImageElement && event.target.matches('.hero-photo')) { wake(); return; }
       // Where the lens follows the wallpaper live (lensBackdrop.ts) the wallpaper is not in the snapshot;
       // what the sheets show of it (.sheet-picture) never is.
       if (!(event.target instanceof HTMLImageElement) || event.target.closest(liveBackdrop ? 'dialog, .sheet-picture, .site-backdrop' : 'dialog, .sheet-picture')) return;
@@ -248,6 +257,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
         tint: rgba(String(profileRef.current.tintColor), Number(profileRef.current.tintOpacity)), zIndex: 40,
       });
       lens.current = Array.isArray(instance) ? instance[0] : instance ?? null;
+      if (lens.current && !lens.current.renderer) { takeDown(); return; } // no graphics at all
       const renderer = lens.current?.renderer;
       if (lens.current && renderer && lensElement.current) {
         // The lens lives in the navigation bar: its canvas need not cover the screen.
@@ -256,28 +266,34 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       }
       applyTint();
       lens.current?.renderer?.setSuspended(!openState.current);
-      // A phone can take the WebGL context away (a tab in the background); its programs and textures
-      // go with it, so the lens stands down until there is a context again, then starts over.
-      lensCanvas?.removeEventListener('webglcontextlost', onContextLost);
-      lensCanvas?.removeEventListener('webglcontextrestored', onContextRestored);
       lensCanvas = lens.current?.renderer?.canvas ?? null;
-      lensCanvas?.addEventListener('webglcontextlost', onContextLost);
-      lensCanvas?.addEventListener('webglcontextrestored', onContextRestored);
+      for (const name of lossEvents) lensCanvas?.addEventListener(name, onLost);
       wake();
     };
+    // The graphics chip can be taken away: by a phone from a tab in the background, by a driver that starts anew, on
+    // a laptop that wakes. What was drawn goes with it, and Chrome paints the canvas white across the top of the
+    // page. So the lens goes at once, the bar shows its plain pill (.nav-lens), and a little later, once the page is
+    // looked at, there is a new lens. Where it keeps happening the plain pill stays.
+    const lossEvents = ['webglcontextlost', 'webgpudevicelost'];
     let lensCanvas: HTMLCanvasElement | null = null;
-    const onContextLost = (event: Event) => {
-      event.preventDefault();
-      lens.current?.renderer?.setSuspended(true);
-    };
-    const onContextRestored = () => {
-      if (disposed) return;
+    let losses = 0, lostAt = 0, restart = 0;
+    const takeDown = () => {
+      for (const name of lossEvents) lensCanvas?.removeEventListener(name, onLost);
+      lensCanvas = null;
+      stopVideo();
       backdrop?.dispose();
       backdrop = null;
       lens.current?.destroy();
       lens.current = null;
-      initialize();
     };
+    const onLost = () => {
+      const now = performance.now();
+      losses = now - lostAt > 600_000 ? 1 : losses + 1;
+      lostAt = now;
+      takeDown();
+      if (losses < 4) restart = window.setTimeout(() => { restartFrame = requestAnimationFrame(initialize); }, 1000 * 4 ** (losses - 1));
+    };
+    let restartFrame = 0;
     // The lens is the last and heaviest thing the page makes when it starts (lib/cover.ts).
     const stops = [whenEven((slow) => {
       if (!slow) cover.settle();
@@ -294,12 +310,10 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
     return () => {
       disposed = true;
       stops.forEach((stop) => stop());
-      lensCanvas?.removeEventListener('webglcontextlost', onContextLost);
-      lensCanvas?.removeEventListener('webglcontextrestored', onContextRestored);
-      stopVideo();
       clearTimeout(captureTimer);
       clearTimeout(settleTimer);
-      backdrop?.dispose();
+      clearTimeout(restart);
+      cancelAnimationFrame(restartFrame);
       sceneObserver?.disconnect();
       tintLens.current = () => {};
       videoEvents.forEach(name => document.removeEventListener(name, wake, true));
@@ -310,8 +324,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       header?.removeEventListener('pointermove', onPointer);
       header?.removeEventListener('pointerleave', onPointer);
       wakeRenderer.current = () => {};
-      lens.current?.destroy();
-      lens.current = null;
+      takeDown();
     };
   }, [id, reduceMotion, simpleMaterial]);
 
