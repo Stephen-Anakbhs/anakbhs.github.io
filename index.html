@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Dark Reader would make the words white and leave the light backgrounds light; the page has dark ones of its own. -->
+    <meta name="darkreader-lock" />
     <script>
       // Which of the homepage's two pages this address is (lib/siteView.ts), settled before the first paint.
       document.documentElement.dataset.view = location.pathname === "/" && /^(#|#home)?$/.test(location.hash) ? "cover" : "content";

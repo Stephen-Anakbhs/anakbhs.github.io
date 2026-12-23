@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ImgHTMLAttributes } from "react";
+import { onDensityChange } from "../../lib/density";
 import { lost, pictureAt, pictureOf, screensAway, seek, standIn } from "../../lib/pictures";
 import { apart } from "./Boundary";
 
@@ -64,9 +65,11 @@ function LivePicture({ files, later = 0, alt, ...rest }: PictureProps) {
     let timer = 0;
     const resized = () => { window.clearTimeout(timer); timer = window.setTimeout(ask, 500); };
     if (files.length > 1) window.addEventListener("resize", resized, { passive: true });
+    const stopDensity = files.length > 1 ? onDensityChange(resized) : undefined;
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("resize", resized);
+      stopDensity?.();
       questions.forEach((stop) => stop());
     };
   }, [key, losses]);

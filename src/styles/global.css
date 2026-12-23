@@ -4,7 +4,7 @@
   --runway: 0px;
   --toolbar-bleed: 0px;
   --tail: 0px;
-  color-scheme: light;
+  color-scheme: only light;
   --bg: #f7f8fa;
   --bg-soft: #eef0f3;
   --surface: #fff;

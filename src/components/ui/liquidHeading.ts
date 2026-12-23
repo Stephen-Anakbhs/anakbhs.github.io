@@ -1,5 +1,6 @@
 import { useLayoutEffect, type RefObject } from "react";
 import { fullGlass } from "./glassQuality";
+import { onDensityChange } from "../../lib/density";
 import { onSceneGlass, type Scene } from "../../content/scenes";
 
 // Glass lettering, modelled on clear tinted glass rather than a bevel. Each heading is
@@ -62,11 +63,12 @@ function installFilter() {
   holder.innerHTML = filterMarkup;
   document.body.append(holder);
   fitPixels();
+  onDensityChange(fitPixels);
 }
 
 // The filter reads an edge's slope from one pixel of the screen to the next. Its numbers are for screens with two to a
 // point; with one, the same edge is twice as steep, and the picture would be bent clean out of the letters (Chrome
-// leaves holes in them there). A zoomed page and a window moved to another screen change the pixels too.
+// leaves holes in them there).
 function fitPixels() {
   const share = Math.min(1, (window.devicePixelRatio || 1) / 2);
   for (const { id, refraction } of opticsFor) {
@@ -74,7 +76,6 @@ function fitPixels() {
     filter?.querySelector("feDisplacementMap")?.setAttribute("scale", (refraction * share).toFixed(2));
     filter?.querySelector("feSpecularLighting")?.setAttribute("surfaceScale", (RELIEF * share).toFixed(2));
   }
-  window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener("change", fitPixels, { once: true });
 }
 installFilter();
 
