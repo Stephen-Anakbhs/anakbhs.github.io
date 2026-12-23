@@ -48,7 +48,11 @@ export function SiteShell({ children }: PropsWithChildren) {
   }, [location.key]);
   // Back or Forward while the page was still on its way there: it goes elsewhere now.
   useEffect(() => {
-    const onPop = () => { pendingSection.current = null; refreshScrollState.current(); };
+    const onPop = () => {
+      pendingSection.current = null;
+      refreshScrollState.current();
+      if (window.matchMedia("(max-width: 640px)").matches) setMenuOpen(false);
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);

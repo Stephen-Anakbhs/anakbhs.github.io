@@ -91,6 +91,8 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     let swallowSign = 0; // wheel direction of the gesture under way, swallowed while its stream keeps coming
     let swallowEnd = 0;
     let lastWheel = 0;
+    let wheelSign = 0; // the way the wheel was turned last,
+    let heardAt = 0; // and when the page heard of it
     let lastScroll = 0;
     let landedAt = 0;
     let anchorY = 0; // where the page sits under a returning sheet
@@ -461,10 +463,10 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       mode = next;
       target = section;
       push = href;
-      startHash = currentHash;
+      startHash = currentHash = location.hash; // which the router may not have told of yet
     };
     // Sends the page over from a standing start.
-    const turn = (next: Mode, section: string | null, href: string | null) => {
+    const turn = (next: Mode, section: string | null, href: string | null, wheel?: number) => {
       aim(next, section, href);
       if (reducedMotion()) {
         phase = "finish";
@@ -473,7 +475,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
         return;
       }
       begin();
-      commit(SEND);
+      commit(SEND, wheel);
     };
     // The address changed on its own (Back, Forward, a typed fragment): the page follows it.
     const followAddress = (next: string) => {
@@ -526,13 +528,14 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       frame = requestAnimationFrame(tick);
     };
 
-    const commit = (speed: number) => {
+    const commit = (speed: number, wheel = performance.now() - heardAt < 320 ? wheelSign : 0) => {
       phase = "commit";
       velocity = Math.max(0, speed);
       // Swallow the rest of the wheel or trackpad stream that got us here, so its inertia does
       // not scroll on past the target. The stream ends at a pause in the events, a turn the
-      // other way, or a time limit; the next turn is a new intent and acts at once.
-      swallowSign = mode === "lift" ? 1 : -1;
+      // other way, or a time limit; the next turn is a new intent and acts at once, and so does
+      // the first one after a link, a key or Back.
+      swallowSign = wheel;
       swallowEnd = performance.now() + 2500;
       lastWheel = performance.now();
       run();
@@ -560,6 +563,8 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       const now = performance.now();
       const gap = event.timeStamp - lastWheel; // between the turns themselves, however late a busy page hears of them
       lastWheel = event.timeStamp;
+      wheelSign = Math.sign(delta);
+      heardAt = now;
       if (phase === "commit" || phase === "finish") { event.preventDefault(); return; }
       // Right after landing, same-direction events are still the stream that got us here.
       const settling = now - landedAt < 400;
@@ -578,10 +583,10 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       // One notch or flick sends the cover all the way; only a grab moves it by hand.
       if (delta > 0 && ready()) {
         event.preventDefault();
-        turn("lift", null, TO_CONTENT);
+        turn("lift", null, TO_CONTENT, 1);
       } else if (delta < 0 && gap > FRESH_WHEEL && now - lastScroll > FRESH_SCROLL && atTop()) {
         event.preventDefault();
-        turn("return", null, TO_COVER);
+        turn("return", null, TO_COVER, -1);
       } else if (getView() === "cover") event.preventDefault();
     };
 
@@ -790,7 +795,12 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     };
     // Below the top a passive listener keeps the wheel's timing, so the turn that follows a scroll
     // up to the top can tell whether it is still the same stream.
-    const onWheelPassive = (event: WheelEvent) => { if (!listening) lastWheel = event.timeStamp; };
+    const onWheelPassive = (event: WheelEvent) => {
+      if (listening) return;
+      lastWheel = event.timeStamp;
+      wheelSign = Math.sign(event.deltaY);
+      heardAt = performance.now();
+    };
     const keepInPlace = () => { if (getView() === "cover") hold(pageTop()); };
     const stopView = onViewChange(syncInput);
 

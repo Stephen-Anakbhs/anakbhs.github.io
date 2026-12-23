@@ -144,6 +144,37 @@ await test("a-link-of-the-text-and-back-at-once", async (page, ok) => {
 // ---------- Drawn by hand ----------
 /** Frames come one by one, `ms` apart: a device that cannot quite keep up. */
 const trickle = (ms) => { const Real = window.Worker; window.Worker = class extends Real { set onmessage(call) { const waiting = []; let timer = 0, last = 0; const give = () => { timer = 0; const e = waiting.shift(); if (e) { last = performance.now(); call.call(this, e); } if (waiting.length) timer = setTimeout(give, ms); }; super.onmessage = call && ((e) => { if (!e.data?.frame) { call.call(this, e); return; } waiting.push(e); timer ||= setTimeout(give, Math.max(0, ms - (performance.now() - last))); }); } get onmessage() { return super.onmessage; } }; };
+// ---------- The wheel right after the page has been turned over ----------
+const lifted = (page) => page.waitForFunction(() => document.documentElement.dataset.view === "content" && !document.getElementById("home").dataset.cover, null, { timeout: 8000, polling: "raf" });
+/** So many turns of the wheel, one after the other without a pause: how far has the page come? */
+const stream = async (page, times, delta, every) => { const from = await page.evaluate(() => scrollY); for (let i = 0; i < times; i += 1) { await page.mouse.wheel(0, delta); await wait(page, every); } await wait(page, 700); return Math.round((await page.evaluate(() => scrollY)) - from); };
+for (const [name, go] of [
+  ["Back", async (page) => { await page.evaluate(() => history.back()); }],
+  ["a-link-to-Projects", async (page) => nav(page, "Projects")],
+  ["a-link-to-About", async (page) => nav(page, "About")],
+  ["Page-Down", async (page) => page.keyboard.press("PageDown")],
+]) await test(`the-wheel-right-after-${name}`, async (page, ok) => {
+  await start(page, "/?scene=glacier#projects"); await nav(page, "Home"); await wait(page, 2600); await page.mouse.move(640, 420);
+  ok("on the cover", (await state(page)).view === "cover");
+  await go(page); await lifted(page); await wait(page, 120);
+  const far = await stream(page, 10, 60, 50); ok("it scrolls the page", far > 420, `${far} of 600 px`);
+});
+await test("the-wheel-that-lifts-the-cover-goes-no-further", async (page, ok) => {
+  await start(page); await page.mouse.move(640, 420);
+  await page.evaluate(() => { window.turned = []; addEventListener("wheel", (event) => window.turned.push(event.timeStamp), { passive: true, capture: true }); });
+  await page.mouse.wheel(0, 120); let on = true;
+  const trail = (async () => { for (let i = 0; on && i < 200; i += 1) { await page.mouse.wheel(0, 24); await wait(page, 30); } })();
+  await lifted(page); await wait(page, 350); on = false; await trail; await wait(page, 100);
+  const now = await state(page), pause = await page.evaluate(() => Math.round(Math.max(0, ...window.turned.slice(1).map((at, i) => at - window.turned[i]))));
+  ok("the page rests at About", now.view === "content" && now.y <= 2 || pause > 300, JSON.stringify([now.at, now.y, `longest pause ${pause} ms`]));
+  await wait(page, 500); const far = await stream(page, 6, 100, 60); ok("the next turn scrolls it", far > 450, `${far} of 600 px`);
+});
+await test("the-wheel-up-brings-the-cover-back", async (page, ok) => {
+  await start(page, "/?scene=glacier#about"); await page.mouse.move(640, 420); await page.mouse.wheel(0, -120); await wait(page, 2600);
+  ok("on the cover", (await state(page)).view === "cover", JSON.stringify(await state(page)));
+  await page.mouse.wheel(0, 120); await wait(page, 2600); ok("and down again leaves it", (await state(page)).view === "content");
+});
+
 for (const ms of [60, 140]) await test(`a-decoder-a-little-too-slow-${ms}`, async (page, ok) => {
   if (!await decodes(page)) { ok("no decoder here", true); return; }
   await page.addInitScript(refusing); await page.addInitScript(trickle, ms); const from = Date.now(); await start(page); const [at] = await comes(page, cover, (c) => Number(c.hand?.time) > 0.3, 20_000); ok("the film is drawn by hand", at < Infinity, `${at} ms`);

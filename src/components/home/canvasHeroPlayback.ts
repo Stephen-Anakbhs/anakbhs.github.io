@@ -17,7 +17,7 @@ class SlowLine extends LineError {}
 const SILENT = 6000; // ms without a byte after which the line counts as lost
 const BEHIND = 2500; // ms spent waiting for frames that call for the light version
 const BEHIND_AT_FIRST = 5000; // the same before the first one, with everything else still on its way
-const FORGIVEN = 20_000; // ms without a wait after which the ones before no longer count
+const FORGIVEN = 20; // a wait no longer counts after so many times as long without one
 let workerAt = workerUrl; // this site's own, or a copy fetched by hand once that one has failed
 let copies = 0; // fetched by hand
 let fetching: Promise<void> | undefined;
@@ -119,15 +119,17 @@ async function playFrom(src: string, signal: AbortSignal, start: number, present
       if (failure && !queue.length) throw failure;
       if (!queue.length) {
         const since = performance.now();
-        if (since - waited > FORGIVEN) behind = 0;
+        behind = Math.max(0, behind - (since - waited) / FORGIVEN);
         await fill(since, BEHIND, 1);
-        if (performance.now() - since < 250) continue;
-        // The line has fallen behind. Collect a supply again and go on from here, not hurrying to catch up.
-        supply.slow = performance.now();
-        await fill(since, BEHIND);
+        const standstill = performance.now() - since >= 250;
+        if (standstill) {
+          // The line has fallen behind. Collect a supply again and go on from here, not hurrying to catch up.
+          supply.slow = performance.now();
+          await fill(since, BEHIND);
+          origin = undefined;
+        }
         waited = performance.now();
-        behind += waited - since;
-        origin = undefined;
+        behind += waited - since; // short waits, too: many of them are a film in slow motion
         continue;
       }
       const item = queue.shift()!;

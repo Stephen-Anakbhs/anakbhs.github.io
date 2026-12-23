@@ -15,11 +15,7 @@ export default function AnimatedHeroFallback() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const refresh = () => {
-      const on = !document.hidden && getView() === 'cover';
-      setActive(on);
-      if (!on) setReady(false); // the canvas goes with it
-    };
+    const refresh = () => setActive(!document.hidden && getView() === 'cover');
     const stopView = onViewChange(refresh);
     document.addEventListener('visibilitychange', refresh);
     refresh();
@@ -44,7 +40,7 @@ export default function AnimatedHeroFallback() {
       console.warn('Animated background unavailable', error);
       setReady(false); setMode('poster');
     });
-    return () => controller.abort();
+    return () => { controller.abort(); setReady(false); }; // the canvas goes with it
   }, [active, mode]);
 
   // Where nothing can draw the film by hand, the visitor's first touch may be what the browser's own player waits for.

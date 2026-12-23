@@ -29,6 +29,17 @@ if a[1] == "turn" {
   one(total / Double(steps), phase: 0, momentum: 1)
   for i in 1..<12 { one(total / Double(steps) * (1 - Double(i) / 12), phase: 0, momentum: 2) }
   one(0, phase: 0, momentum: 3)
+} else if a[1] == "click" {
+  let x = Double(a[2])!, y = Double(a[3])!, at = CGPoint(x: x, y: y)
+  move(x, y)
+  CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap); nap(70)
+  CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap)
+} else if a[1] == "drag" { // drag <x> <from> <to>
+  let x = Double(a[2])!, from = Double(a[3])!, to = Double(a[4])!
+  move(x, from)
+  CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: CGPoint(x: x, y: from), mouseButton: .left)?.post(tap: .cghidEventTap); nap(60)
+  for i in 1...20 { CGEvent(mouseEventSource: nil, mouseType: .leftMouseDragged, mouseCursorPosition: CGPoint(x: x, y: from + (to - from) * Double(i) / 20), mouseButton: .left)?.post(tap: .cghidEventTap); nap(14) }
+  CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: CGPoint(x: x, y: to), mouseButton: .left)?.post(tap: .cghidEventTap)
 } else {
   let key = CGKeyCode(a[2])!, times = Int(a[3])!
   for i in 0..<times {

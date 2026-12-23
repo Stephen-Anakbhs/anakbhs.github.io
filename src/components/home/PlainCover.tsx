@@ -28,7 +28,10 @@ export function PlainCover() {
     else window.scrollTo({ top: pageTop(), behavior: "instant" });
   }, [pathname, hash]);
   useEffect(() => {
-    const leave = () => { if (getView() === "cover" && window.scrollY > pageTop() + 20) navigate("/#about"); };
+    const leave = () => {
+      const here = viewFor(window.location.pathname, window.location.hash) === "cover"; // the address goes ahead of the page
+      if (here && getView() === "cover" && window.scrollY > pageTop() + 20) navigate("/#about");
+    };
     window.addEventListener("scroll", leave, { passive: true });
     return () => window.removeEventListener("scroll", leave);
   }, [navigate]);
