@@ -86,10 +86,11 @@ export const makeWay = (needy: () => boolean) => { line.add({ away: () => Infini
 export const lineIsSlow = () => { visit.rgSlowLine = true; };
 
 /** The version to begin with, before anything is known of the line but what the browser says or this visit has found. Of the
- * second server the browser knows nothing: it goes by what has come from this one. */
+ * second server the browser knows nothing: it goes by what has come from this one. Of a good line that it has not measured
+ * yet, Chromium says 1.6 megabits, give or take a tenth. */
 export function firstFilm(paths: string[]) {
   const line = (navigator as Navigator & { connection?: { saveData?: boolean; downlink?: number } }).connection;
-  return visit.rgSlowLine || line?.saveData || (!better() && (line?.downlink ?? 10) < 1.5) ? paths[paths.length - 1] : paths[0];
+  return visit.rgSlowLine || line?.saveData || (!better() && (line?.downlink ?? 10) < 1.4) ? paths[paths.length - 1] : paths[0];
 }
 
 /** The bytes that must be here for the picture at this second. */
