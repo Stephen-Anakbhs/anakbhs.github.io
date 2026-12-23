@@ -53,10 +53,12 @@ function LivePicture({ files, later = 0, alt, ...rest }: PictureProps) {
     const distance = () => screensAway(element) + wait.current;
     const ask = () => {
       const file = choose(files, element);
-      if (file === wanted || (pictureOf(file)?.w ?? 1) <= width) return;
+      if (file === wanted) return;
       // A window made larger may need a larger version; what is there stays until that one has arrived.
       wanted = file;
       questions.forEach((stop) => stop());
+      questions = [];
+      if ((pictureOf(file)?.w ?? 1) <= width) return;
       const first = still(file);
       questions = [seek(file, distance, (url) => { whole = true; width = pictureOf(file)?.w ?? 1; setShown({ file, url, whole: true }); })];
       if (first && !whole) questions.push(seek(first, distance, (url) => { if (!whole) setShown({ file: first, url, whole: false }); }));

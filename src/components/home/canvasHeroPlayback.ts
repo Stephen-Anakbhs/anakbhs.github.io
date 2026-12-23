@@ -5,8 +5,9 @@ import { filmAt, firstFilm, lineIsSlow } from '../../lib/film';
 import { giveWay } from '../../lib/pictures';
 
 type Present = (frame: VideoFrame, endTime: number, item: HeroFrameMessage, drawMs: number) => void;
-/** Whether frames are wanted before the film can go on, and when a byte or a frame last came. */
-type Supply = { short: boolean; heard: number };
+/** Whether frames are wanted before the film can go on, when they last were on a line that has been too slow for it once
+ * (0: never), and when a byte or a frame last came. */
+type Supply = { short: boolean; slow: number; heard: number };
 
 /** The line's fault, not the film's: worth another try. */
 class LineError extends Error {}
@@ -30,8 +31,12 @@ export async function playDecodedFrames(paths: string[], signal: AbortSignal, st
   const light = filmAt(paths[paths.length - 1]);
   let film = filmAt(firstFilm(paths));
   let spoiled = 0;
-  const supply: Supply = { short: true, heard: performance.now() };
-  const stopGivingWay = giveWay(() => supply.short && performance.now() - supply.heard < 2000); // as film.ts does
+  const supply: Supply = { short: true, slow: 0, heard: performance.now() };
+  // As film.ts does. On a slow line, half a second of frames does not say that there is room for the pictures.
+  const stopGivingWay = giveWay(() => {
+    const now = performance.now();
+    return (supply.short || (supply.slow > 0 && now - supply.slow < 10_000)) && now - supply.heard < 2000;
+  });
   signal.addEventListener('abort', stopGivingWay, { once: true });
   const servers = better() ? [there, here] : [here, there];
   if (better() && workerAt === workerUrl) await fetchWorker();
@@ -45,8 +50,8 @@ export async function playDecodedFrames(paths: string[], signal: AbortSignal, st
     } catch (error) {
       if (signal.aborted) return;
       if (!(error instanceof LineError) && ++spoiled > 2) { stopGivingWay(); throw error; } // a damaged copy need not be the only one
-      if (error instanceof SlowLine) { lineIsSlow(); film = light; round -= 1; continue; }
-      if (start !== from) round = 0;
+      if (error instanceof SlowLine) { supply.slow = performance.now(); lineIsSlow(); film = light; round -= 1; continue; }
+      if (start !== from) { round = -(round % 2); continue; } // it had got on: the other server, at once
       if (round % 2) await pause(WAITS[Math.min((round + 1) / 2, WAITS.length - 1)]);
     }
   }
@@ -83,14 +88,14 @@ async function playFrom(src: string, signal: AbortSignal, start: number, present
   });
   let behind = 0;
   /** Collects a supply of frames, unless the light version would be here sooner. */
-  const fill = async (since: number, patience: number) => {
+  const fill = async (since: number, patience: number, frames = capacity) => {
     supply.short = true;
-    while (!signal.aborted && !failure && queue.length < capacity) {
+    while (!signal.aborted && !failure && queue.length < frames) {
       await waitForData();
       if (hurry && !failure && behind + performance.now() - since > patience) throw new SlowLine('The line is slower than the film');
     }
     supply.short = false;
-    behind += performance.now() - since;
+    if (supply.slow) supply.slow = performance.now();
   };
   const waitUntil = (deadline: number): Promise<void> => {
     if (signal.aborted || performance.now() >= deadline) return Promise.resolve();
@@ -108,17 +113,18 @@ async function playFrom(src: string, signal: AbortSignal, start: number, present
     worker.postMessage({ type: 'start', src: new URL(src, location.href).href, start, capacity });
     // A short queue absorbs bursty worker delivery without dropping frames or slowing playback.
     await fill(performance.now(), BEHIND_AT_FIRST);
-    behind = 0;
     let origin: number | undefined;
     let drawMs = 0;
     while (!signal.aborted) {
       if (failure && !queue.length) throw failure;
       if (!queue.length) {
         const since = performance.now();
-        while (!signal.aborted && !failure && !queue.length) await waitForData();
+        await fill(since, BEHIND, 1);
         if (performance.now() - since < 250) continue;
         // The line has fallen behind. Collect a supply again and go on from here, not hurrying to catch up.
+        supply.slow = performance.now();
         await fill(since, BEHIND);
+        behind += performance.now() - since;
         origin = undefined;
         continue;
       }

@@ -15,7 +15,11 @@ export default function AnimatedHeroFallback() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const refresh = () => setActive(!document.hidden && getView() === 'cover');
+    const refresh = () => {
+      const on = !document.hidden && getView() === 'cover';
+      setActive(on);
+      if (!on) setReady(false); // the canvas goes with it
+    };
     const stopView = onViewChange(refresh);
     document.addEventListener('visibilitychange', refresh);
     refresh();
@@ -52,7 +56,7 @@ export default function AnimatedHeroFallback() {
     return () => { for (const name of gestures) window.removeEventListener(name, again); };
   }, [active, mode]);
 
-  useEffect(() => { if (!active) setReady(false); notify(); }, [ready, active, mode]);
+  useEffect(() => { notify(); }, [ready, active, mode]);
 
   return <div className="hero-fallback-layer" data-mode={mode} aria-hidden="true">
     {active && mode === 'canvas' && <canvas ref={canvas} className="hero-fallback" width={1920} height={1080}

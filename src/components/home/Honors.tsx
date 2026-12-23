@@ -11,6 +11,8 @@ import { reducedMotion } from "../../lib/reducedMotion";
 type Award = (typeof site.awards)[number];
 
 const SLIDE_MS = 4000;
+/** Whether the focus was brought here by the keyboard. (Safari before 15.4 does not know the word.) */
+const byKeyboard = (element: Element) => { try { return element.matches(":focus-visible:not([data-quiet-focus])"); } catch { return false; } };
 
 // Steps a multi-photo card while it is on screen; the pointer over it, the keyboard's focus in it or reduced motion
 // holds the current photo.
@@ -47,7 +49,7 @@ const HonorCard = memo(function HonorCard({ honor, onPreview }: { honor: HonorHi
   return (
     <figure className="honor-card" data-track-item={`honor:${honor.id}`}
       onPointerEnter={() => setPointed(true)} onPointerLeave={() => setPointed(false)}
-      onFocus={(event) => setFocused(event.target.matches(":focus-visible:not([data-quiet-focus])"))} onBlur={() => setFocused(false)}>
+      onFocus={(event) => setFocused(byKeyboard(event.target))} onBlur={() => setFocused(false)}>
       <GlassSurface material="media" className="honor-media" padding="0px">
         <button
           ref={frameRef}
