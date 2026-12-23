@@ -114,6 +114,7 @@ const liquidGL = (() => {
   const videoFrame = (video) => {
     if (video instanceof HTMLCanvasElement) return Number(video.dataset.frame || 0);
     if (video instanceof HTMLImageElement) return video.hasAttribute('data-media-still') ? 0 : Math.floor(performance.now() * 0.03);
+    if (window.liquidGL.frameOf) return window.liquidGL.frameOf(video);
     if (!video.requestVideoFrameCallback) return video.currentTime;
     let state = videoFrames.get(video);
     if (!state) {

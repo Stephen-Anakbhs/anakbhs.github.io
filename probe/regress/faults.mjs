@@ -4,7 +4,7 @@
 // h2: true serves HTTP/2 over TLS as the real hosts do (own certificate: ignoreHTTPSErrors), all requests of a page on one line
 // kinds: drop (h2: the whole connection is cut, all that travels on it with it) · freeze (h2: this connection falls silent for good) · hang (accepts, never answers) · mute (headers, then nothing) · reset (connection dropped) ·
 //        cut (stops after `after` bytes and drops the line) · stall (stops after `after` bytes, line stays open) ·
-//        late (answers after `ms`) · short (six tenths of it, ending as if it were whole) · updated (a whole file, but another one than the page expects) · status (answers `status`) · html (200 with a web page) · wrong (right length, other bytes)
+//        wall (drops the line wherever `at` bytes of the file are reached: nobody ever gets past them) · late (answers after `ms`) · short (six tenths of it, ending as if it were whole) · updated (a whole file, but another one than the page expects) · status (answers `status`) · html (200 with a web page) · wrong (right length, other bytes)
 // net.limit(kilobytes a second, main and backup share it), net.log: every request
 import { createServer } from "node:http";
 import { createSecureServer } from "node:http2";
@@ -80,11 +80,13 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
       const headers = { ...base, "content-type": TYPES[extname(file).toLowerCase()] ?? "application/octet-stream", "cache-control": server === "main" ? "max-age=600" : "public, max-age=31536000, immutable", etag: tags.get(made) };
       if (status === 200 && request.headers["if-none-match"] === tags.get(made)) { response.writeHead(304, headers); response.end(); entry.status = 304; return; }
       const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? "");
+      let offset = 0;
       if (status === 200 && range) {
         const from = Number(range[1]), to = range[2] ? Math.min(Number(range[2]), body.length - 1) : body.length - 1;
         if (from >= body.length) { response.writeHead(416, { ...headers, "content-range": `bytes */${body.length}` }); response.end(); return; }
         headers["content-range"] = `bytes ${from}-${to}/${body.length}`;
         body = body.subarray(from, to + 1);
+        offset = from;
         status = 206;
       } else if (text.test(file) && /gzip/.test(request.headers["accept-encoding"] ?? "")) {
         const key = `${made}${fault ? "!" : ""}`;
@@ -99,14 +101,14 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
       response.writeHead(status, headers);
       if (request.method === "HEAD") { response.end(); return; }
       if (fault?.kind === "mute") { response.flushHeaders(); return; }
-      const end = fault && (fault.kind === "cut" || fault.kind === "stall") ? Math.min(fault.after ?? 0, body.length) : body.length;
+      const end = fault?.kind === "wall" ? Math.max(0, Math.min(body.length, fault.at - offset)) : fault && (fault.kind === "cut" || fault.kind === "stall") ? Math.min(fault.after ?? 0, body.length) : body.length;
       let at = 0;
       let open = true;
       response.on("close", () => { open = false; });
       const send = () => {
         if (!open || request.stream?.session?.frozen) return 0;
         if (at >= end) {
-          if (end < body.length) { if (fault.kind === "cut") { if (request.stream) request.stream.close(2); else request.socket.destroy(); } } else response.end();
+          if (end < body.length) { if (fault.kind !== "stall") { if (request.stream) request.stream.close(2); else request.socket.destroy(); } } else response.end();
           return 0;
         }
         if ((response.stream?.writableLength ?? response.writableLength) > 262144) { queue.push(send); return 0; }

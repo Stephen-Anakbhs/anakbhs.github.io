@@ -9,6 +9,23 @@
   addEventListener("unhandledrejection", (event) => send(`REJECTED ${event.reason?.name} ${event.reason?.message}`));
   for (const type of ["pageshow", "pagehide"]) addEventListener(type, (event) => send(`${type} persisted=${event.persisted}`));
   document.addEventListener("visibilitychange", () => send(`visibility ${document.visibilityState}`));
+  // The call the page stands still in.
+  const time = (proto, names) => {
+    for (const name of names) {
+      const was = proto?.[name];
+      if (typeof was !== "function") continue;
+      proto[name] = function (...args) {
+        const from = performance.now();
+        try { return was.apply(this, args); } finally {
+          const ms = performance.now() - from;
+          if (ms > 1000) send(`SLOWCALL ${name} ${Math.round(ms)} ms with ${args.find((arg) => arg && typeof arg === "object")?.constructor?.name ?? "nothing"} at ${(new Error().stack || "").split("\n").slice(1, 5).map((line) => line.replace(/https?:\/\/[^/]*\//, "")).join(" < ")}`);
+        }
+      };
+    }
+  };
+  time(HTMLCanvasElement.prototype, ["toDataURL", "getContext"]);
+  time(window.CanvasRenderingContext2D?.prototype, ["drawImage", "getImageData", "putImageData", "fill", "fillRect", "fillText", "clearRect", "createPattern"]);
+  for (const kind of ["WebGLRenderingContext", "WebGL2RenderingContext"]) time(window[kind]?.prototype, ["texImage2D", "texSubImage2D", "getParameter", "getProgramParameter", "getShaderParameter", "getError", "readPixels", "drawArrays", "drawElements", "clear", "linkProgram", "compileShader", "createTexture", "getExtension", "checkFramebufferStatus"]);
   send(`OPEN ${location.pathname}${location.search}${location.hash} ${navigator.userAgent.replace(/.*(Version\/\S+).*/, "$1")} linear=${CSS.supports("animation-timing-function", "linear(0, 1)")} mix=${CSS.supports("color", "color-mix(in srgb, red, red)")} has=${CSS.supports("selector(:has(a))")} secure=${isSecureContext} still=${matchMedia("(prefers-reduced-motion: reduce)").matches} dpr=${devicePixelRatio} ${innerWidth}x${innerHeight}`);
   // A film that takes the whole screen.
   for (const type of ["webkitbeginfullscreen", "webkitendfullscreen", "webkitpresentationmodechanged"]) document.addEventListener(type, ({ target }) => send(`SCREEN ${type} ${target.className} ${target.webkitPresentationMode}`), true);

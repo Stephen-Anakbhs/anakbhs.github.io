@@ -58,8 +58,8 @@ console.log(`${chosen.length} cases on ports 4200 to ${port - 1}`);
 const stalls = [];
 if (existsSync("dist-old")) {
   let stallPort = 4500;
-  for (let round = 1; round <= 9; round += 1) for (const kind of ["old", "new"]) {
-    await serve({ dist: kind === "old" ? "dist-old" : dist, main: stallPort, backup: stallPort + 1, page: (html) => html.replace("<head>", `<head>${beacon}`) });
+  for (let round = 1; round <= 9; round += 1) for (const kind of ["old", "new", ...(existsSync("dist-rest") ? ["rest"] : [])]) {
+    await serve({ dist: kind === "new" ? dist : `dist-${kind}`, main: stallPort, backup: stallPort + 1, page: (html) => html.replace("<head>", `<head>${beacon}`) });
     stalls.push({ name: `cold-${kind}-${round}`, port: stallPort, url: `http://127.0.0.1:${stallPort}/?scene=stone${round % 3 ? "" : "#about"}` });
     stallPort += 2;
   }

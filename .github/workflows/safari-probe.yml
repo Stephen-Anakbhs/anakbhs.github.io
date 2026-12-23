@@ -21,11 +21,30 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: git fetch --depth 1 origin 82d4e1bf6b426df457a50d09b7400dbe3f1439dd
+      - run: git fetch --depth 1 origin cc1394213b4d6dc07f237cace9dde9fd56870341
       - run: bash probe/stands.sh FETCH_HEAD
         timeout-minutes: 50
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: stands-${{ matrix.runner }}
+          path: output/probe/
+  lab:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bash probe/stalllab.sh
+        timeout-minutes: 50
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lab-${{ matrix.runner }}
           path: output/probe/

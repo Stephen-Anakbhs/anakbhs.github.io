@@ -51,7 +51,7 @@ def watch(kind, turn, step, seconds):
         return True
     ask('log', f'STEP STOP {kind} turn {turn} {step}: silent for {quiet:.1f} s')
     sample(f'{kind}-{turn}-{step}')
-    for _ in range(45):
+    for _ in range(35):
         time.sleep(2)
         if silent() < 3:
             ask('log', f'STEP BACK {kind} turn {turn} {step}: after {quiet + 2 * (_ + 1):.0f} s')
@@ -76,7 +76,8 @@ for turn in range(1, 60):
     if time.time() - BEGAN > 2280:
         break
     number = (turn - 1) % 9 + 1
-    for kind in (('old', 'new') if turn % 2 else ('new', 'old')):
+    kinds = sorted({name.split('-')[1] for name in cases})
+    for kind in kinds[turn % len(kinds):] + kinds[:turn % len(kinds)]:
         straight = turn % 4 in (1, 2)  # opened at the projects, as after a way back: the cover's film is made only on the way home
         url = cases[f'cold-{kind}-{number}'] + f'/?scene=stone&turn={turn}' + ('#projects' if straight else '')
         ask('log', f'STEP turn {turn} {kind} {"projects first" if straight else "cover first"}')

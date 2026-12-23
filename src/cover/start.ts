@@ -39,6 +39,8 @@ export function startCover() {
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const wechat = /MicroMessenger/i.test(navigator.userAgent);
   const wanted = () => getView() === "cover" && !document.hidden;
+  let expected = -Infinity; // when the visitor last set out for the cover
+  const near = () => getView() === "cover" || performance.now() - expected < 5000;
 
   // The cover is in its final place from the first paint on. Its lettering and chevron go by what is visible now: in
   // iPhone landscape 100dvh leaves out Safari's tab bar (measured on iOS 26.2). And on an iPhone the page rests a little
@@ -162,7 +164,8 @@ export function startCover() {
     // each time: this one keeps its first frame until that is over, or for a moment.
     let ready = 0;
     const hold = () => !settled && performance.now() - (ready ||= performance.now()) < 1200;
-    const film = runFilm(video, COVER_FILM, { wanted, hold, play: () => play(), leave, broken: () => refuse("cannot-play") });
+    const away = () => (near() ? -Infinity : Infinity); // before all others, or nowhere
+    const film = runFilm(video, COVER_FILM, { wanted, near, away, hold, play: () => play(), leave, broken: () => refuse("cannot-play") });
 
     const askBridge = () => {
       if (!wechat || bridgeAsked || !wanted()) return;
@@ -209,7 +212,6 @@ export function startCover() {
     document.addEventListener("WeixinJSBridgeReady", onBridge);
     window.addEventListener("pageshow", refresh);
     for (const name of gestures) window.addEventListener(name, refresh, { passive: true });
-    film.open();
     refresh();
 
     return {
@@ -257,7 +259,9 @@ export function startCover() {
     tell();
   }
   function prepare() {
+    if (getView() !== "cover") expected = performance.now();
     fetchPoster();
+    player?.refresh(); // what had not arrived when the visitor left goes on arriving
     if (player || cover.fallback || still.matches || !canPlay()) return;
     if (!playsInPage()) { setFallback("fills-the-screen"); return; }
     try {

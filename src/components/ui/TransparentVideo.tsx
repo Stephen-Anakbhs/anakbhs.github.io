@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { canPlay, playsInPage, runFilm } from "../../lib/film";
+import { canPlay, frameAt, playsInPage, runFilm, tellsFrames } from "../../lib/film";
 import { giveWay } from "../../lib/pictures";
 import { useReducedMotion } from "../../lib/reducedMotion";
 import { getView, onViewChange } from "../../lib/siteView";
@@ -12,7 +12,7 @@ import "../../styles/transparent-video.css";
 // A film with a real alpha channel that plays the same everywhere. No video format carries alpha in
 // every browser, so the file is plain H.264 with the color (premultiplied) in its top half and the alpha
 // in its bottom half, joined again here on a canvas. It plays only while it can be seen, and begins to arrive
-// (lib/film.ts) a screen and a half before that. Where the browser will not start a video without a tap (iOS Low
+// (lib/film.ts) up to a screen and a half before that. Where the browser will not start a video without a tap (iOS Low
 // Power Mode), the frames are decoded by hand; failing that, the poster stays until the visitor touches the page,
 // and under reduced motion for good. Computers that have to copy every frame play one film at a time (lib/turns.ts).
 
@@ -140,12 +140,13 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     let frameCallback = 0;
     let freshFrame = false;
     let lastCallback = 0;
-    let lastTime = -1;
+    let lastFrame = -1;
     let decoding: AbortController | null = null;
     let resumeAt = 0;
     let pending = false;
     const fills = !playsInPage(); // it would take the whole screen: never play()
     let refused = fills; // the browser will not play it by itself
+    let byHand = false; // it has been drawn by hand since
     let unreadable = false;
     let bare = false; // the browser gives nothing to draw on, for now
     let tries = 0; // to get a surface, since the last one
@@ -186,6 +187,8 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     const onScreen = () => inSight() && turn.mine();
     /** To be fetched, and played as soon as it is its turn. */
     const wanted = () => inSight() && !refused && !unreadable && !bare;
+    const near = () => (close || inView) && activeNow.current && getView() === "content" && !refused && !unreadable && !bare;
+    const away = () => { const { top, bottom } = box.getBoundingClientRect(); return Math.abs(top + bottom - window.innerHeight) / 2; };
 
     // A canvas keeps its WebGL context for life and the page may only hold a few at once, so each film gets its
     // own canvas when it is about to play and gives the context back when it goes.
@@ -240,7 +243,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       element.pause();
       if (element.currentTime) resumeAt = element.currentTime; // it goes on from there
       if (onScreen()) fallBack();
-      if (decoding) { element.removeAttribute("src"); element.load(); } // the film is fetched by hand from here on
+      if (decoding) { byHand = true; element.removeAttribute("src"); element.load(); } // the film is fetched by hand from here on
       else { giveUp(); clear(); }
       turn.check();
     };
@@ -290,11 +293,11 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       lastTick = now;
       if (again) turn.round();
       if (!frame) return; // the next film's turn
-      // A browser that stops reporting frames for a video it thinks nobody sees still advances the clock.
-      const quiet = now - lastCallback > 400;
-      if (freshFrame || (quiet && time !== lastTime)) {
+      // A browser that does not tell of its frames, or stops for a video it thinks nobody sees, still advances the clock.
+      const quiet = now - lastCallback > 400, at = frameAt(time);
+      if (freshFrame || (quiet && at !== lastFrame)) {
         freshFrame = false;
-        lastTime = time;
+        lastFrame = at;
         paint();
       }
     };
@@ -309,7 +312,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
         lastProgress = performance.now();
         frame = requestAnimationFrame(tick);
       }
-      if (!frameCallback && typeof element.requestVideoFrameCallback === "function") frameCallback = element.requestVideoFrameCallback(callbackFrame);
+      if (!frameCallback && tellsFrames) frameCallback = element.requestVideoFrameCallback(callbackFrame);
     };
 
     const start = (fromBridge = false) => {
@@ -324,7 +327,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       }).finally(() => { pending = false; });
     };
     const broken = () => { refuse(); if (typeof VideoDecoder === "undefined") unreadable = true; }; // no touch will change that
-    const film = runFilm(element, [src, light], { wanted, hold: () => !turn.mine(), play: () => start(), broken });
+    const film = runFilm(element, [src, light], { wanted, near, away, hold: () => !turn.mine(), play: () => start(), broken });
     const stopGivingWay = giveWay(film.hungry);
 
     const sync = () => {
@@ -337,14 +340,13 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
         decoding = null;
         if (surface && inSight()) { giveUp(); clear(); } // another film's turn: its poster meanwhile
       }
-      if (close && activeNow.current && getView() === "content" && !refused && !unreadable && !bare) film.open();
       film.sync();
       if (refused && onScreen()) fallBack();
     };
     syncRef.current = sync;
-    // A touch may be all the browser was waiting for. A film drawn by hand has given up its source, and stays so.
+    // A touch may be all the browser was waiting for. A film drawn by hand stays so.
     const onTouch = () => {
-      if (!refused || fills || decoding || !element.hasAttribute("src") || unreadable || bare || !inSight()) return;
+      if (!refused || fills || decoding || byHand || unreadable || bare || !inSight()) return;
       refused = false;
       sync();
     };

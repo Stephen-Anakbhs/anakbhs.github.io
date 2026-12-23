@@ -167,6 +167,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     };
     const paintSnapshot = (key: string) => {
       if (!painter) return null;
+      const films = takeFilms();
       const width = window.innerWidth;
       const viewport = window.innerHeight;
       const top = Math.round(window.scrollY);
@@ -195,7 +196,8 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
         return null;
       }
       drawStandIns(page, scale);
-      snapshot = drawFilms(page, scale) ? null : { canvas: page, key };
+      drawFilms(films, page, scale);
+      snapshot = films.length ? null : { canvas: page, key };
       return page;
     };
     // Glass lettering as solid lettering in its glass color, masked icons as their image in ink.
@@ -245,20 +247,25 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       context.setTransform(1, 0, 0, 1, 0, 0);
     };
 
-    // Each film as it is at this moment, or its poster; whether there is any.
-    const drawFilms = (page: HTMLCanvasElement, scale: number) => {
-      const context = page.getContext("2d");
-      let any = false;
+    // Each film on the screen as it is at this moment, or its poster. Before anything else is painted: Safari's graphics
+    // process may give up over a painting, and is not to be handed a film after that.
+    const takeFilms = () => {
+      const films: { box: DOMRect; picture: HTMLCanvasElement | HTMLImageElement | null }[] = [];
       for (const film of document.querySelectorAll<HTMLElement>('main .transparent-video[data-playing="true"]')) {
         const box = film.getBoundingClientRect();
-        if (!context || box.bottom < 0 || box.top > window.innerHeight) continue;
-        any = true;
+        if (box.bottom < 0 || box.top > window.innerHeight) continue;
         const surface = film.querySelector<FilmSurface>(".transparent-video-canvas");
-        const poster = film.querySelector("img");
-        let picture: HTMLCanvasElement | HTMLImageElement | null = poster;
+        let picture: HTMLCanvasElement | HTMLImageElement | null = film.querySelector("img");
         try { if (surface?.repaint?.()) picture = surface; } catch { /* the poster, then */ }
+        films.push({ box, picture });
+      }
+      return films;
+    };
+    const drawFilms = (films: ReturnType<typeof takeFilms>, page: HTMLCanvasElement, scale: number) => {
+      const context = page.getContext("2d");
+      for (const { box, picture } of films) {
         const [width, height] = picture instanceof HTMLImageElement ? [picture.naturalWidth, picture.naturalHeight] : [picture?.width ?? 0, picture?.height ?? 0];
-        if (!picture || !width) continue;
+        if (!context || !picture || !width) continue;
         const fit = (getComputedStyle(picture).objectFit === "cover" ? Math.max : Math.min)(box.width / width, box.height / height);
         context.save();
         context.setTransform(scale, 0, 0, scale, 0, 0);
@@ -268,7 +275,6 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
         context.drawImage(picture, box.left + (box.width - width * fit) / 2, box.top + (box.height - height * fit) / 2, width * fit, height * fit);
         context.restore();
       }
-      return any;
     };
 
     const begin = () => {

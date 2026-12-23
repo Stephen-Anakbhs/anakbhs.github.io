@@ -94,7 +94,7 @@ for (const how of ["by-the-browser", "by-hand"]) for (const [away, name] of [[45
   const now = await rested(page); ok("the picture stands for it", now.playing === "false" && now.poster > 0.9, JSON.stringify(now));
   if (away === Infinity) {
     await wait(page, 4000); const then = await rested(page); ok("the film rests meanwhile", then.paused, JSON.stringify(then));
-    await wait(page, 60_000); const asked = await page.evaluate(() => window.asked.length); ok("nothing asks without end", asked < 16, asked); return;
+    await wait(page, 60_000); const asked = await page.evaluate(() => window.asked.length); const films = await page.evaluate(() => document.querySelectorAll(".showcase-card .transparent-video").length); ok("nothing asks without end", asked <= 7 * films, `${asked} for ${films} films`); return;
   }
   await wait(page, away - 900); await page.evaluate(() => { window.none = false; });
   const [again, last] = await comes(page, film, (f) => f.playing === "true", 20_000); ok("it comes back by itself", again < 14_000, `${again} ms after there were some ${JSON.stringify(last)}`);
