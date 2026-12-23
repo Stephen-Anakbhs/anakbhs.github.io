@@ -82,6 +82,15 @@ needs something to fall back on: a value with `var()` in it that a browser does 
 the whole declaration with it. The two `@font-face` rules stay in their own `<style>` in
 `index.html`; next to other rules they make the text flicker when the window is resized.
 
+Three things browsers would do by themselves and the page does not let them:
+
+- Darken a light background and leave its wallpaper light (Android's dark theme for pages, Dark
+  Reader): light scenes are `color-scheme: only light`, and `index.html` carries `darkreader-lock`.
+- Play a film over the whole screen, as an app's own browser on an iPhone may: there `play()` is
+  never called (`playsInPage` in `src/lib/film.ts`), and the pictures are drawn one by one.
+- Lose the section an address names when the fonts arrive after the page has gone there: it is
+  held (`src/lib/stayAt.ts`) until the visitor does anything at all.
+
 ## Authors
 
 Each author has a full `name`, with optional `equalContribution` and `corresponding`

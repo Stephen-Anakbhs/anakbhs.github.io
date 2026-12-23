@@ -568,7 +568,7 @@ export const site = {
   ] satisfies ShowcaseItem[],
   memberships: [
     {
-      title: "乐构英雄会 / Heroes Club LUG",
+      title: "Heroes Club LUG / 乐构英雄会",
       logo: "/media/logos/heroes-club-cutout.png",
       logoFiles: logoImages("heroes-club-cutout"),
       subtitle: "Recognized LEGO User Group, Shanghai",
@@ -581,7 +581,7 @@ export const site = {
         "Active member; built LEGO Technic structures including gearboxes, Ackermann steering systems, and automotive chassis."
     },
     {
-      title: "福乐方块 / FULLBRICK LUG",
+      title: "FULLBRICK LUG / 福乐方块",
       logo: "/media/logos/fullbrick-transparent.png",
       logoFiles: logoImages("fullbrick-transparent"),
       subtitle: "Recognized LEGO User Group, Fujian",
