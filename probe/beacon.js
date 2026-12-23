@@ -23,6 +23,17 @@
       };
     }
   };
+  // How often each film reaches a WebGL canvas: painted since the last report.
+  let painted = {}, asked = 0;
+  for (const kind of ["WebGLRenderingContext", "WebGL2RenderingContext"]) {
+    const proto = window[kind]?.prototype, was = proto?.texImage2D;
+    if (was) proto.texImage2D = function (...args) {
+      const source = args[args.length - 1];
+      if (source instanceof HTMLVideoElement || (window.VideoFrame && source instanceof VideoFrame)) { const name = `${source instanceof HTMLVideoElement ? file(source.currentSrc).split("-")[0] : "by-hand"}${this.canvas?.classList?.contains("transparent-video-canvas") ? "" : ">glass"}`; painted[name] = (painted[name] ?? 0) + 1; }
+      return was.apply(this, args);
+    };
+  }
+  { const was = HTMLVideoElement.prototype.requestVideoFrameCallback; if (was) HTMLVideoElement.prototype.requestVideoFrameCallback = function (...args) { asked += 1; return was.apply(this, args); }; }
   time(HTMLCanvasElement.prototype, ["toDataURL", "getContext"]);
   time(window.CanvasRenderingContext2D?.prototype, ["drawImage", "getImageData", "putImageData", "fill", "fillRect", "fillText", "clearRect", "createPattern"]);
   for (const kind of ["WebGLRenderingContext", "WebGL2RenderingContext"]) time(window[kind]?.prototype, ["texImage2D", "texSubImage2D", "getParameter", "getProgramParameter", "getShaderParameter", "getError", "readPixels", "drawArrays", "drawElements", "clear", "linkProgram", "compileShader", "createTexture", "getExtension", "checkFramebufferStatus"]);
@@ -68,9 +79,9 @@
       wall: wall ? (wall.dataset.arrived !== undefined && wall.naturalWidth > 1000 ? "here" : `stand-in ${wall.naturalWidth}`) : "none", scene: root.dataset.scene,
       lens: (() => { const r = window.__liquidGLRenderer__; return r ? `${r.backend?.kind ?? "gl"}${r._backendFailed ? " failed" : ""}` : "none"; })(),
       glass: document.querySelector(".hero h1")?.dataset.glass, note: document.getElementById("boot-note")?.hidden === false, plain: Boolean(document.querySelector("body > .plain-page, .plain-page")?.offsetHeight),
-      dialog: dialog?.className, hidden: document.hidden, frames,
+      dialog: dialog?.className, hidden: document.hidden, frames, painted, asked,
     };
-    frames = 0;
+    frames = 0; painted = {}; asked = 0;
     send(`STATE ${JSON.stringify(state)}`);
   };
   setInterval(report, 500);

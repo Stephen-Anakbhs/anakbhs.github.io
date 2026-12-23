@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { canPlay, frameAt, playsInPage, runFilm, tellsFrames } from "../../lib/film";
+import { canPlay, drawingGone, frameAt, playsInPage, runFilm, tellsFrames } from "../../lib/film";
 import { giveWay } from "../../lib/pictures";
 import { useReducedMotion } from "../../lib/reducedMotion";
 import { getView, onViewChange } from "../../lib/siteView";
@@ -81,7 +81,7 @@ function createPainter(canvas: HTMLCanvasElement, onLost: () => void) {
     lost: () => lost || gl.isContextLost(),
     /** False when there is no context to draw with right now. */
     draw(source: Source, width: number, height: number) {
-      if (lost) return false;
+      if (lost || drawingGone(gl)) return false;
       const rows = Math.round(height / 2);
       if (canvas.width !== width || canvas.height !== rows) {
         canvas.width = width;
