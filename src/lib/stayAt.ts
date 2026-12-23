@@ -2,9 +2,9 @@
 // text has been set in others, lines break elsewhere, and what lies below them moves. A browser keeps its place only
 // roughly then, Safari not at all. So the page goes back to its section each time that has moved, until the visitor does
 // anything or something else moves the page.
-import { pageTop } from "./siteView";
+import { pageTail, pageTop } from "./siteView";
 
-const INPUTS = ["touchstart", "pointerdown", "keydown", "wheel"];
+const INPUTS = ["touchstart", "pointerdown", "keydown", "wheel", "gesturestart"];
 let leave = () => {};
 
 /** The page has other places to go: nothing holds it to a section any more. */
@@ -25,6 +25,9 @@ export function stayAt(section: Element) {
     } else if (Math.abs(window.scrollY - y) > 2) {
       // Thrown to its very top by an iPhone that has just loaded it, the page is about to come back (App.tsx).
       if (window.scrollY < pageTop() / 2 && y > pageTop() * 2) return;
+      // The page has become shorter than that, or comes back to where its end rests (keepPageAtRest).
+      const end = document.documentElement.scrollHeight - window.innerHeight - pageTail();
+      if (y > end && window.scrollY < y && window.scrollY >= end - 2) return;
       leave();
     }
   };

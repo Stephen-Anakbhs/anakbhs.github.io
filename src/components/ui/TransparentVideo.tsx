@@ -145,6 +145,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     const fills = !playsInPage(); // it would take the whole screen: never play()
     let refused = fills; // the browser will not play it by itself
     let unreadable = false;
+    let tries = 0; // to get a surface, since the last one
     let announced = false;
     let lastSeen = -1;
     let lastProgress = 0;
@@ -182,10 +183,12 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       painter = createPainter(surface, onLost);
       (surface as FilmSurface).repaint = () => !refused && element.readyState > 1 && element.videoWidth > 0
         && Boolean(painter?.draw(element, element.videoWidth, element.videoHeight));
-      if (painter) return true;
+      if (painter) { tries = 0; return true; }
       surface.remove();
       surface = null;
       unreadable = true;
+      // After a graphics driver has started anew, a browser may give no page a context for a while.
+      if (tries < 5) window.setTimeout(() => { if (!disposed) { unreadable = false; sync(); } }, 3000 * 2 ** tries++);
       return false;
     };
 
@@ -206,6 +209,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       refused = true;
       stopLoop();
       element.pause();
+      if (element.currentTime) resumeAt = element.currentTime; // it goes on from there
       if (onScreen()) fallBack();
       if (decoding) { element.removeAttribute("src"); element.load(); } // the film is fetched by hand from here on
     };
@@ -281,7 +285,8 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
         if (!disposed && error.name === "NotAllowedError" && wanted() && !askBridge()) refuse();
       }).finally(() => { pending = false; });
     };
-    const film = runFilm(element, [src, light], { wanted, play: () => start(), broken: () => refuse() });
+    const broken = () => { refuse(); if (typeof VideoDecoder === "undefined") unreadable = true; }; // no touch will change that
+    const film = runFilm(element, [src, light], { wanted, play: () => start(), broken });
     const stopGivingWay = giveWay(film.hungry);
 
     const sync = () => {

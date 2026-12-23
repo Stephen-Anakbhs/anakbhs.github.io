@@ -48,17 +48,17 @@ function LivePicture({ files, later = 0, alt, ...rest }: PictureProps) {
     if (!element) return;
     setShown((now) => ((files.includes(now.file) || now.file === still(files[0])) && now.url === (pictureAt(now.file) ?? standIn(now.file)) ? now : best(files)));
     let wanted = "";
-    let whole = false;
+    let whole = false, width = 0; // of the one that is here
     let questions: (() => void)[] = [];
     const distance = () => screensAway(element) + wait.current;
     const ask = () => {
       const file = choose(files, element);
-      if (file === wanted) return;
+      if (file === wanted || (pictureOf(file)?.w ?? 1) <= width) return;
       // A window made larger may need a larger version; what is there stays until that one has arrived.
       wanted = file;
       questions.forEach((stop) => stop());
       const first = still(file);
-      questions = [seek(file, distance, (url) => { whole = true; setShown({ file, url, whole: true }); })];
+      questions = [seek(file, distance, (url) => { whole = true; width = pictureOf(file)?.w ?? 1; setShown({ file, url, whole: true }); })];
       if (first && !whole) questions.push(seek(first, distance, (url) => { if (!whole) setShown({ file: first, url, whole: false }); }));
     };
     ask();

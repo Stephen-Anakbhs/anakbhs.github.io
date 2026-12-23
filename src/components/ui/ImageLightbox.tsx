@@ -264,10 +264,17 @@ function Lightbox({ image, onClose }: { image: PreviewImage | null; onClose: () 
     if (fullGlass) mapRef.current?.setAttribute("href", lensMap(to.sheet.width, to.sheet.height, to.radius, to.radius - 2));
     if (reducedMotion()) return;
     const { easing, duration } = openMotion;
-    const grow = (element: Element, a: Box, b: Box) =>
-      element.animate([{ transform: flip(a, b) }, { transform: "none" }], { duration, easing });
-    const shift = (element: Element, a: Box, b: Box) =>
-      element.animate([{ transform: `translate(${a.x - b.x}px, ${a.y - b.y}px)` }, { transform: "none" }], { duration, easing });
+    // From where it is on the screen: the last change may not be over yet.
+    const now = (element: Element, home: Box): Box => {
+      const { a, d, e, f } = new DOMMatrix(currentTransform(element));
+      return { x: home.x + e, y: home.y + f, width: home.width * a, height: home.height * d };
+    };
+    const grow = (element: Element, home: Box, b: Box) =>
+      element.animate([{ transform: flip(now(element, home), b) }, { transform: "none" }], { duration, easing });
+    const shift = (element: Element, home: Box, b: Box) => {
+      const { x, y } = now(element, home);
+      return element.animate([{ transform: `translate(${x - b.x}px, ${y - b.y}px)` }, { transform: "none" }], { duration, easing });
+    };
     void run([
       grow(sheetRef.current!, from.sheet, to.sheet),
       grow(paperRef.current!, from.card, to.card),

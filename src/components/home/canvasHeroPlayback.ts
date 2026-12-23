@@ -2,8 +2,11 @@ import type { HeroFrameMessage } from './heroFrameWorker';
 import workerUrl from './heroFrameWorker?worker&url';
 import { better, deliver, here, pause, there, WAITS } from '../../lib/delivery';
 import { filmAt, firstFilm, lineIsSlow } from '../../lib/film';
+import { giveWay } from '../../lib/pictures';
 
 type Present = (frame: VideoFrame, endTime: number, item: HeroFrameMessage, drawMs: number) => void;
+/** Whether frames are wanted before the film can go on, and when a byte or a frame last came. */
+type Supply = { short: boolean; heard: number };
 
 /** The line's fault, not the film's: worth another try. */
 class LineError extends Error {}
@@ -12,6 +15,7 @@ class SlowLine extends LineError {}
 
 const SILENT = 6000; // ms without a byte after which the line counts as lost
 const BEHIND = 2500; // ms spent waiting for frames that call for the light version
+const BEHIND_AT_FIRST = 5000; // the same before the first one, with everything else still on its way
 let workerAt = workerUrl; // this site's own, or a copy fetched by hand once that one has failed
 let copies = 0; // fetched by hand
 let fetching: Promise<void> | undefined;
@@ -25,6 +29,10 @@ const fetchWorker = () => fetching ??= (async () => {
 export async function playDecodedFrames(paths: string[], signal: AbortSignal, start: number, present: Present) {
   const light = filmAt(paths[paths.length - 1]);
   let film = filmAt(firstFilm(paths));
+  let spoiled = 0;
+  const supply: Supply = { short: true, heard: performance.now() };
+  const stopGivingWay = giveWay(() => supply.short && performance.now() - supply.heard < 2000); // as film.ts does
+  signal.addEventListener('abort', stopGivingWay, { once: true });
   const servers = better() ? [there, here] : [here, there];
   if (better() && workerAt === workerUrl) await fetchWorker();
   for (let round = 0; !signal.aborted; round++) {
@@ -33,10 +41,10 @@ export async function playDecodedFrames(paths: string[], signal: AbortSignal, st
       await playFrom(servers[round % 2](film), signal, start, (frame, endTime, item, drawMs) => {
         start = endTime;
         present(frame, endTime, item, drawMs);
-      }, film.path !== light.path);
+      }, supply, film.path !== light.path);
     } catch (error) {
       if (signal.aborted) return;
-      if (!(error instanceof LineError)) throw error;
+      if (!(error instanceof LineError) && ++spoiled > 2) { stopGivingWay(); throw error; } // a damaged copy need not be the only one
       if (error instanceof SlowLine) { lineIsSlow(); film = light; round -= 1; continue; }
       if (start !== from) round = 0;
       if (round % 2) await pause(WAITS[Math.min((round + 1) / 2, WAITS.length - 1)]);
@@ -44,7 +52,7 @@ export async function playDecodedFrames(paths: string[], signal: AbortSignal, st
   }
 }
 
-async function playFrom(src: string, signal: AbortSignal, start: number, present: Present, hurry: boolean) {
+async function playFrom(src: string, signal: AbortSignal, start: number, present: Present, supply: Supply, hurry: boolean) {
   const worker = new Worker(workerAt, { type: 'module' });
   const capacity = 12;
   const queue: HeroFrameMessage[] = [];
@@ -57,6 +65,7 @@ async function playFrom(src: string, signal: AbortSignal, start: number, present
   let alive = false; // the worker has said something
   worker.onmessage = (event: MessageEvent<HeroFrameMessage | { error: string; final: boolean } | 'bytes'>) => {
     alive = true;
+    supply.heard = performance.now();
     if (event.data === 'bytes') { /* the line is alive */ }
     else if ('error' in event.data) failure = event.data.final ? new Error(event.data.error) : new LineError(event.data.error);
     else if (signal.aborted) event.data.frame.close();
@@ -72,8 +81,16 @@ async function playFrom(src: string, signal: AbortSignal, start: number, present
     }, SILENT);
     wake = () => { clearTimeout(silence); resolve(); };
   });
-  const fill = async () => {
-    while (!signal.aborted && !failure && queue.length < capacity) await waitForData();
+  let behind = 0;
+  /** Collects a supply of frames, unless the light version would be here sooner. */
+  const fill = async (since: number, patience: number) => {
+    supply.short = true;
+    while (!signal.aborted && !failure && queue.length < capacity) {
+      await waitForData();
+      if (hurry && !failure && behind + performance.now() - since > patience) throw new SlowLine('The line is slower than the film');
+    }
+    supply.short = false;
+    behind += performance.now() - since;
   };
   const waitUntil = (deadline: number): Promise<void> => {
     if (signal.aborted || performance.now() >= deadline) return Promise.resolve();
@@ -90,8 +107,8 @@ async function playFrom(src: string, signal: AbortSignal, start: number, present
   try {
     worker.postMessage({ type: 'start', src: new URL(src, location.href).href, start, capacity });
     // A short queue absorbs bursty worker delivery without dropping frames or slowing playback.
-    await fill();
-    let behind = 0;
+    await fill(performance.now(), BEHIND_AT_FIRST);
+    behind = 0;
     let origin: number | undefined;
     let drawMs = 0;
     while (!signal.aborted) {
@@ -101,9 +118,7 @@ async function playFrom(src: string, signal: AbortSignal, start: number, present
         while (!signal.aborted && !failure && !queue.length) await waitForData();
         if (performance.now() - since < 250) continue;
         // The line has fallen behind. Collect a supply again and go on from here, not hurrying to catch up.
-        await fill();
-        behind += performance.now() - since;
-        if (hurry && behind > BEHIND && !failure) throw new SlowLine('The line is slower than the film');
+        await fill(since, BEHIND);
         origin = undefined;
         continue;
       }
