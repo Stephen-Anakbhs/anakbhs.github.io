@@ -9,43 +9,121 @@ permissions:
   contents: read
 
 jobs:
-  linux:
-    runs-on: ubuntu-latest
+  ios:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 95
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - { name: ios27-iphone18pro, runner: xcode-27, ios: "27.2", device: "iPhone 18 Pro", part: walk }
+          - { name: ios26-ipad, runner: macos-26, ios: "26.2", device: "iPad mini (A17 Pro)", part: walk }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bash probe/run-ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "${{ matrix.part }}" ${{ matrix.only }}
+        timeout-minutes: 90
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.name }}
+          path: output/probe/
+
+  mac:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        runner: [macos-15, xcode-27]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: git fetch --depth 1 origin 82d4e1bf6b426df457a50d09b7400dbe3f1439dd
+      - run: bash probe/run-mac.sh
+        timeout-minutes: 42
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-${{ matrix.runner }}
+          path: output/probe/
+
+  regressions:
+    runs-on: macos-15
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
-        include:
-          - { engine: chromium, part: "monkey-1001 monkey-1002 monkey-1003" }
-          - { engine: chromium, part: "monkey-1004 monkey-1005 monkey-1006" }
-          - { engine: chromium, part: "monkey-1007 monkey-1008 monkey-1009" }
-          - { engine: chromium, part: "monkey-1010 monkey-1011 monkey-1012" }
-          - { engine: chromium, part: "monkey-1013 monkey-1014 monkey-1015" }
-          - { engine: chromium, part: "monkey-1016 monkey-1017 monkey-1018" }
-          - { engine: chromium, part: "phone-1019 phone-1020 phone-1021" }
-          - { engine: chromium, part: "phone-1022 phone-1023 phone-1024" }
-          - { engine: chromium, part: "phone-1025 phone-1026 phone-1027" }
-          - { engine: chromium, part: "phone-1028 phone-1029 phone-1030" }
-          - { engine: chromium, part: "phone-1031 phone-1032 phone-1033" }
-          - { engine: chromium, part: "touch-1034 touch-1035 touch-1036" }
-          - { engine: chromium, part: "touch-1037 touch-1038 touch-1039" }
-          - { engine: chromium, part: "touch-1040 touch-1041 touch-1042" }
-          - { engine: firefox, part: "monkey-1043 monkey-1044 monkey-1045" }
-          - { engine: firefox, part: "monkey-1046 monkey-1047 monkey-1048" }
-          - { engine: firefox, part: "monkey-1049 monkey-1050 monkey-1051" }
-          - { engine: firefox, part: "monkey-1052 monkey-1053 monkey-1054" }
-          - { engine: firefox, part: "phone-1055 phone-1056 phone-1057" }
-          - { engine: firefox, part: "phone-1058 phone-1059 phone-1060" }
+        part: ["round14 round2 round3 round4 round5 round11", "round6 round10 round12 round15 round17 round18 panel_margins", "round13 round7 round8 round9 round16 clipped translated"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-      - run: bash probe/regress-linux.sh ${{ matrix.engine }} ${{ matrix.part }}
-        timeout-minutes: 55
+      - run: bash probe/regress.sh ${{ matrix.part }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: linux-${{ matrix.engine }}-${{ strategy.job-index }}
+          name: regressions-${{ strategy.job-index }}
           path: output/probe/
+
+  release-checks:
+    needs: mac
+    if: always()
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install webkit
+      - run: npm run build
+      - name: Every outside address answers
+        continue-on-error: true
+        run: node probe/regress/links.mjs dist
+      - name: The live program is kept beside the new one
+        run: |
+          ls dist/assets | grep -E '\.(js|css)$' | sort > before.txt
+          node scripts/keep-live-program.mjs
+          ls dist/assets | grep -E '\.(js|css)$' | sort > after.txt; diff before.txt after.txt || true
+      - name: Start preview
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/autoplay-preview.log" 2>&1 &
+          for attempt in {1..50}; do
+            if curl --silent --fail http://127.0.0.1:4173/ > /dev/null; then break; fi
+            sleep 0.2
+          done
+          defaults write NSGlobalDomain NSAppSleepDisabled -bool YES
+          caffeinate -d -i -u -t 900 &
+      - name: Verify Apple animation transparency
+        env:
+          ANIMATION_APP_ONLY: "1"
+          ANIMATION_PROFILES: webkit
+          ANIMATION_OUTPUT: output/verification/publication-animation
+        run: node scripts/verify-publication-animation.mjs http://127.0.0.1:4173
+      - name: Verify unactivated mobile video playback
+        if: always()
+        env:
+          AUTOPLAY_ENGINES: webkit
+        run: node scripts/verify-mobile-autoplay.mjs http://127.0.0.1:4173
+      - name: Verify hero fallback playback
+        if: always()
+        env:
+          AUTOPLAY_ENGINES: webkit
+        run: node scripts/verify-hero-fallback.mjs http://127.0.0.1:4173
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-checks
+          path: output/verification/

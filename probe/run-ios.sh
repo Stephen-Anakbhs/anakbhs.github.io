@@ -11,7 +11,7 @@ xcodebuild -version; sw_vers | head -3
 npm ci >/dev/null 2>&1; npm run build 2>&1 | tail -2
 say "built"
 if [ "$PART" = away ]; then # the site as it is live, beside the new one
-  git fetch -q --depth 1 origin 3c16fca951c1d6e0def2348aa9fe7c2a116f32b8 && git worktree add -q "$RUNNER_TEMP/old" 3c16fca951c1d6e0def2348aa9fe7c2a116f32b8
+  git fetch -q --depth 1 origin 82d4e1bf6b426df457a50d09b7400dbe3f1439dd && git worktree add -q "$RUNNER_TEMP/old" 82d4e1bf6b426df457a50d09b7400dbe3f1439dd
   ( cd "$RUNNER_TEMP/old" && npm ci >/dev/null 2>&1 && npm run build 2>&1 | tail -1 ) && cp -R "$RUNNER_TEMP/old/dist" dist-old; ls -d dist-old || exit 1
 fi
 
@@ -60,7 +60,7 @@ walk() {
       | tee "$OUT/xcodebuild.txt" | grep -E "STEP|error:|Test Case|\*\* TEST|failed|Failed" | cut -c1-220 | tail -200 ) || say "ui test ended $?"
 }
 walk
-if grep -q -E "failed to initialize for UI testing|Timed out while loading Accessibility" "$OUT/xcodebuild.txt"; then say "the UI test runner did not start; once more"; walk; fi
+if grep -q -E "failed to initialize for UI testing|Timed out while loading Accessibility|Early unexpected exit|never finished bootstrapping" "$OUT/xcodebuild.txt"; then say "the UI test runner did not start; once more"; walk; fi
 curl -s "http://127.0.0.1:8123/requests"; echo
 tail -40 "$OUT/xcodebuild.txt" > "$OUT/xcodebuild-end.txt"; rm -rf "$OUT/xcodebuild.txt" "$OUT/result.xcresult"
 limit 60 xcrun simctl shutdown "$UDID"

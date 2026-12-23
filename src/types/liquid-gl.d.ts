@@ -63,6 +63,8 @@ declare module "liquid-gl" {
   }
   const liquidGL: {
     (options: LiquidOptions): LiquidLens | LiquidLens[] | undefined;
+    /** Asks for the graphics device ahead of the first lens: making it stops the graphics process for a moment. */
+    prepare(): Promise<void>;
     /** Paints an element into a canvas in CSS-pixel document space, in main-thread slices. */
     rasterise(element: Element, options?: RasteriseOptions): Promise<HTMLCanvasElement>;
     /** The two halves of rasterise: a synchronous measure of the element, then chunked painting. */

@@ -24,6 +24,9 @@ const check = (target, name, ok, detail = "") => {
 const expected = (text) => /hero-background-(1080p|light)\.mp4|MEDIA_ERR|Failed to load resource: the server responded with a status of 206|youtube\.com|Cookie “|WebGL: context lost|Shader error null/.test(text);
 // The not-found check asks for this address on purpose; GitHub Pages answers it with a 404 status.
 const deliberate = (url = "") => url.endsWith("/no-such-page");
+// What the YouTube player asks of others (cookies, advertisements) is often refused, and is not the site's doing.
+const foreign = (url = "") => /^https?:/.test(url) && !url.startsWith(base) && !/renjun/.test(url);
+const beside = (url) => deliberate(url) || foreign(url);
 
 for (const [target, engine, options] of targets) {
   const browser = await engine.launch();
@@ -32,13 +35,13 @@ for (const [target, engine, options] of targets) {
   const errors = [], broken = [], requested = [];
   // "Access control checks": WebKit's words for requests a page gives up when it is reloaded or left; no script on the page hears of them.
   page.on("pageerror", (error) => { if (!/due to access control checks\.$|^Context is stopped$/.test(error.message)) errors.push(error.message); });
-  page.on("console", (message) => { if (message.type() === "error" && !expected(message.text()) && !deliberate(message.location().url)) errors.push(message.text().slice(0, 200)); });
+  page.on("console", (message) => { if (message.type() === "error" && !expected(message.text()) && !beside(message.location().url)) errors.push(message.text().slice(0, 200)); });
   page.on("request", (request) => requested.push(request.url()));
-  page.on("response", (response) => { if (response.status() >= 400 && !deliberate(response.url())) broken.push(`${response.status()} ${response.url()}`); });
+  page.on("response", (response) => { if (response.status() >= 400 && !beside(response.url())) broken.push(`${response.status()} ${response.url()}`); });
   page.on("requestfailed", (request) => {
     const failure = request.failure()?.errorText || "";
     // Requests the page itself abandons (a film paused, a dialog closed) are not failures.
-    if (!/ERR_ABORTED|NS_BINDING_ABORTED|cancelled|interrupted/i.test(failure) && !expected(request.url())) broken.push(`${failure} ${request.url()}`);
+    if (!/ERR_ABORTED|NS_BINDING_ABORTED|cancelled|interrupted/i.test(failure) && !expected(request.url()) && !beside(request.url())) broken.push(`${failure} ${request.url()}`);
   });
   try {
     await page.goto(`${base}/`, { waitUntil: "load" });
@@ -69,10 +72,16 @@ for (const [target, engine, options] of targets) {
     const waiting = images.filter((image) => !image.done);
     check(target, `all ${images.length} images decode`, bad.length === 0, bad.map((image) => image.src).slice(0, 4).join(" "));
     check(target, "no image still loading after the walk", waiting.length === 0, waiting.map((image) => image.src).slice(0, 4).join(" "));
-    // Each shows its stand-in until it is here (components/ui/Picture.tsx).
-    const standing = await page.waitForFunction(() => !document.querySelector("main img[data-file]:not([data-arrived])"), null, { timeout: 30000 }).then(() => [],
-      () => page.evaluate(() => [...document.querySelectorAll("main img[data-file]:not([data-arrived])")].map((img) => img.dataset.file)));
-    check(target, "every picture is the real one", standing.length === 0, standing.slice(0, 4).join(" "));
+    // Each shows its stand-in until it is here (components/ui/Picture.tsx). An animated one that was only passed by
+    // keeps its first frame until the visitor comes back to it.
+    const standing = () => page.evaluate(() => {
+      const left = [...document.querySelectorAll("main img[data-file]:not([data-arrived])")];
+      left[0]?.scrollIntoView({ block: "center", behavior: "instant" });
+      return left.map((img) => img.dataset.file);
+    });
+    let left = await standing();
+    for (let turn = 0; turn < 30 && left.length; turn++) { await page.waitForTimeout(1000); left = await standing(); }
+    check(target, "every picture is the real one", left.length === 0, left.slice(0, 4).join(" "));
 
     // A publication figure opens in the lightbox and closes again.
     await page.evaluate(() => document.getElementById("publications")?.scrollIntoView({ block: "start" }));

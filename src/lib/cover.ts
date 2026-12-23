@@ -38,16 +38,14 @@ export function afterFirstFrame(work: () => void, pause: number, latest: number)
   return stop;
 }
 
-/** Calls `work` once the page draws at an even pace and is `ready`, after a second at the latest, and says whether a
- * frame had to wait long for it: on such a machine more of the same would stop the film. Returns a way to stop it. */
-export function whenEven(work: (slow: boolean) => void, ready = () => true) {
+/** Calls `work` once the page has drawn at an even pace for a moment, after a second at the latest. Returns a way to stop it. */
+export function whenEven(work: () => void) {
   const from = performance.now();
-  let last = from, longest = 0, even = 0;
+  let last = from, even = 0;
   const look = (now: number) => {
-    longest = Math.max(longest, now - last);
-    even = now - last < 40 ? even + 1 : 0;
+    even = now - last < 40 ? even + now - last : 0;
     last = now;
-    if ((even >= 4 && ready()) || now - from > 1000) work(longest > 200); else frame = requestAnimationFrame(look);
+    if (even > 60 || now - from > 1000) work(); else frame = requestAnimationFrame(look);
   };
   let frame = requestAnimationFrame(look);
   return () => cancelAnimationFrame(frame);
