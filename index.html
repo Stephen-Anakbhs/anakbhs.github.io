@@ -185,6 +185,7 @@
         const compare = () => fetch(location.pathname, { cache: "reload" }).then((answer) => answer.text())
           .then((page) => { if (/ data-app /.test(page) && !page.includes(path) && !program && !over()) window.rgAnew(); }).catch(() => {});
         window.addEventListener("online", () => { waits.fill(0); look(); });
+        window.addEventListener("pagehide", () => runs.forEach(drop)); // or it would go on arriving when the page is gone
         window.setTimeout(function tell() {
           const note = document.getElementById("boot-note"), cue = document.querySelector(".scroll-cue[data-early]");
           if (over()) { URL.revokeObjectURL(program?.address); return; }

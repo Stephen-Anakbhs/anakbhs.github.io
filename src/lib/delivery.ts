@@ -182,6 +182,11 @@ async function whole(file: Blob) {
 
 let altered = false; // some file came more than once, whole, and was never the expected one
 
+const running = new Set<() => void>(); // the rounds under way
+// A page that is being left asks for nothing more. (Firefox has called its requests off by then, each of them has gone to the
+// other server instead, and those would go on when the page is gone.)
+window.addEventListener("pagehide", ({ persisted }) => { if (!persisted) running.forEach((end) => end()); });
+
 /** One round: one server, the other once that one fails, falls silent or is found to be much the slower, and each once more
  * should both have fallen silent. The first to finish wins. It fails with whatever whole file there was, if it was only not the right one: once
  * it has come a second time, or at once where that has happened before. */
@@ -191,7 +196,8 @@ function round(file: Wanted, holding: () => Held, tries: number, rest: Rest, wai
     const requests: { stop: () => void }[] = [];
     let open = 0, over = false;
     let odd: Held | undefined;
-    const end = () => { over = true; requests.forEach(({ stop }) => stop()); };
+    const end = () => { over = true; running.delete(end); requests.forEach(({ stop }) => stop()); };
+    running.add(end);
     const ask = (turn: number, most: number) => {
       if (over || turn !== requests.length || turn > most) return;
       open += 1;

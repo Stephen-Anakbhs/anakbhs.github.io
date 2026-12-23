@@ -44,6 +44,9 @@ export const tellsFrames = !apple && "requestVideoFrameCallback" in HTMLVideoEle
 export const drawingGone = (gl: WebGLRenderingContext) => apple && (gl.getError(), gl.isContextLost());
 /** The frame a film is at, where nobody tells: all of them have thirty a second. A quarter late, when it is surely there. */
 export const frameAt = (seconds: number) => Math.floor(seconds * 30 - 0.25);
+/** Firefox calls everything off as soon as the visitor turns the page anew or goes on, and says that it has failed. The other
+ * server, asked for it at that moment, goes on sending it when the page is gone, and keeps the next one's tab turning. */
+const orphans = /Firefox\//.test(agent);
 /** Chromium tells what has arrived as a share of the file drawn out over its length, the others in real seconds. */
 const byShare = /Chrom(e|ium)\//.test(agent);
 
@@ -347,6 +350,20 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
   const events = { waiting: dry, stalled: dry, pause: look, error: failed, progress: grew, suspend: look, loadeddata: look, canplay: look, canplaythrough: look };
   for (const [name, listener] of Object.entries(events)) video.addEventListener(name, listener);
 
+  const close = () => {
+    closed = true;
+    line.delete(me);
+    halt();
+    window.clearInterval(pulse);
+    window.removeEventListener("pagehide", leaving);
+    for (const [name, listener] of Object.entries(events)) video.removeEventListener(name, listener);
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+  };
+  const leaving = ({ persisted }: PageTransitionEvent) => { if (!persisted) close(); };
+  if (orphans) window.addEventListener("pagehide", leaving);
+
   return {
     /** Arrives, plays, waits or rests, whichever is right: to be called when `near` or `wanted` may have changed. */
     sync() {
@@ -364,15 +381,6 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     hungry: () => wanted() && needy(),
     /** What has come of it so far, in bytes, and how long ago the last of it came, in ms. */
     arrived: (): [bytes: number, ago: number] => [got, performance.now() - grewAt],
-    close() {
-      closed = true;
-      line.delete(me);
-      halt();
-      window.clearInterval(pulse);
-      for (const [name, listener] of Object.entries(events)) video.removeEventListener(name, listener);
-      video.pause();
-      video.removeAttribute("src");
-      video.load();
-    },
+    close,
   };
 }
