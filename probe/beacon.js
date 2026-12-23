@@ -30,7 +30,9 @@
     requestAnimationFrame(watch);
   }
   const file = (url) => (url || "").split("/").pop().split("?")[0].slice(0, 60);
-  let before = "";
+  let before = "", frames = 0;
+  const count = () => { frames += 1; requestAnimationFrame(count); };
+  requestAnimationFrame(count);
   const report = () => {
     const root = document.documentElement, hero = document.querySelector("video.hero-video");
     // a figure's still is fetched only where its film does not play
@@ -49,8 +51,9 @@
       wall: wall ? (wall.dataset.arrived !== undefined && wall.naturalWidth > 1000 ? "here" : `stand-in ${wall.naturalWidth}`) : "none", scene: root.dataset.scene,
       lens: (() => { const r = window.__liquidGLRenderer__; return r ? `${r.backend?.kind ?? "gl"}${r._backendFailed ? " failed" : ""}` : "none"; })(),
       glass: document.querySelector(".hero h1")?.dataset.glass, note: document.getElementById("boot-note")?.hidden === false, plain: Boolean(document.querySelector("body > .plain-page, .plain-page")?.offsetHeight),
-      dialog: dialog?.className, hidden: document.hidden,
+      dialog: dialog?.className, hidden: document.hidden, frames,
     };
+    frames = 0;
     send(`STATE ${JSON.stringify(state)}`);
   };
   setInterval(report, 500);

@@ -110,7 +110,7 @@ await test("home-while-the-cover-goes-up", async (page, ok) => {
 
 // ---------- Back and a link, one after the other, on the way ----------
 await test("back-then-a-link-on-the-way", async (page, ok) => {
-  await page.addInitScript(slowly); await start(page, "/?scene=glacier#publications"); await nav(page, "Home"); await wait(page, 2200);
+  await page.addInitScript(slowly); await start(page, "/?scene=glacier#publications"); await nav(page, "Home"); await page.waitForFunction(() => document.documentElement.dataset.view === "cover" && location.hash === "", null, { timeout: 15_000 }).catch(() => {}); await wait(page, 600);
   ok("on the cover", (await state(page)).view === "cover"); await page.evaluate(() => { window.pace = 0.1; });
   await nav(page, "About"); await wait(page, 500); await page.evaluate(() => history.back()); await wait(page, 500); await nav(page, "Projects"); await wait(page, 200);
   await page.evaluate(() => { window.pace = 1; }); await settled(page); await wait(page, 1800);

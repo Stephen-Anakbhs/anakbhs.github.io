@@ -10,6 +10,10 @@ say() { echo "[$(date +%H:%M:%S)] $*"; }
 xcodebuild -version; sw_vers | head -3
 npm ci >/dev/null 2>&1; npm run build 2>&1 | tail -2
 say "built"
+if [ "$PART" = away ]; then # the site as it is live, beside the new one
+  git fetch -q --depth 1 origin 3c16fca951c1d6e0def2348aa9fe7c2a116f32b8 && git worktree add -q "$RUNNER_TEMP/old" 3c16fca951c1d6e0def2348aa9fe7c2a116f32b8
+  ( cd "$RUNNER_TEMP/old" && npm ci >/dev/null 2>&1 && npm run build 2>&1 | tail -1 ) && cp -R "$RUNNER_TEMP/old/dist" dist-old; ls -d dist-old || exit 1
+fi
 
 pick() { python3 - "$WANT" <<'PY'
 import json, subprocess, sys

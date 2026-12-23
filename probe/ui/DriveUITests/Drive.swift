@@ -88,6 +88,19 @@ final class Drive: XCTestCase {
         }
     }
 
+    /// Out of Safari for twenty seconds and back to the cover: the site as it is live and as it will be, by turns.
+    func away() {
+        guard let data = get("/stalls"), let list = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { note("no cases"); return }
+        let url = Dictionary(uniqueKeysWithValues: list.compactMap { one in (one["name"] as? String).flatMap { name in (one["url"] as? String).map { (name, $0) } } })
+        for turn in [1, 2, 4, 5] { for kind in turn % 2 == 1 ? ["old", "new"] : ["new", "old"] {
+            guard let page = url["cold-\(kind)-\(turn)"] else { note("no page"); continue }
+            open(page); sleep(started ? 14 : 20); shot("x\(turn)-\(kind)-0-before")
+            note("home button"); XCUIDevice.shared.press(.home); sleep(20); safari.activate()
+            var past = 0
+            for second in [3, 8, 15, 25] { sleep(UInt32(second - past)); past = second; shot("x\(turn)-\(kind)-\(second)-s") }
+        } }
+    }
+
     func testWalk() {
         continueAfterFailure = true
         XCUIDevice.shared.orientation = .portrait
@@ -96,6 +109,7 @@ final class Drive: XCTestCase {
             guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let first = cases.first else { note("no cases"); return }
             inApp(first.url); note("end"); return
         }
+        if part == "away" { away(); note("end"); return }
         guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data) else { note("no cases"); return }
         // Past Safari's first-run screens: the walk's page once, unphotographed.
         if let first = cases.first { open(first.url); sleep(12); safari.activate(); sleep(2) }
@@ -140,9 +154,8 @@ final class Drive: XCTestCase {
             note("home button"); XCUIDevice.shared.press(.home); sleep(6); safari.activate(); sleep(2)
             run("location.hash = '#home'", wait: 9); shot("w15-cover-again-\(index)")
         }
-        note("home button"); XCUIDevice.shared.press(.home); sleep(20); safari.activate(); sleep(4); shot("w16-cover-after-20-s-away")
-        run("location.href = 'http://127.0.0.1:8123/other'", wait: 5)
-        run("document.readyState === 'complete' ? history.back() : addEventListener('load', () => setTimeout(() => history.back(), 300))", wait: 7); shot("w17-back-from-another-page")
+        note("home button"); XCUIDevice.shared.press(.home); sleep(20); safari.activate(); sleep(4); shot("w16-cover-after-20-s-away"); sleep(8); shot("w16-later")
+        run("location.href = 'http://127.0.0.1:8123/other'", wait: 16); shot("w17-back-from-another-page") // it goes back by itself
         run("location.href = '/publications?scene=stone'", wait: 7); shot("w18-publication-list")
         run("history.back()", wait: 6); shot("w19-back-again")
         run("location.hash = '#about'", wait: 5)

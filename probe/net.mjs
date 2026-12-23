@@ -97,7 +97,7 @@ createServer((request, response) => {
   if (path === "/cmd") return answer(JSON.stringify(cmd), "application/json");
   if (path === "/cases") return answer(JSON.stringify(chosen.map(([name, plan]) => ({ name, url: `http://127.0.0.1:${plan.port}${plan.path}`, ms: plan.ms }))), "application/json");
   if (path === "/beacon.js") return answer(readFileSync(new URL("./beacon.js", import.meta.url), "utf8"), "application/javascript");
-  if (path === "/other") return answer(`<!doctype html><meta name="viewport" content="width=device-width"><title>Another page</title>${beacon}<h1>Another page</h1>`, "text/html");
+  if (path === "/other") return answer(`<!doctype html><meta name="viewport" content="width=device-width"><title>Another page</title>${beacon}<script>addEventListener("load", () => setTimeout(() => history.back(), 2500))</script><h1>Another page</h1>`, "text/html");
   if (path === "/requests") {
     writeFileSync(`${out}/requests.json`, JSON.stringify(Object.fromEntries(Object.entries(nets).map(([name, net]) => [name, net.log.map((e) => [e.at, e.server, e.path, e.range, e.status ?? "", e.sent, e.fault])]))));
     return answer("written");

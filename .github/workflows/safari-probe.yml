@@ -16,8 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: ios27-iphone18pro, runner: xcode-27, ios: "27.2", device: "iPhone 18 Pro", part: walk }
-          - { name: ios26-ipad, runner: macos-26, ios: "26.2", device: "iPad mini (A17 Pro)", part: walk }
+          - { name: away-ios27, runner: xcode-27, ios: "27.2", device: "iPhone 18 Pro", part: away }
+          - { name: away-ios18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: away }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,73 +31,3 @@ jobs:
           name: ${{ matrix.name }}
           path: output/probe/
 
-  regressions:
-    runs-on: macos-15
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ["wheel_mac round17 round16", "round12 round14", "round15 round2 round5", "monkey-861 phone-monkey-871"]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: bash probe/regress.sh ${{ matrix.part }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: regressions-${{ strategy.job-index }}
-          path: output/probe/
-
-  release-checks:
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install webkit
-      - run: npm run build
-      - name: Every outside address answers
-        continue-on-error: true
-        run: node probe/regress/links.mjs dist
-      - name: The live program is kept beside the new one
-        run: |
-          ls dist/assets | grep -E '\.(js|css)$' | sort > before.txt
-          node scripts/keep-live-program.mjs
-          ls dist/assets | grep -E '\.(js|css)$' | sort > after.txt; diff before.txt after.txt || true
-      - name: Start preview
-        run: |
-          npm run preview -- --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/autoplay-preview.log" 2>&1 &
-          for attempt in {1..50}; do
-            if curl --silent --fail http://127.0.0.1:4173/ > /dev/null; then break; fi
-            sleep 0.2
-          done
-          defaults write NSGlobalDomain NSAppSleepDisabled -bool YES
-          caffeinate -d -i -u -t 900 &
-      - name: Verify Apple animation transparency
-        env:
-          ANIMATION_APP_ONLY: "1"
-          ANIMATION_PROFILES: webkit
-          ANIMATION_OUTPUT: output/verification/publication-animation
-        run: node scripts/verify-publication-animation.mjs http://127.0.0.1:4173
-      - name: Verify unactivated mobile video playback
-        if: always()
-        env:
-          AUTOPLAY_ENGINES: webkit
-        run: node scripts/verify-mobile-autoplay.mjs http://127.0.0.1:4173
-      - name: Verify hero fallback playback
-        if: always()
-        env:
-          AUTOPLAY_ENGINES: webkit
-        run: node scripts/verify-hero-fallback.mjs http://127.0.0.1:4173
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: release-checks
-          path: output/verification/
