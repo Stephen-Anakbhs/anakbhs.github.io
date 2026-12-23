@@ -58,6 +58,9 @@ let avif: Promise<boolean> | undefined;
 // Apple's engine (on an iPhone: every browser) loses the clear pixels of an animated AVIF (WebKit bug 275906).
 const animatedAvif = typeof navigator !== "undefined" && !(/AppleWebKit/i.test(navigator.userAgent) && !/(?:Chrome|Chromium)\/|Android/i.test(navigator.userAgent));
 
+// A search engine keeps a picture by its address, and passes over one that is only in the page's memory.
+const searchEngine = typeof navigator !== "undefined" && /(?:google|bing|apple|yandex|duckduck|petal)bot|google-inspectiontool|googleother|baiduspider|sogou|slurp/i.test(navigator.userAgent);
+
 /** What the build knows of a picture; nothing for one that scripts/media.mjs has not seen. */
 export const pictureOf = (path: string): PictureEntry | undefined => pictures[path];
 /** The stand-in to show meanwhile. */
@@ -83,6 +86,7 @@ async function bring(path: string, waiting: () => void): Promise<string> {
   if (entry?.av && (entry.animated ? animatedAvif : await (avif ??= readsAvif()))) formats.unshift({ path: avifOf(path), version: entry.av, bytes: entry.ab ?? 0 });
   const lostBefore = losses.get(path) ?? 0;
   if (lostBefore) { waiting(); await pause(WAITS[Math.min(lostBefore, WAITS.length - 1)]); }
+  if (searchEngine) return path;
   for (let tries = 2; ; tries++) {
     try {
       for (const file of formats) {

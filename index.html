@@ -114,11 +114,13 @@
         document.body.appendChild(place);
         if (note) note.parentNode.removeChild(note);
         document.documentElement.setAttribute("data-view", "content");
+        document.documentElement.removeAttribute("data-overlayscrollbars-initialize"); // the browser's own scrollbar
         scrollTo(0, 0);
         document.dispatchEvent(new CustomEvent("rg-view-change", { detail: "content" }));
       }
       // Too old for the program (before 2021): no need to wait for it.
-      try { Function("a ??= b?.c"); } catch (error) { rgPlain(); }
+      // (Where an extension or a company's network forbids Function, nothing is known, and the program is tried.)
+      try { Function("a ??= b?.c"); } catch (error) { if (error instanceof SyntaxError) rgPlain(); }
       addEventListener("error", function (event) {
         if (!/\/assets\//.test(event.filename) || /has its program/.test(event.message) || document.getElementById("root").firstChild) return;
         // It was cut short on its way: the other server's copy, once.

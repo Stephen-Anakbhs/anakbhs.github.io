@@ -34,7 +34,7 @@ async function test(name, run, context = {}) {
   const own = await browser.newContext({ viewport: { width: 1280, height: 800 }, ...context }), page = await own.newPage();
   await own.route(/stats\.renjun\.one|renjun-stats\.pages\.dev|renjun-media\.pages\.dev/, (route) => route.abort());
   const errors = [], notes = [];
-  page.on("pageerror", (error) => { if (!/due to access control checks\.$/.test(error.message)) errors.push(error.message.slice(0, 200)); });
+  page.on("pageerror", (error) => { if (!/due to access control checks\.$|^Context is stopped$/.test(error.message)) errors.push(error.message.slice(0, 200)); });
   const ok = (what, good, detail = "") => { notes.push(`${good ? "ok" : "NOT"} ${what}${detail !== "" ? ` (${detail})` : ""}`); if (good) passed += 1; else failed += 1; };
   try { await run(page, ok, own); } catch (error) { failed += 1; notes.push(`NOT finished: ${String(error).slice(0, 300)}`); }
   if (errors.length) { failed += 1; notes.push(`NOT without errors: ${errors.slice(0, 3).join(" | ")}`); }

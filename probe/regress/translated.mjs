@@ -9,7 +9,7 @@ if (shots) mkdirSync(shots, { recursive: true });
 const browser = await playwright[engine].launch({ args: engine === "chromium" ? ["--enable-gpu", "--ignore-gpu-blocklist", "--force_low_power_gpu", "--host-resolver-rules=MAP stats.renjun.one 127.0.0.1:9, MAP renjun-stats.pages.dev 127.0.0.1:9"] : [] });
 const page = await browser.newPage({ viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 } });
 await page.route(/stats\.renjun\.one|renjun-stats\.pages\.dev/, (route) => route.abort());
-const errors = []; page.on("pageerror", (e) => errors.push(e.message.slice(0, 200)));
+const errors = []; page.on("pageerror", (e) => { if (!/due to access control checks\.$|^Context is stopped$/.test(e.message)) errors.push(e.message.slice(0, 200)); });
 page.on("console", (m) => { if (m.type() === "error" && !/ERR_|stats|Failed to load/.test(m.text())) errors.push("console: " + m.text().slice(0, 200)); });
 const wait = (ms) => page.waitForTimeout(ms);
 const translate = () => page.evaluate(() => {

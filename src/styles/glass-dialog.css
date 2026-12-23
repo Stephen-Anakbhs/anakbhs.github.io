@@ -290,7 +290,7 @@
   .glass-sheet { border: 1px solid CanvasText; background: Canvas; }
   .lightbox-caption { color: CanvasText; }
   .glass-close { color: ButtonText; background: ButtonFace; border: 1px solid ButtonText; }
-  .lightbox-dots button { forced-color-adjust: none; background-color: CanvasText; }
+  .lightbox-dots button, .lightbox-dots button:hover { forced-color-adjust: none; background-color: CanvasText; }
   .lightbox-dots button[aria-current="true"] { background-color: Highlight; }
   .lightbox-dots button:focus-visible { outline-color: Highlight; }
 }

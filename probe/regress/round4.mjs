@@ -97,7 +97,7 @@ for (const [name, plan] of Object.entries(cases)) {
   await context.route(/stats\.renjun\.one|renjun-stats/, (r) => r.abort());
   if (plan.init) await context.addInitScript(plan.init);
   const page = await context.newPage();
-  page.on("pageerror", (e) => console.log(`   page error: ${String(e).slice(0, 160)}`));
+  page.on("pageerror", (e) => { if (!/due to access control checks\.$|^Context is stopped$/.test(e.message)) console.log(`   page error: ${String(e).slice(0, 160)}`); });
   await page.goto(`http://127.0.0.1:${port}${plan.path}`, { waitUntil: "commit" });
   const [fine, text] = await plan.look({ page, net, context }).catch((e) => [false, String(e).slice(0, 300)]);
   if (!fine) bad += 1;

@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  stop:
+  webkit:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -18,4 +18,26 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: bash probe/stopped.sh
+      - run: bash probe/trail.sh
+  hang:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, name: a }
+          - { runner: xcode-27, name: b }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: git fetch --depth 1 origin 3c16fca951c1d6e0def2348aa9fe7c2a116f32b8
+      - run: bash probe/hang.sh
+        timeout-minutes: 42
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hang-${{ matrix.name }}
+          path: output/probe/
