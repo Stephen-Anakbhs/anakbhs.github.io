@@ -343,7 +343,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
         content.style.opacity = String(1 - clamp((offset - height * 0.3) / (height * 0.4)));
       }
       if (cue) {
-        cue.style.transform = `translate3d(-50%, ${-offset}px, 0)`;
+        cue.style.transform = `translate3d(var(--cue-x, -50%), ${-offset}px, 0)`;
         cue.style.opacity = String(1 - clamp(offset / 60));
       }
     };
@@ -542,8 +542,8 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) || (phase === "idle" && enlarged())) return;
       const delta = event.deltaY * (event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? window.innerHeight : 1);
       const now = performance.now();
-      const gap = now - lastWheel;
-      lastWheel = now;
+      const gap = event.timeStamp - lastWheel; // between the turns themselves, however late a busy page hears of them
+      lastWheel = event.timeStamp;
       if (phase === "commit" || phase === "finish") { event.preventDefault(); return; }
       // Right after landing, same-direction events are still the stream that got us here.
       const settling = now - landedAt < 400;
@@ -667,7 +667,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
       const focus = event.target;
       if (focus instanceof HTMLElement && (focus.isContentEditable || focus.closest("input, textarea, select"))) return;
-      if (event.key === " " && focus instanceof Element && focus.closest("button, summary, [role='button']")) return; // it presses that
+      if (event.key === " " ? focus instanceof Element && focus.closest("button, summary, [role='button']") : event.shiftKey) return; // it presses that, or marks words
       const down = event.key === "PageDown" || event.key === "ArrowDown" || event.key === "End" || (event.key === " " && !event.shiftKey);
       const up = event.key === "PageUp" || event.key === "ArrowUp" || event.key === "Home" || (event.key === " " && event.shiftKey);
       if (phase !== "idle") return;
@@ -691,6 +691,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       if (!link || !id || !(id === "home" || document.getElementById(id)?.closest("main"))) return;
       // "Skip to content" on the cover: to the first section, and the focus goes along (land).
       if (id === "main-content" && getView() === "cover") { id = "about"; link.blur(); }
+      if (swallowSign) swallowEnd = performance.now() + 3000; // the wheel, if it is still turning, shall not stop the page on its way there
       if (phase === "drag") { event.preventDefault(); event.stopPropagation(); return; }
       if (phase === "commit" || phase === "finish") {
         // Mid-transition, the page must not scroll under the sheet: keep the link for the end.
@@ -747,7 +748,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     };
     // Below the top a passive listener keeps the wheel's timing, so the turn that follows a scroll
     // up to the top can tell whether it is still the same stream.
-    const onWheelPassive = () => { if (!listening) lastWheel = performance.now(); };
+    const onWheelPassive = (event: WheelEvent) => { if (!listening) lastWheel = event.timeStamp; };
     const keepInPlace = () => { if (getView() === "cover") hold(pageTop()); };
     const stopView = onViewChange(syncInput);
 
@@ -766,6 +767,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     window.addEventListener("resize", keepInPlace);
     window.addEventListener("pageshow", keepInPlace);
     window.visualViewport?.addEventListener("resize", onEnlarge);
+    onEnlarge();
     syncInput();
     keepInPlace();
     return () => {
@@ -795,6 +797,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       window.visualViewport?.removeEventListener("resize", onEnlarge);
       root.style.removeProperty("overflow-anchor");
       delete hero.dataset.coverGrab;
+      delete hero.dataset.enlarged;
       clear();
       sheet.remove();
       pane.remove();

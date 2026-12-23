@@ -57,6 +57,7 @@ function finalLayout(natural: { width: number; height: number }, caption: HTMLEl
     const cached = heights.get(width);
     if (cached !== undefined) return cached;
     caption.style.width = `${width}px`;
+    caption.style.height = ""; // the one of the last layout
     const height = caption.offsetHeight;
     heights.set(width, height);
     return height;

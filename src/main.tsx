@@ -25,7 +25,7 @@ if (import.meta.env.DEV && location.pathname.replace(/\/$/, '') === '/__glass') 
   if (import.meta.env.DEV) void import('./dev/glassStudioBridge');
   root.render(
   <React.StrictMode>
-    <Boundary onBreak={() => { const page = window as unknown as Window & { rgAnew(): boolean; rgPlain(): void }; if (!page.rgAnew()) page.rgPlain(); }}>
+    <Boundary onBreak={() => { const page = window as Window & { rgAnew?(): boolean; rgPlain?(): void }; if (!page.rgAnew?.()) page.rgPlain?.(); }}>
       <BrowserRouter>
         <App />
       </BrowserRouter>

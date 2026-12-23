@@ -20,7 +20,7 @@ export const BACKUP = process.env.MEDIA_BACKUP || "https://renjun-media.pages.de
 
 const MODULE = "virtual:site-media";
 const LIST = "src/content/media.json";
-const COVER = "/src/cover/start.ts";
+const COVER = "/src/cover/inline.ts";
 const POSTER = "/media/hero-video-poster.webp";
 
 type Listed = { w: number; h: number; from?: string; avif?: 1; mini?: string; still?: string; animated?: 1 };

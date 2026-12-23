@@ -14,6 +14,8 @@ export const isCoverHash = (hash: string) => hash === "" || hash === "#" || hash
 export const viewFor = (pathname: string, hash: string): SiteView => (pathname === "/" && isCoverHash(hash) ? "cover" : "content");
 export const getView = (): SiteView => (root.dataset.view === "cover" ? "cover" : "content");
 
+root.dataset.view ??= viewFor(location.pathname, location.hash); // where scripts inside the page are forbidden
+
 export function setView(view: SiteView) {
   if (root.dataset.view === view) return;
   root.dataset.view = view;

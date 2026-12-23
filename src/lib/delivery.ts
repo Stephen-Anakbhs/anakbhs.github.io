@@ -65,7 +65,7 @@ export function pause(ms: number) {
   });
 }
 
-type Held = { parts: BlobPart[]; size: number };
+type Held = { parts: BlobPart[]; size: number; /** Whole, but not the expected file: how often by now. */ odd?: number };
 type Rest = (held: Held | null) => void;
 const nothing: Held = { parts: [], size: 0 };
 
@@ -136,8 +136,11 @@ async function whole(file: Blob) {
   } catch { return false; }
 }
 
+let altered = false; // some file came more than once, whole, and was never the expected one
+
 /** One round: one server, the other once that one fails or falls silent, and each once more should both have fallen
- * silent. The first to finish wins. It fails with whatever whole file there was, if it was only not the right one. */
+ * silent. The first to finish wins. It fails with whatever whole file there was, if it was only not the right one: once
+ * it has come a second time, or at once where that has happened before. */
 function round(file: Wanted, held: Held, tries: number, rest: Rest, waiting?: () => void) {
   return new Promise<Held>((resolve, reject) => {
     const order = (file.spoiled ?? 0) % 2 ? [1 - first, first] : [first, 1 - first];
@@ -165,7 +168,7 @@ function round(file: Wanted, held: Held, tries: number, rest: Rest, waiting?: ()
       };
       const again = tries + (turn >> 1);
       take(server.address(file), file, held, { signal: controller.signal, cache: again || file.spoiled ? "reload" : "default", credentials: server.credentials[again % 2] }, heard, rest).then(async (got) => {
-        if (!await genuine(file, got)) throw odd = got;
+        if (!await genuine(file, got)) throw odd = { ...got, odd: (odd?.odd ?? 0) + 1 };
         if (over) return;
         end();
         if (which === first) misses = 0; else if (order[0] === first && ++misses > 1) { first = which; misses = 0; }
@@ -174,8 +177,9 @@ function round(file: Wanted, held: Held, tries: number, rest: Rest, waiting?: ()
         window.clearInterval(watch);
         open -= 1;
         if (over) return;
-        if (!turn) ask(1, 1);
-        if (!open) { end(); reject(odd ?? reason); }
+        const enough = odd && (altered || odd.odd! > 1);
+        if (!turn && !enough) ask(1, 1);
+        if (!open || enough) { end(); reject(odd ?? reason); }
         else if (turn) window.setTimeout(ask, WAITS[1], turn + 1, 3); // those still open have fallen silent
       });
     };
@@ -192,7 +196,7 @@ export function deliver(file: Wanted, waiting: () => void, otherwise: () => Prom
 export async function deliver(file: Wanted, waiting?: () => void, otherwise?: () => Promise<boolean>, rounds = Infinity) {
   let held = nothing;
   let came = false; // some of it
-  let odd = 0; // rounds that ended with a whole file of another size
+  let odd = 0; // whole files that were not this one
   const type = typeOf(file.path);
   const asked = performance.now();
   const took = (tries: number) => `${Math.round((performance.now() - asked) / 1000)} s, ${tries} round${tries > 1 ? "s" : ""}`;
@@ -217,11 +221,12 @@ export async function deliver(file: Wanted, waiting?: () => void, otherwise?: ()
     } catch (reason) {
       const other = reason as Held;
       if (!(reason instanceof Error) && other?.size) {
-        // The site has been updated since this page was opened: after another look, what there is will do, if it is whole.
+        // The site has been updated since this page was opened, or the line alters its files: after another look, what
+        // there is will do, if it is whole.
         came = true;
         held = nothing;
         const blob = new Blob(other.parts, { type });
-        if (++odd > 1 && await whole(blob)) return { blob, exact: false };
+        if (((odd += other.odd ?? 1) > 1 || altered) && await whole(blob)) { altered = true; return { blob, exact: false }; }
       }
     }
   }

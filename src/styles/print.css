@@ -7,7 +7,7 @@
   main [style*="visibility"] { visibility: visible !important; } /* and stands in for the card it came from */
   .site-shell { --text: #1d2126 !important; --muted: #34383f !important; --dim: #444951 !important; --line: #c9ccd0 !important; padding: 0 !important; color: #1d2126 !important; }
 
-  .site-header, .site-backdrop, .hero, .cover-sheet, .scroll-cue, .os-scrollbar, .sheet-picture, .glass-dialog, .glass-defs,
+  .site-header, .site-backdrop, .hero, .cover-sheet, .scroll-cue, .os-scrollbar, .sheet-picture, .glass-dialog, .page-veil, .glass-defs,
   .honor-dots, .awards-toggle-row, .publication-index-link, .showcase-arrow, #boot-note, #root ~ canvas { display: none !important; }
   main, .site-footer { visibility: visible !important; }
   main::before { display: block; margin-bottom: 18px; font: 700 30px/1.2 var(--font-heading); content: "Renjun (Stephen) Gao"; }

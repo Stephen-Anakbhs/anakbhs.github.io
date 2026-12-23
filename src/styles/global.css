@@ -546,7 +546,7 @@ html[data-view="cover"][data-scene] { background: #05080a; }
   filter: url(#liquid-heading);
 }
 @media (max-width: 640px) {
-  .section-heading :is(h1, h2) { filter: url(#liquid-heading-compact); }
+  .section-heading :is(h1, h2) { font-size: min(var(--type-display), 14vw); filter: url(#liquid-heading-compact); }
 }
 @media (prefers-contrast: more), (forced-colors: active) {
   .section-heading :is(h1, h2) { background: none; -webkit-text-fill-color: currentColor; filter: none; }
@@ -1557,7 +1557,8 @@ html[data-view="cover"][data-scene] { background: #05080a; }
   .hero-content { padding: 70px 0 6px; }
   .hero h1 { font-size: 30px; }
   .hero-specialty { min-height: 1.45em; margin-top: 4px; font-size: 16px; }
-  .scroll-cue { top: calc(var(--runway) + var(--visible-height, 100vh) - 38px); right: 8px; bottom: auto; left: auto; width: 32px; height: 32px; transform: none; }
+  .scroll-cue { --cue-x: 0px; top: calc(var(--runway) + var(--visible-height, 100vh) - 38px); right: 8px; bottom: auto; left: auto; width: 32px; height: 32px; transform: none; }
+  .scroll-cue svg { width: 28px; height: 28px; }
 }
 
 @media (max-width: 360px) {
@@ -1565,8 +1566,8 @@ html[data-view="cover"][data-scene] { background: #05080a; }
   .nav-links a { padding-inline: 4px; }
   .awards-list li, .news-list li { grid-template-columns: 1fr; gap: 4px; }
 }
-/* A phone's page enlarged by a quarter or more. */
-@media (max-width: 340px) { .glass-action { white-space: normal; } }
+/* A phone's page enlarged by a quarter or more, or larger letters asked for: what has no room on one line takes two. */
+@media (max-width: 640px) { .glass-action { white-space: normal; } }
 @media (max-width: 310px) {
   .nav-links { font-size: 12px; }
   .nav-links a { min-width: 0; padding-inline: 2px; }
