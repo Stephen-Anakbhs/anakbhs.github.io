@@ -56,6 +56,26 @@ jobs:
           name: mac-${{ matrix.runner }}
           path: output/probe/
 
+  regressions:
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["round2 round3 round4", "round5 round6", "round7 round8 clipped translated"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: bash probe/regress.sh ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regressions-${{ strategy.job-index }}
+          path: output/probe/
+
   release-checks:
     runs-on: macos-15
     timeout-minutes: 20
@@ -68,6 +88,11 @@ jobs:
       - run: npm ci
       - run: npx playwright install webkit
       - run: npm run build
+      - name: The live program is kept beside the new one
+        run: |
+          ls dist/assets | grep -E '\.(js|css)$' | sort > before.txt
+          node scripts/keep-live-program.mjs
+          ls dist/assets | grep -E '\.(js|css)$' | sort > after.txt; diff before.txt after.txt || true
       - name: Start preview
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/autoplay-preview.log" 2>&1 &

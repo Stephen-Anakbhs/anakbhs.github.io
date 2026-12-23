@@ -128,5 +128,15 @@ final class Drive: XCTestCase {
         run("location.hash = '#home'", wait: 6); shot("w23-landscape-cover")
         XCUIDevice.shared.orientation = .portrait; sleep(5); shot("w24-portrait-cover")
         drag(0.78, 0.3); sleep(5); shot("w25-lifted-again")
+        // Enlarged with two fingers, the cover is moved about by one finger instead of being lifted; small again it lifts.
+        let where_ = "visualViewport.scale.toFixed(2) + ' at ' + Math.round(visualViewport.offsetLeft) + ',' + Math.round(visualViewport.offsetTop) + ' ' + document.documentElement.dataset.view + ' y ' + Math.round(scrollY) + ' ' + innerWidth + 'x' + innerHeight"
+        run("location.hash = '#home'", wait: 6); run(where_, wait: 1)
+        note("two fingers apart"); web.pinch(withScale: 2, velocity: 2); sleep(2); run(where_, wait: 1); shot("w26-cover-enlarged")
+        note("one finger up"); drag(0.7, 0.35, speed: 500); sleep(3); run(where_, wait: 1); shot("w27-cover-enlarged-moved")
+        note("two fingers together"); web.pinch(withScale: 0.3, velocity: -2); sleep(3); run(where_, wait: 1); shot("w28-cover-whole-again")
+        note("one finger up"); drag(0.78, 0.3); sleep(5); run(where_, wait: 1); shot("w29-lifted-after-enlarging")
+        // The background changed and the cover pulled down before it has faded in.
+        run("window.scrollTo({ top: 0, behavior: 'instant' }); location.hash = '#about'", wait: 4)
+        run("document.querySelector('.scene-control button').click()", wait: 0); drag(0.3, 0.85, speed: 1200); sleep(4); run(where_, wait: 1); shot("w30-pulled-down-with-a-new-background")
     }
 }
