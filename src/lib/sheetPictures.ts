@@ -38,6 +38,7 @@ let shown: SheetPicture[] = LIVE; // lowest first; none = the browser filters li
 let current: Made | null = null; // the top one of `shown`
 let made: Made[] = []; // most recently used last
 let making = false;
+let frosted = false; // whether the page had sheets when it was last looked at
 let changedAt = -Infinity; // when the scene last changed
 let fadeTimer = 0, resizeTimer = 0;
 let shownKey = 0;
@@ -74,6 +75,8 @@ function update() {
   if (!able || !listeners.size) return;
   const scene = getScene();
   const blur = sheetBlurOf(scene.id);
+  const live = frosted && !shown.length; // the browser is filtering at this moment
+  frosted = blur !== null;
   if (blur === null) { show(null, false); return; }
   const scale = coverScale();
   if (current && fits(current, scene.id, blur, scale)) return;
@@ -81,9 +84,10 @@ function update() {
   const ready = made.find((picture) => fits(picture, scene.id, blur, scale));
   if (ready) {
     const sameScene = current?.scene === scene.id;
-    // The scene has just changed: fade in with the wallpaper. Already fading without it: come in afterward.
+    // The scene has just changed: fade in with the wallpaper, over the picture before it. Already fading without it, or
+    // nothing to fade in over but the live filter, which would stop at once: come in afterward.
     if (sameScene || sinceChange >= CROSSFADE) show(ready, false);
-    else if (sinceChange < 34) show(ready, true);
+    else if (sinceChange < 34 && !live) show(ready, true);
     else { show(null, false); window.setTimeout(update, CROSSFADE - sinceChange + 20); }
     return;
   }

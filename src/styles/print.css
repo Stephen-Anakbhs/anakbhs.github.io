@@ -3,6 +3,8 @@
   @page { margin: 14mm 12mm; }
   :root { color-scheme: light !important; } /* a dark background sets it to dark, and the paper's margins with it */
   html, body, .site-shell { height: auto !important; min-height: 0 !important; background: #fff !important; }
+  html { overflow: visible !important; } /* a dialog that is open holds the page */
+  main [style*="visibility"] { visibility: visible !important; } /* and stands in for the card it came from */
   .site-shell { --text: #1d2126 !important; --muted: #34383f !important; --dim: #444951 !important; --line: #c9ccd0 !important; padding: 0 !important; color: #1d2126 !important; }
 
   .site-header, .site-backdrop, .hero, .cover-sheet, .scroll-cue, .os-scrollbar, .sheet-picture, .glass-dialog, .glass-defs,
@@ -25,5 +27,7 @@
   .page-section, .page-section.publication-section, .subpage { min-height: 0; padding: 18px 0 !important; }
   .section-heading { margin-bottom: 14px !important; break-after: avoid; }
   .publication-item, .career-entry, .news-list li, .showcase-card, .honor-card, .awards-list li, .membership-list > * { break-inside: avoid; }
+  .transparent-video-canvas, .transparent-video-source { display: none !important; } /* a film prints as its still */
+  .transparent-video-poster { opacity: 1 !important; }
   .site-shell :is(img, video, canvas, .brand-icon) { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
 }

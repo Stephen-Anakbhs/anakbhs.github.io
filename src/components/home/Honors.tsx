@@ -94,36 +94,50 @@ const HonorCard = memo(function HonorCard({ honor, onPreview }: { honor: HonorHi
 });
 
 // Keeps each matched line on one line: if any would wrap, all of them shrink by the same factor (written to
-// `variable` on the container). With `media`, fitting only applies while that query matches.
+// `variable` on the container). With `media`, fitting only applies while that query matches. Where that is not enough
+// (hardly any width, a browser set to large letters) they wrap after all, rather than being cut (data-wrap).
 function useOneLine(container: RefObject<HTMLElement | null>, lines: string, variable: string, media?: string) {
   useLayoutEffect(() => {
     const element = container.current;
     if (!element) return;
-    let width = -1;
+    let width = -1, height = -1;
+    const room = () => {
+      let share = 1;
+      element.querySelectorAll<HTMLElement>(lines).forEach((line) => {
+        if (line.scrollWidth > line.clientWidth) share = Math.min(share, line.clientWidth / line.scrollWidth);
+      });
+      return share;
+    };
     const fit = () => {
       element.style.setProperty(variable, "1");
+      delete element.dataset.wrap;
       if (media && !matchMedia(media).matches) return;
       let scale = 1;
-      element.querySelectorAll<HTMLElement>(lines).forEach((line) => {
-        if (line.scrollWidth > line.clientWidth) scale = Math.min(scale, line.clientWidth / line.scrollWidth);
-      });
-      element.style.setProperty(variable, String(scale < 1 ? Math.max(0.5, scale * 0.98) : 1));
+      for (let pass = 0; pass < 3; pass++) {
+        const share = room();
+        if (share === 1) return;
+        scale = Math.max(0.5, scale * share * 0.98);
+        element.style.setProperty(variable, String(scale));
+      }
+      if (room() === 1) return;
+      element.style.setProperty(variable, "0.75");
+      element.dataset.wrap = "";
     };
     // Watch one line's box: it changes both with the container and when the grid changes its column count.
     // Fit before the first paint, and refit a frame after a resize: resizing text inside the observer
     // callback would itself be a resize the observer cannot deliver (WebKit reports a ResizeObserver loop).
+    // Its height changes with the browser's own letter size.
     const probe = element.querySelector<HTMLElement>(lines) ?? element;
     let frame = 0;
-    width = probe.clientWidth;
-    fit();
+    const refit = () => { fit(); width = probe.clientWidth; height = probe.clientHeight; };
+    refit();
     const observer = new ResizeObserver(() => {
-      if (Math.abs(probe.clientWidth - width) < 0.5) return;
-      width = probe.clientWidth;
+      if (Math.abs(probe.clientWidth - width) < 0.5 && Math.abs(probe.clientHeight - height) < 0.5) return;
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(fit);
+      frame = requestAnimationFrame(refit);
     });
     observer.observe(probe);
-    const stopFonts = fontsReady(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(fit); });
+    const stopFonts = fontsReady(() => { cancelAnimationFrame(frame); frame = requestAnimationFrame(refit); });
     return () => { stopFonts(); observer.disconnect(); cancelAnimationFrame(frame); };
   }, []);
 }

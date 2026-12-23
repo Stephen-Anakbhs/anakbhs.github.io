@@ -99,7 +99,7 @@ export function SiteShell({ children }: PropsWithChildren) {
     };
     // What the cover has kept for itself (useCoverSheet) moves nothing here.
     const onWheel = (event: WheelEvent) => { if (!event.defaultPrevented) interruptScroll(); };
-    const onPointerDown = (event: PointerEvent) => {
+    const onPress = (event: Event) => {
       if (event.target instanceof Element && event.target.closest(".site-header")) return;
       interruptScroll();
     };
@@ -113,8 +113,8 @@ export function SiteShell({ children }: PropsWithChildren) {
     window.addEventListener("scroll", scheduleUpdate, { passive: true });
     window.addEventListener("scrollend", releaseSelection);
     window.addEventListener("wheel", onWheel, { passive: true });
-    window.addEventListener("touchstart", interruptScroll, { passive: true });
-    window.addEventListener("pointerdown", onPointerDown, { passive: true });
+    window.addEventListener("touchstart", onPress, { passive: true });
+    window.addEventListener("pointerdown", onPress, { passive: true });
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("resize", scheduleMeasure);
     const stopView = onViewChange(scheduleMeasure);
@@ -127,8 +127,8 @@ export function SiteShell({ children }: PropsWithChildren) {
       window.removeEventListener("scroll", scheduleUpdate);
       window.removeEventListener("scrollend", releaseSelection);
       window.removeEventListener("wheel", onWheel);
-      window.removeEventListener("touchstart", interruptScroll);
-      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("touchstart", onPress);
+      window.removeEventListener("pointerdown", onPress);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("resize", scheduleMeasure);
       observer.disconnect();

@@ -151,7 +151,7 @@ textarea {
   --navigation-inset: 4px;
   --navigation-radius: calc(var(--navigation-height) / 2);
   --navigation-edge: max(44px, calc((100vw - 1320px) / 2), env(safe-area-inset-right));
-  --navigation-start: var(--navigation-edge);
+  --navigation-start: max(44px, calc((100vw - 1320px) / 2), env(safe-area-inset-left));
   --navigation-top: 20px;
   --navigation-brand-reserve: 104px; /* the name and the space around it */
   display: contents;
@@ -205,8 +205,9 @@ textarea {
     max-width: calc(100% - var(--navigation-start) - var(--navigation-edge) - 2 * (var(--navigation-height) + 12px) - var(--navigation-brand-reserve));
   }
 }
-@media (min-width: 641px) and (max-width: 720px) {
-  .nav-links a { padding-inline: 9px; }
+@media (min-width: 641px) and (max-width: 920px) {
+  /* Closer together where the buttons, the name and a phone's cutouts leave less room (504px: all of those but the cutouts, and the words). */
+  .site-header .nav-links a { padding-inline: clamp(5px, calc((100vw - var(--navigation-start) - var(--navigation-edge) - 504px) / 8), 14px); }
 }
 .site-header :is(.header-navigation, .header-toggle)[data-glass-enabled="true"] {
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
@@ -218,7 +219,7 @@ textarea {
 }
 
 @media (min-width: 641px) and (max-width: 920px) {
-  .site-header { --navigation-edge: max(20px, env(safe-area-inset-right)); --navigation-top: 14px; }
+  .site-header { --navigation-edge: max(20px, env(safe-area-inset-right)); --navigation-start: max(20px, env(safe-area-inset-left)); --navigation-top: 14px; }
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
@@ -335,6 +336,7 @@ textarea {
   --accent: #9fd6c4;
   touch-action: pinch-zoom;
 }
+.hero[data-enlarged] { touch-action: auto; } /* by two fingers: one then moves about in it */
 .hero[hidden] { display: none; } /* on the site's other pages */
 @supports (height: 100lvh) {
   .hero {
@@ -917,7 +919,7 @@ html[data-view="cover"][data-scene] { background: #05080a; }
 .honor-card:hover .honor-thumbnail img { transform: scale(1.035); }
 .honor-thumbnail:focus-visible { outline: 2px solid #234a42; outline-offset: -4px; }
 
-/* Two lines, always: the gallery shrinks every caption together (see useOneLineCaptions) instead of wrapping. */
+/* Two lines: the gallery shrinks every caption together (see useOneLine) instead of wrapping. */
 .honor-card figcaption {
   display: grid;
   gap: 1px;
@@ -943,6 +945,18 @@ html[data-view="cover"][data-scene] { background: #05080a; }
   color: var(--muted);
   font-size: calc(15px * var(--caption-fit, 1));
   line-height: 1.35;
+}
+
+/* No room for that at any size (useOneLine): over more lines rather than cut. */
+.honors-grid[data-wrap] .honor-card figcaption > *,
+.awards-block[data-wrap] .awards-list p { white-space: normal; overflow-wrap: anywhere; }
+
+/* A contrast theme paints every button in the color of the page. */
+@media (forced-colors: active) {
+  .honor-dots { background: Canvas; border: 1px solid CanvasText; }
+  .honor-dots button { forced-color-adjust: none; background-color: CanvasText; }
+  .honor-dots button[aria-current="true"] { background-color: Highlight; }
+  .honor-dots button:focus-visible { outline-color: Highlight; }
 }
 
 .awards-more {
@@ -1358,8 +1372,8 @@ html[data-view="cover"][data-scene] { background: #05080a; }
 
 @media (max-width: 640px) {
   /* Every entry's links share one row of three equal columns, the same width on every entry
-     (two columns of two with four links). */
-  .publication-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+     (two columns of two with four links, or where a third has no room for the words). */
+  .publication-links { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(6rem, (100% - 17px) / 3), 1fr)); gap: 8px; }
   .publication-links:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .publication-links > .liquid-surface { display: block; width: 100%; min-width: 0; }
   .publication-links > .liquid-surface :is(.liquid-engine, .glass, .glass > div:not(.glass__warp)) { width: 100%; }
@@ -1550,6 +1564,12 @@ html[data-view="cover"][data-scene] { background: #05080a; }
   .nav-links { font-size: 13px; }
   .nav-links a { padding-inline: 4px; }
   .awards-list li, .news-list li { grid-template-columns: 1fr; gap: 4px; }
+}
+/* A phone's page enlarged by a quarter or more. */
+@media (max-width: 340px) { .glass-action { white-space: normal; } }
+@media (max-width: 310px) {
+  .nav-links { font-size: 12px; }
+  .nav-links a { min-width: 0; padding-inline: 2px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

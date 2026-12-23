@@ -49,7 +49,7 @@ export function GlassIconLink({ href, label, icon: Icon, brand }: GlassIconLinkP
             <feDisplacementMap in="SourceGraphic" in2="map" scale={16} xChannelSelector="R" yChannelSelector="B" />
           </filter>
         </svg>}
-        {label}
+        <span>{label}</span>
       </span>
     </span>
   );

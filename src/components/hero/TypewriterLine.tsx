@@ -65,7 +65,7 @@ export function TypewriterLine({ prefix, words }: TypewriterLineProps) {
   const visibleWord = reduceMotion ? words[0] ?? "" : (words[wordIndex] ?? "").slice(0, letterIndex);
 
   return (
-    <span ref={lineRef} className="typewriter-line" aria-label={`${prefix} ${words.join(", ")}`}>
+    <span ref={lineRef} className="typewriter-line" role="img" aria-label={`${prefix} ${words.map((word) => word.replace(/\.$/, "")).join(", ")}.`}>
       <span aria-hidden="true">{prefix} <strong translate="no">{visibleWord}</strong></span>
       {!reduceMotion && <span className="typing-cursor" aria-hidden="true" />}
     </span>

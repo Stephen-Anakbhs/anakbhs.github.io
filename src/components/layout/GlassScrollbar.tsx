@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { OverlayScrollbars, type OverlayScrollbars as ScrollbarsInstance } from "overlayscrollbars";
 import "overlayscrollbars/styles/overlayscrollbars.css";
 import "../../styles/glass-scrollbar.css";
@@ -25,15 +25,26 @@ function makeLensMap() {
   return canvas.toDataURL();
 }
 
+// Keep native touch scrolling and the OS's high-contrast scrollbar (index.html asks the same).
+const NATIVE = "(pointer: coarse), (forced-colors: active)";
+
 export function GlassScrollbar({ tone }: { tone: "light" | "dark" }) {
   const profile = useGlassProfile('scrollbar');
   const id = `scrollbar-lens-${useId().replace(/:/g, "")}`;
   const map = useMemo(makeLensMap, []);
   const instance = useRef<ScrollbarsInstance | null>(null);
+  const [native, setNative] = useState(() => window.matchMedia(NATIVE).matches);
 
   useEffect(() => {
-    // Keep native touch scrolling and the OS's high-contrast scrollbar.
-    if (window.matchMedia("(pointer: coarse), (forced-colors: active)").matches) return;
+    const media = window.matchMedia(NATIVE);
+    const look = () => setNative(media.matches);
+    media.addEventListener("change", look);
+    look();
+    return () => media.removeEventListener("change", look);
+  }, []);
+
+  useEffect(() => {
+    if (native) { document.documentElement.removeAttribute("data-overlayscrollbars-initialize"); return; }
     const scrollbar = OverlayScrollbars({ target: document.body, cancel: { body: null } }, {
       overflow: { x: "hidden", y: "scroll" },
       update: {
@@ -83,12 +94,12 @@ export function GlassScrollbar({ tone }: { tone: "light" | "dark" }) {
       scrollbar.destroy();
       instance.current = null;
     };
-  }, [id]);
+  }, [id, native]);
 
   useEffect(() => {
     const bar = instance.current?.elements().scrollbarVertical.scrollbar;
     if (bar) bar.dataset.tone = tone;
-  }, [tone]);
+  }, [tone, native]);
 
   useEffect(() => {
     const scrollbar = instance.current;
@@ -100,7 +111,7 @@ export function GlassScrollbar({ tone }: { tone: "light" | "dark" }) {
       '--scrollbar-tint': rgba(String(profile.fillColor), Number(profile.fillOpacity)),
       '--scrollbar-shadow': rgba('#000000', Number(profile.shadowOpacity)), '--scrollbar-fade': `${profile.fadeMs}ms` };
     Object.entries(vars).forEach(([key, value]) => bar.style.setProperty(key, value));
-  }, [profile]);
+  }, [profile, native]);
 
   return <svg className="scrollbar-filter" aria-hidden="true" data-liquid-ignore="">
     <defs>

@@ -367,7 +367,8 @@
 
 @media (max-width: 440px) {
   /* Keep all six on one row; the buttons narrow instead of wrapping. */
-  .about-copy .social-row { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .about-copy .social-row { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: clamp(2px, 2.5vw, 8px); }
+  .social-glass .glass-action.glass-icon { min-width: 0; padding-inline: 0; }
 }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {

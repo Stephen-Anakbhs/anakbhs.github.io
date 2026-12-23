@@ -118,8 +118,10 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     const free = () => !root.classList.contains("glass-dialog-open");
     const ready = () => getView() === "cover" && free();
     const atPageTop = () => window.scrollY <= pageTop() + 2;
-    // On a page drawn larger with two fingers, one finger moves about in it.
-    const atTop = () => getView() === "content" && atPageTop() && free() && (window.visualViewport?.scale ?? 1) < 1.05;
+    // On a page drawn larger with two fingers, one finger (or the trackpad) moves about in it.
+    const enlarged = () => (window.visualViewport?.scale ?? 1) >= 1.05;
+    const atTop = () => getView() === "content" && atPageTop() && free() && !enlarged();
+    const onEnlarge = () => { hero.toggleAttribute("data-enlarged", enlarged()); };
 
     const pickSource = (): CoverSource | null => {
       const video = hero.querySelector<HTMLVideoElement>("video.hero-video");
@@ -139,6 +141,27 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     const takeSnapshot = () => {
       const key = snapshotKey();
       if (snapshot?.key === key) return snapshot.canvas;
+      const resume = settleMotion();
+      try { return paintSnapshot(key); } finally { resume(); }
+    };
+    // The picture is looked at when the sheet is almost down, and kept: a wallpaper that is fading in and anything still
+    // arriving are painted as they will be then. Nothing is drawn on the screen in between.
+    const settleMotion = () => {
+      const moving: [Animation, CSSNumberish | null][] = [];
+      try {
+        for (const animation of document.getAnimations()) {
+          const effect = animation.effect;
+          const element = effect instanceof KeyframeEffect ? effect.target : null;
+          const end = effect?.getComputedTiming().endTime;
+          if (animation.playState !== "running" || typeof end !== "number" || !Number.isFinite(end)) continue;
+          if (!element?.closest("main, .site-backdrop") || hero.contains(element)) continue;
+          moving.push([animation, animation.currentTime]);
+          animation.currentTime = end;
+        }
+      } catch { /* painted as it is */ }
+      return () => { for (const [animation, time] of moving) animation.currentTime = time; };
+    };
+    const paintSnapshot = (key: string) => {
       if (!painter) return null;
       const width = window.innerWidth;
       const viewport = window.innerHeight;
@@ -516,7 +539,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       run();
     };
     const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+      if (event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY) || (phase === "idle" && enlarged())) return;
       const delta = event.deltaY * (event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? window.innerHeight : 1);
       const now = performance.now();
       const gap = now - lastWheel;
@@ -560,7 +583,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       let next: Mode = mode;
       if (!regrab) {
         if (!(event.target instanceof Element) || event.target.closest(".site-header > *")) return;
-        if (ready()) next = "lift";
+        if (ready() && !enlarged()) next = "lift";
         else if (atTop()) next = "return";
         else return;
       }
@@ -569,7 +592,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     };
     const onTouchMove = (event: TouchEvent) => {
       // Nothing scrolls under the cover.
-      if (getView() === "cover" && event.touches.length === 1 && event.cancelable) event.preventDefault();
+      if (getView() === "cover" && event.touches.length === 1 && event.cancelable && !enlarged()) event.preventDefault();
       if (!drag?.touch) return;
       const point = Array.from(event.changedTouches).find((item) => item.identifier === drag?.id);
       if (!point) return;
@@ -643,7 +666,8 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
       const focus = event.target;
-      if (focus instanceof HTMLElement && (focus.isContentEditable || focus.closest("a, button, input, textarea, select, [role='button']"))) return;
+      if (focus instanceof HTMLElement && (focus.isContentEditable || focus.closest("input, textarea, select"))) return;
+      if (event.key === " " && focus instanceof Element && focus.closest("button, summary, [role='button']")) return; // it presses that
       const down = event.key === "PageDown" || event.key === "ArrowDown" || event.key === "End" || (event.key === " " && !event.shiftKey);
       const up = event.key === "PageUp" || event.key === "ArrowUp" || event.key === "Home" || (event.key === " " && event.shiftKey);
       if (phase !== "idle") return;
@@ -662,9 +686,11 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     const onClick = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       if (!(event.target instanceof Element)) return;
-      const href = event.target.closest("a[href]")?.getAttribute("href") ?? "";
-      const id = /^\/?#([\w-]+)$/.exec(href)?.[1];
-      if (!id || !(id === "home" || document.getElementById(id)?.closest("main"))) return;
+      const link = event.target.closest<HTMLAnchorElement>("a[href]");
+      let id = /^\/?#([\w-]+)$/.exec(link?.getAttribute("href") ?? "")?.[1];
+      if (!link || !id || !(id === "home" || document.getElementById(id)?.closest("main"))) return;
+      // "Skip to content" on the cover: to the first section, and the focus goes along (land).
+      if (id === "main-content" && getView() === "cover") { id = "about"; link.blur(); }
       if (phase === "drag") { event.preventDefault(); event.stopPropagation(); return; }
       if (phase === "commit" || phase === "finish") {
         // Mid-transition, the page must not scroll under the sheet: keep the link for the end.
@@ -739,6 +765,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     document.addEventListener("load", onImageLoad, true);
     window.addEventListener("resize", keepInPlace);
     window.addEventListener("pageshow", keepInPlace);
+    window.visualViewport?.addEventListener("resize", onEnlarge);
     syncInput();
     keepInPlace();
     return () => {
@@ -765,6 +792,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       document.removeEventListener("load", onImageLoad, true);
       window.removeEventListener("resize", keepInPlace);
       window.removeEventListener("pageshow", keepInPlace);
+      window.visualViewport?.removeEventListener("resize", onEnlarge);
       root.style.removeProperty("overflow-anchor");
       delete hero.dataset.coverGrab;
       clear();
