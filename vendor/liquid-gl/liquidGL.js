@@ -2970,36 +2970,48 @@ const liquidGL = (() => {
     rect,
     source = video,
   ) {
-    // Keep decoded frames on the GPU; an intermediate 2D canvas stalls WebKit readback.
+    // Keep decoded frames on the GPU; an intermediate 2D canvas stalls WebKit readback. Without a GPU (`piecewise`, set by
+    // the host) the processor carries every frame over: there it is the strip behind the lens alone.
     if (typeof VideoFrame !== "undefined" && source instanceof VideoFrame) return false;
     const videoWidth = source.displayWidth || video.videoWidth || source.naturalWidth || source.width;
     const videoHeight = source.displayHeight || video.videoHeight || source.naturalHeight || source.height;
     if (
+      !window.liquidGL.piecewise &&
       videoWidth * videoHeight <=
-      (rect.fullWidth ?? width) * (rect.fullHeight ?? height) * 4
+        (rect.fullWidth ?? width) * (rect.fullHeight ?? height) * 4
     )
       return false;
     const canvas = (backend._scaledVideo ||= document.createElement("canvas"));
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== height) canvas.height = height;
+    let left = rect.u * videoWidth;
+    let top = rect.v * videoHeight;
+    const w = rect.uw * videoWidth;
+    const h = rect.vh * videoHeight;
+    let piece = null;
     try {
+      if (window.liquidGL.piecewise && source instanceof HTMLVideoElement && typeof VideoFrame !== "undefined") {
+        // drawImage turns the whole frame into colors first, whatever part of it is asked for. Of a frame cut to the strip
+        // (at even pixels, and a little beyond, for the smoothing) it is the strip.
+        const x0 = Math.max(0, Math.floor(left / 2) * 2 - 2);
+        const y0 = Math.max(0, Math.floor(top / 2) * 2 - 2);
+        const x1 = Math.min(videoWidth, Math.ceil((left + w) / 2) * 2 + 2);
+        const y1 = Math.min(videoHeight, Math.ceil((top + h) / 2) * 2 + 2);
+        try {
+          piece = new VideoFrame(source, { visibleRect: { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } });
+          left -= x0;
+          top -= y0;
+        } catch (e) { /* the whole, then */ }
+      }
       const ctx = canvas.getContext("2d");
       ctx.clearRect(0, 0, width, height);
-      ctx.drawImage(
-        source,
-        rect.u * videoWidth,
-        rect.v * videoHeight,
-        rect.uw * videoWidth,
-        rect.vh * videoHeight,
-        0,
-        0,
-        width,
-        height,
-      );
+      ctx.drawImage(piece || source, left, top, w, h, 0, 0, width, height);
       backend.uploadRegion(x, y, canvas);
       return true;
     } catch (e) {
       return false;
+    } finally {
+      piece?.close();
     }
   }
 
@@ -5819,7 +5831,9 @@ fn fs() -> @location(0) vec4<f32> {
        shadow and fluid stretch included), which for lenses in a navigation bar leaves a small strip to
        clear, copy and composite each frame instead of the whole screen. It grows at once and shrinks
        only after the lenses have needed less for a while, so a moving lens does not keep resizing it.
-       Setting `outputBand` sizes the canvas right away: a suspended renderer draws no frame to do it. */
+       Setting `outputBand` sizes the canvas right away: a suspended renderer draws no frame to do it.
+       `outputSpan` (set by the host, before `outputBand`) gives the part of the width the lenses can reach, as
+       `{ left, right }` in viewport CSS px: the canvas covers no more than that. */
     get outputBand() {
       return !!this._outputBand;
     }
@@ -5831,7 +5845,17 @@ fn fs() -> @location(0) vec4<f32> {
 
     _canvasSize() {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const cssWidth = document.documentElement.clientWidth || innerWidth;
+      let cssWidth = document.documentElement.clientWidth || innerWidth;
+      let cssLeft = 0;
+      const span = this.outputSpan?.();
+      if (span) {
+        const left = Math.max(0, Math.floor(span.left / 16) * 16);
+        const right = Math.min(cssWidth, Math.ceil(span.right / 16) * 16);
+        if (right - left > 64) {
+          cssLeft = left;
+          cssWidth = right - left;
+        }
+      }
       let cssHeight = Math.max(
         document.documentElement.clientHeight,
         innerHeight,
@@ -5872,6 +5896,7 @@ fn fs() -> @location(0) vec4<f32> {
         cssHeight = this._bandHeight;
       }
       return {
+        cssLeft,
         cssWidth,
         cssHeight,
         width: Math.trunc(cssWidth * dpr),
@@ -6553,14 +6578,14 @@ fn fs() -> @location(0) vec4<f32> {
       const backend = this.backend;
 
       const dprNow = Math.min(2, window.devicePixelRatio || 1);
-      const { width: bufW, height: bufH } = this._canvasSize();
+      const { cssLeft, width: bufW, height: bufH } = this._canvasSize();
       if (this.canvas.width !== bufW || this.canvas.height !== bufH) {
         this._resizeCanvas();
       }
 
       const canvasRect = this.canvas.getBoundingClientRect();
-      if (canvasRect.left || canvasRect.top) {
-        this.canvas.style.left = `${parseFloat(this.canvas.style.left) - canvasRect.left}px`;
+      if (canvasRect.left !== cssLeft || canvasRect.top) {
+        this.canvas.style.left = `${parseFloat(this.canvas.style.left) - canvasRect.left + cssLeft}px`;
         this.canvas.style.top = `${parseFloat(this.canvas.style.top) - canvasRect.top}px`;
       }
       this._frameCanvasRect = this.canvas.getBoundingClientRect();

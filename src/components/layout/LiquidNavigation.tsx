@@ -9,9 +9,11 @@ import { frameAt, tellsFrames } from '../../lib/film';
 import { fontsReady } from '../../lib/fonts';
 import { getView } from '../../lib/siteView';
 import { useReducedMotion } from '../../lib/reducedMotion';
+import { withoutChip } from '../../lib/withoutChip';
 import { coverShade, keepLensBackdrop, liveBackdrop, stackVeils } from './lensBackdrop';
 
 if (!tellsFrames) liquidGL.frameOf = (video) => frameAt(video.currentTime);
+liquidGL.piecewise = withoutChip();
 
 type Bounds = { left: number; width: number };
 type Place = Bounds & { top: string };
@@ -275,7 +277,12 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       if (lens.current && !lens.current.renderer) { takeDown(); return; } // no graphics at all
       const renderer = lens.current?.renderer;
       if (lens.current && renderer && lensElement.current) {
-        // The lens lives in the navigation bar: its canvas need not cover the screen.
+        // The lens lives in the navigation bar: its canvas need not cover the screen. Where every pixel of it costs, it ends
+        // a little beyond the bar at the sides, too: as far as the lens's shadow, its spring and its wobble can reach.
+        if (withoutChip()) renderer.outputSpan = () => {
+          const bar = nav.current?.getBoundingClientRect();
+          return bar && { left: bar.left - 96, right: bar.right + 96 };
+        };
         renderer.outputBand = true;
         if (liveBackdrop) backdrop = keepLensBackdrop(lens.current, lensElement.current, onContentChange);
       }

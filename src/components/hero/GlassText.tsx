@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from "react";
 import { onDensityChange } from "../../lib/density";
 import { fontsReady } from "../../lib/fonts";
+import { withoutChip } from "../../lib/withoutChip";
 
 // Text as frosted glass over the hero video, the way the lock-screen clock sits on an iOS
 // wallpaper. The element keeps its text (for readers, search and selection) but draws it
@@ -8,6 +9,7 @@ import { fontsReady } from "../../lib/fonts";
 // mask is painted on a canvas word by word where the browser laid each word out, so it follows
 // the browser's wrapping and fonts, and repaints as the text changes.
 const pixelScale = () => Math.min(window.devicePixelRatio || 1, 2);
+const BLUR_REACH = 30; // px: a little more than three times the layer's blur (hero-glass.css)
 
 // Browsers set to resist fingerprinting (Tor, LibreWolf, a setting in Firefox) hand back a blank sheet or noise
 // for a canvas, which would turn the lettering into a block. They keep the plain letters.
@@ -40,6 +42,7 @@ function paintGlyphs(element: HTMLElement, box: DOMRect) {
   context.textBaseline = "alphabetic";
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
   let painted = false;
+  let right = 0; // where the words end
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = node as Text;
     const parent = text.parentElement;
@@ -55,11 +58,12 @@ function paintGlyphs(element: HTMLElement, box: DOMRect) {
       const rect = range.getClientRects()[0];
       if (!rect) continue;
       context.fillText(match[0], rect.left - box.left, rect.top - box.top + ascent);
+      right = Math.max(right, rect.right - box.left);
       painted = true;
     }
   }
   const picture = painted ? canvas.toDataURL() : "";
-  return picture.length > 99 ? picture : null; // "data:," when there was no memory for it: that would mask the letters away
+  return picture.length > 99 ? { picture, right } : null; // "data:," when there was no memory for it: that would mask the letters away
 }
 
 /** Keeps the glass layer inside `ref`'s element masked to its current text. */
@@ -72,9 +76,16 @@ export function useGlassText(ref: RefObject<HTMLElement | null>) {
     let disposed = false;
     const draw = () => {
       frame = 0;
-      const glyphs = paintGlyphs(element, element.getBoundingClientRect());
+      const box = element.getBoundingClientRect();
+      const glyphs = paintGlyphs(element, box);
       if (!glyphs) { delete element.dataset.glass; return; }
-      layer.style.setProperty("--glyphs", `url("${glyphs}")`);
+      layer.style.setProperty("--glyphs", `url("${glyphs.picture}")`);
+      if (withoutChip()) {
+        // There every blurred pixel takes the processor its time in every frame of the film, and half of the layer lies
+        // behind the last word: it ends there, so far off that the blur of the letters does not notice. The mask stays as wide as the text's box.
+        layer.style.setProperty("--glyphs-width", `${box.width}px`);
+        layer.style.right = `${Math.max(0, Math.floor((box.width - glyphs.right - BLUR_REACH) / 32) * 32)}px`;
+      }
       element.dataset.glass = "";
     };
     const schedule = () => { if (!frame && !disposed) frame = requestAnimationFrame(draw); };

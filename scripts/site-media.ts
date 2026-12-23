@@ -8,7 +8,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BlobSource, EncodedPacketSink, Input, MP4 } from "mediabunny";
+import { BlobSource, EncodedPacketSink, Input, MP4, WEBM } from "mediabunny";
 import { build, type Plugin } from "vite";
 import { site } from "../src/content/site";
 // @ts-expect-error -- a plain script, also run by hand
@@ -29,11 +29,13 @@ const avifOf = (path: string) => path.replace(/\.(webp|png|jpe?g)$/, ".avif");
 
 /** The kilobytes of the file that must have arrived for the picture of each second (0, 1, 2 …) to be there. */
 async function needs(bytes: Buffer) {
-  const input = new Input({ formats: [MP4], source: new BlobSource(new Blob([new Uint8Array(bytes)])) });
+  const input = new Input({ formats: [MP4, WEBM], source: new BlobSource(new Blob([new Uint8Array(bytes)])) });
   const track = await input.getPrimaryVideoTrack();
   if (!track) throw new Error("no picture in this film");
   const packets: { time: number; size: number }[] = [];
-  for await (const { timestamp, byteLength } of new EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true })) packets.push({ time: timestamp, size: byteLength });
+  for await (const { timestamp, byteLength, sideData } of new EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true })) {
+    packets.push({ time: timestamp, size: byteLength + (sideData.alphaByteLength ?? 0) });
+  }
   const length = await track.computeDuration();
   input.dispose();
   const head = bytes.length - packets.reduce((sum, { size }) => sum + size, 0);
@@ -71,10 +73,10 @@ export function siteMedia(): Plugin[] {
         const [av, ab] = avif ? stamp(avifOf(path)) : [];
         return [path, { w, h, v, b, av, ab, mini, still, animated }];
       }));
-      const films = Object.fromEntries(await Promise.all(filesIn("media", /\.mp4$/).map(async (path) => {
+      const films = Object.fromEntries(await Promise.all(filesIn("media", /\.(mp4|webm)$/).map(async (path) => {
         const [v, b] = stamp(path);
         try {
-          if (coarse(read(path))) this.warn(`${path} starts late on iPhones and in Safari: node scripts/film-chunks.mjs public${path}`);
+          if (path.endsWith(".mp4") && coarse(read(path))) this.warn(`${path} starts late on iPhones and in Safari: node scripts/film-chunks.mjs public${path}`);
         } catch (error) { this.warn(`${path}: ${(error as Error).message}`); }
         return [path, { v, b, ...await needs(read(path)) }] as const;
       })));

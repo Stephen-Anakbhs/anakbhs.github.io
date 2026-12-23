@@ -3,11 +3,12 @@ import LiquidGlass from "liquid-glass-react";
 import { type GlassAppearance, type GlassMaterial, type GlassTone } from "../../content/appearance";
 import { observeGlassVisibility } from "./glassVisibility";
 import { fullGlass } from "./glassQuality";
-import { lensMap } from "./lensMap";
+import { lensBezel, lensMap } from "./lensMap";
 import { surfaceAppearance, useGlassProfile } from '../../content/glassStore';
 import type { GlassType } from '../../content/glassSchema';
 import { useScene } from '../../content/scenes';
 import { reducedMotion } from "../../lib/reducedMotion";
+import { withoutChip } from "../../lib/withoutChip";
 import { Boundary } from "./Boundary";
 
 // Supplying both positions disables the library's per-mousemove state updates.
@@ -134,6 +135,7 @@ export function GlassSurface({ children, className = "", style, material = "cont
         elasticity={appearance.elasticity}
         mode={lens ? "standard" : appearance.mode as Exclude<GlassAppearance["mode"], "lens">}
         displacementMap={refract ? lensDisplacement : undefined}
+        refractedRim={refract && !pressable && withoutChip() ? lensBezel : undefined}
         rims={lens || material === "navigation" ? 0 : 1}
         overLight={appearance.overLight}
         globalMousePos={trackPointer ? undefined : staticPointer}

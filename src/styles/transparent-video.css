@@ -1,6 +1,7 @@
 /* TransparentVideo: the canvas carries the picture. The source video stays laid out in the same box,
    fully clear, because WebKit pauses a muted video it considers invisible (display: none, or
-   visibility: hidden, or off screen). */
+   visibility: hidden, or off screen). Where the player shows a transparent film by itself ([data-itself]), it is the
+   picture, and a canvas only bridges a change of its source. */
 .transparent-video {
   position: relative;
   display: block;
@@ -26,6 +27,7 @@
 .transparent-video-poster[data-shown="true"] { opacity: 1; }
 
 .transparent-video-source { opacity: 0; }
+.transparent-video[data-itself] .transparent-video-source { opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
   .transparent-video-poster { transition: none; }
