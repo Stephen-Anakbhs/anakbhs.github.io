@@ -359,7 +359,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     };
     const broken = () => { refuse(); if (typeof VideoDecoder === "undefined") unreadable = true; }; // no touch will change that
     const paths = itself ? [clearFilm(src)!, clearFilm(light)!] : [src, light];
-    const film = runFilm(element, paths, { wanted, near, away, play: () => start(), leave, broken });
+    const film = runFilm(element, paths, { wanted, near, away, play: () => start(), leave, broken, replaceable: itself });
     const stopGivingWay = giveWay(film.hungry);
 
     const sync = () => {

@@ -1,13 +1,13 @@
 // Films that play through. A browser starts a film as soon as it holds a moment of it and stammers whenever the
 // line is slower than the film for a while; it reckons with an even film, and these need a third of their bytes in
 // the first few seconds. So a film waits, its picture showing, until what is here and what is still arriving will
-// carry it to its end, and when it runs dry after all it rests once instead of stammering. A line too slow for it
-// gets the light version, and a server that fails or falls silent is exchanged for the other one; either way the
-// film goes on from where it was. What the visitor is looking at gets the line: of several films the nearest comes
+// carry it to its end, and when it runs dry after all it rests once instead of stammering. A server that fails, falls
+// silent or is much the slower one is exchanged for the other, and a line too slow for it gets the light version; either
+// way the film goes on from where it was. What the visitor is looking at gets the line: of several films the nearest comes
 // first, and one that is left behind stops arriving while something else is short of it. Used by the cover
 // (cover/start.ts) and the project films (TransparentVideo.tsx).
 import { films as listed } from "virtual:site-media";
-import { better, here, pause, there, WAITS, type Wanted } from "./delivery";
+import { better, fetched, here, pause, quicker, there, WAITS, weigh, type Server, type Wanted } from "./delivery";
 
 /** The cover's film: as it is, and for slow lines. */
 export const COVER_FILM = ["/media/hero-background-1080p.mp4", "/media/hero-background-light.mp4"];
@@ -16,8 +16,9 @@ type Film = Wanted & { /** Seconds. */ length: number; /** Kilobytes that must b
 
 const LEAD = 0.7; // seconds of film to hold ahead of the picture at all times
 const CAUTION = 0.8; // the part of the measured rate to count on
-const TOO_LONG = 3.5; // seconds of waiting that call for the light version
+const TOO_LONG = 3.5; // seconds of waiting that call for the other server or the light version
 const JUDGE = 2000; // ms after which a line can be judged: a distant server takes a while to get going
+const DOUBT = 1000; // ms after which the other server is looked at, whether or not anything has come from this one
 const PATIENCE = 10_000; // ms of waiting after which a good part of the film will do, and three times that for any
 const PART = 8; // seconds of film in a row that make a good part
 const SILENT = 4500; // ms without a byte while one is needed; twice that after one change of server, four times after more
@@ -48,6 +49,13 @@ const byShare = /Chrom(e|ium)\//.test(agent);
 
 export const canPlay = () => Boolean(document.createElement("video").canPlayType('video/mp4; codecs="avc1.640028"'));
 
+/** The same film as the browser can show it by itself, clear where it is clear (components/ui/TransparentVideo.tsx), if
+ * there is one. Whether it does is seen from its first frame: every browser says that it can. */
+export function clearFilm(path: string) {
+  const clear = path.replace(/\.mp4$/, ".webm");
+  return clear in listed && document.createElement("video").canPlayType('video/webm; codecs="vp9"') ? clear : undefined;
+}
+
 /** Whether films move within the page here. An app on an iPhone may show pages in a browser of its own that knows films only
  * as a player over the whole screen: play() is refused there or, once the visitor has touched the page, takes the screen. */
 export function playsInPage() {
@@ -66,6 +74,8 @@ type Need = {
   away: () => number;
   /** Whether the visitor is looking at it, or nearly, and it is short of what comes next. */
   needy: () => boolean;
+  /** How many bytes of it have come from this server since its source was set. */
+  come?: (server: Server) => number;
 };
 /** Whether this visit has found its line too slow for a film as it is, and who may need the line. Kept on the window: the
  * cover's script and the program each have a copy of this file. */
@@ -75,10 +85,11 @@ const line = (visit.rgLine ??= new Set());
 export const makeWay = (needy: () => boolean) => { line.add({ away: () => Infinity, needy }); };
 export const lineIsSlow = () => { visit.rgSlowLine = true; };
 
-/** The version to begin with, before anything is known of the line but what the browser says or this visit has found. */
+/** The version to begin with, before anything is known of the line but what the browser says or this visit has found. Of the
+ * second server the browser knows nothing: it goes by what has come from this one. */
 export function firstFilm(paths: string[]) {
   const line = (navigator as Navigator & { connection?: { saveData?: boolean; downlink?: number } }).connection;
-  return visit.rgSlowLine || line?.saveData || (line?.downlink ?? 10) < 1.5 ? paths[paths.length - 1] : paths[0];
+  return visit.rgSlowLine || line?.saveData || (!better() && (line?.downlink ?? 10) < 1.5) ? paths[paths.length - 1] : paths[0];
 }
 
 /** The bytes that must be here for the picture at this second. */
@@ -102,12 +113,15 @@ type Options = {
   leave?: () => void;
   /** This browser cannot read the film, wherever it comes from. */
   broken: () => void;
+  /** There is another way to show it: `broken` is called, too, when what the servers have to say is that it is not there. */
+  replaceable?: boolean;
 };
 
 /** `paths`: the film and, last, the version for slow lines (it may be the same file). */
-export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near, away, hold, play, leave, broken }: Options) {
+export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near, away, hold, play, leave, broken, replaceable }: Options) {
   let film = filmAt(firstFilm(paths));
-  let which = better(); // 0: this server, 1: the second one
+  let which = better(); // the server it comes from
+  let driven: Server | undefined; // the one it has been driven to by the failures of the other
   let open = false, closed = false, moving = false, asked = false;
   let openedAt = 0, heldAt = 0, grewAt = 0; // when the source was set, when it began to wait, when a byte last came
   let got = 0; // bytes from the picture's place onward, counted from the start of the file
@@ -151,7 +165,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     if (to - from < 200) return 0;
     let bytes = Math.max(0, after - before);
     for (const file of performance.getEntriesByType("resource") as PerformanceResourceTiming[]) {
-      if (!file.transferSize || file.responseEnd <= from || file.name.includes(".mp4")) continue;
+      if (!file.transferSize || file.responseEnd <= from || /\.(mp4|webm)\b/.test(file.name)) continue;
       bytes += file.transferSize * Math.min(1, (file.responseEnd - from) / (file.responseEnd - file.responseStart || 1));
     }
     return (bytes / (to - from)) * 1000;
@@ -186,8 +200,10 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     if (measure() - grewAt > 2000) return false; // nothing comes: it is not the film that fills the line
     return got < goal * 0.999 && got - needed(film, place) < PLENTY && outlook(rate() / 3).wait > 0;
   };
-  const me = { away, needy: () => near() && needy() };
+  const me: Need = { away, needy: () => near() && needy(), come: (server) => (open && !moving && server === which ? (measure(), got - base) : 0) };
   line.add(me);
+  /** How many bytes have come from the film's server by now, whatever they belong to. */
+  const come = () => Array.from(line).reduce((sum, one) => sum + (one.come?.(which) ?? 0), fetched[which]);
   /** Whether anything else needs the line; anything nearer to the visitor than `than`, if that is given. */
   const rivals = (than = Infinity) => Array.from(line).some((one) => one !== me && (than === Infinity || one.away() < than) && one.needy());
   const later = () => rivals(away() - NEARER);
@@ -202,6 +218,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     from = place;
     got = base = place > 0.1 ? needed(film, place) : 0;
     samples = [[openedAt, base]];
+    which = driven ?? better();
     if (!byItself) video.removeAttribute("autoplay");
     video.preload = "auto";
     video.src = (which ? there : here)(film);
@@ -239,7 +256,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     void (ms ? pause(ms) : Promise.resolve()).then(() => {
       moving = false;
       if (closed) return;
-      which = 1 - which;
+      driven = (1 - which) as Server;
       open = false;
       begin();
     });
@@ -265,8 +282,15 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     if (ready && (byItself || !hold?.())) { asked = true; play(); }
     if (byItself ? video.readyState >= 3 && !stuck : ready) return;
     if (silent(now) && video.networkState === video.NETWORK_LOADING) { move(); return; }
-    const light = paths[paths.length - 1];
-    if (film.path !== light && grewAt > openedAt && now - openedAt > JUDGE && now - samples[0][0] > 1000 && outlook(Math.max(rate(), rate(700)) * CAUTION).wait > TOO_LONG) {
+    if (outlook(Math.max(rate(), rate(700)) * CAUTION).wait < TOO_LONG) return;
+    const light = paths[paths.length - 1], known = driven ?? quicker(), judged = (ms: number) => now - openedAt > ms && now - samples[0][0] > ms / 2;
+    if (known === undefined) {
+      if (judged(DOUBT)) void weigh(film, which, come);
+    } else if (known !== which) {
+      if (place < 0.1) film = filmAt(firstFilm(paths)); // what the browser said of the line was said of the other server
+      most = 0;
+      load();
+    } else if (film.path !== light && grewAt > openedAt && judged(JUDGE)) {
       film = filmAt(light);
       most = 0;
       lineIsSlow();
@@ -309,7 +333,8 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     if (video.error.code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED) {
       // Most say this of a server that does not answer, too. If the file is there each time, it is the browser.
       void fetch(video.src, { method: "HEAD", cache: "no-store" }).then(({ ok, headers }) => {
-        if (ok && headers.get("content-type")?.startsWith("video/") && ++unread > 2 && !closed && !video.readyState) broken();
+        const there = ok && headers.get("content-type")?.startsWith("video/");
+        if ((there || replaceable) && ++unread > 2 && !closed && !video.readyState) broken();
       }).catch(() => {});
     }
     move();
@@ -330,8 +355,6 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
       if (!timer) heldAt = grewAt = performance.now(); // it was resting or running: whatever it waits for begins now
       if (open) look(); else setOff();
     },
-    /** Whether it would play at once. */
-    ready: () => open && !moving && enough(performance.now()),
     /** Whether it is the film that is waiting, not the browser that does not play it. With seconds of film ahead of a
      * picture that stands still, it is the browser. */
     waiting: () => moving || !asked || (video.networkState === video.NETWORK_LOADING

@@ -1,62 +1,54 @@
-// The two web fonts (index.html). The page never waits for them: text shows in the system's font until they are
-// here, and whatever measures or photographs text looks again when one arrives. A font the line has lost is
-// fetched by hand, as the pictures are (delivery.ts).
+// The two web fonts. The page never waits for them: text shows in the system's font until they are here, and whatever
+// measures or photographs text looks again when one arrives. They are fetched by hand, as the pictures are
+// (delivery.ts): the browser's tab goes on turning for as long as a font it fetches by itself hangs. index.html puts away
+// the style sheet that would have it do so, and has the text font on its way before the program is here.
 import { fonts as listed } from "virtual:site-media";
 import { deliver } from "./delivery";
 
 const LONGEST = 2500; // ms before the page's measurements go ahead with what there is
-const LOST = 6000; // ms after which a font that is still on its way counts as lost
-const paths: Record<string, string> = { Inter: "/fonts/inter-latin.woff2", Raleway: "/fonts/raleway-latin.woff2" };
+const LATE = 3000; // ms after which the text font is not left to index.html any more
 
 const listeners = new Set<() => void>();
-const fonts = typeof document === "undefined" ? undefined : document.fonts;
-/** How many of the fonts are here. */
-const arrived = () => { let count = 0; fonts?.forEach((face) => { if (face.status === "loaded") count += 1; }); return count; };
+const asked = new Map<string, Promise<void>>();
+let here = 0; // how many have arrived
 
 /** Calls `work` once the fonts the page has asked for are here, or after a moment without them, and again for
  * every font that arrives later. Returns a way to stop that. */
 export function fontsReady(work: () => void) {
-  let seen = -1;
+  let seen = -1, stopped = false;
   const run = () => {
-    const now = arrived();
-    if (now === seen) return; // the browser announces what it has just finished twice
-    seen = now;
+    if (stopped || here === seen) return;
+    seen = here;
     window.clearTimeout(timer);
     work();
   };
   const timer = window.setTimeout(run, LONGEST);
-  let stopped = false;
   listeners.add(run);
-  void fonts?.ready.then(() => { if (!stopped) run(); });
+  void Promise.all(asked.values()).then(run);
   return () => { stopped = true; window.clearTimeout(timer); listeners.delete(run); };
 }
 
-const fetched = new Set<string>();
-async function fetchFont(face: FontFace) {
-  const family = face.family.replace(/["']/g, "");
-  const path = paths[family];
-  if (!path || fetched.has(family)) return;
-  fetched.add(family);
-  const [version, bytes] = listed[path] ?? ["", 0];
-  try {
+async function fetchFont(family: string) {
+  const path = `/fonts/${family.toLowerCase()}-latin.woff2`, [version, bytes] = listed[path];
+  const early = family === "Inter" && (window as Window & { rgFont?: Promise<void> }).rgFont;
+  const came = early && await Promise.race([early.then(() => true, () => false), new Promise<false>((late) => { window.setTimeout(late, LATE, false); })]);
+  if (!came) {
     const { blob } = await deliver({ path, version, bytes });
-    if (face.status === "loaded") return;
-    // Fonts added by a script come after those of the style sheet, so this one is the one used.
-    const font = new FontFace(family, await blob.arrayBuffer(), { weight: "100 900", style: "normal", unicodeRange: face.unicodeRange });
-    await font.load();
-    fonts?.add(font);
-    listeners.forEach((listener) => listener());
-  } catch { fetched.delete(family); /* until the next look */ }
+    const rules = Array.from(document.querySelector<HTMLStyleElement>("#fonts")?.sheet?.cssRules ?? []) as CSSFontFaceRule[];
+    const unicodeRange = rules.find((rule) => rule.cssText.includes(family))?.style.getPropertyValue("unicode-range") || "U+0-10FFFF";
+    document.fonts.add(await new FontFace(family, await blob.arrayBuffer(), { weight: "100 900", unicodeRange }).load());
+  }
+  here += 1;
+  document.fonts.dispatchEvent(new Event("loadingdone")); // what the browser tells of its own (liquidGL.js listens)
+  listeners.forEach((listener) => listener());
 }
 
-const look = (lost: (face: FontFace) => boolean) => fonts?.forEach((face) => { if (lost(face)) void fetchFont(face); });
-/** The page may have asked for a font: it is looked after in a while. A request that hangs reports nothing at all, and
- * while one does, the browser reports nothing of the others either. */
-export const watchFonts = () => { window.setTimeout(look, LOST, (face: FontFace) => face.status === "loading" || face.status === "error"); };
+/** Has this font arrive, once. */
+export function bringFont(family: string) {
+  if (!asked.has(family)) asked.set(family, fetchFont(family).catch(() => { /* this browser does not take it */ }));
+}
 
-if (fonts?.addEventListener) {
-  fonts.addEventListener("loadingdone", () => listeners.forEach((listener) => listener()));
-  fonts.addEventListener("loadingerror", () => look((face) => face.status === "error"));
-  fonts.addEventListener("loading", watchFonts);
-  watchFonts();
+if (typeof document !== "undefined") {
+  document.getElementById("fonts")?.setAttribute("media", "not all"); // where index.html could not
+  if (!/Mac OS X|iPhone|iPad/.test(navigator.userAgent)) bringFont("Inter"); // Apple's systems have a text font of their own
 }
