@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { canPlay, runFilm } from "../../lib/film";
+import { canPlay, playsInPage, runFilm } from "../../lib/film";
 import { giveWay } from "../../lib/pictures";
 import { useReducedMotion } from "../../lib/reducedMotion";
 import { getView, onViewChange } from "../../lib/siteView";
@@ -142,7 +142,8 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     let decoding: AbortController | null = null;
     let resumeAt = 0;
     let pending = false;
-    let refused = false; // the browser will not play it by itself
+    const fills = !playsInPage(); // it would take the whole screen: never play()
+    let refused = fills; // the browser will not play it by itself
     let unreadable = false;
     let announced = false;
     let lastSeen = -1;
@@ -297,7 +298,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     syncRef.current = sync;
     // A touch may be all the browser was waiting for.
     const onTouch = () => {
-      if (!refused || decoding || unreadable || !onScreen()) return;
+      if (!refused || fills || decoding || unreadable || !onScreen()) return;
       refused = false;
       film.sync();
     };

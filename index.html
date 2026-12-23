@@ -89,6 +89,11 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // When a page has loaded, Firefox goes to the section its address names unless it has found it before, and would
+      // fetch back a visitor who has gone on meanwhile. The program makes the sections late: this one it finds in time.
+      if (window.CSS && CSS.supports("-moz-appearance", "none") && location.hash) document.body.appendChild(document.createElement("a")).name = location.hash.slice(1);
+    </script>
     <!-- The homepage's cover, here before the program is: its words are replaced by the living ones (components/home/Hero.tsx),
          its picture and film stay (src/cover/start.ts). -->
     <section class="hero hero--video" id="home" data-liquid-skip="" aria-label="Homepage introduction">

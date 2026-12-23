@@ -11,6 +11,7 @@ import { useReducedMotion } from '../../lib/reducedMotion';
 import { coverShade, keepLensBackdrop, liveBackdrop, stackVeils } from './lensBackdrop';
 
 type Bounds = { left: number; width: number };
+type Place = Bounds & { top: string };
 
 // The selection lens slides to the active link on a spring (stiffness 300, damping 24, mass 0.9) and keeps its
 // speed when a new destination interrupts it. It rests within 0.5 px and 2 px/s, then snaps into place.
@@ -65,7 +66,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
   const wakeRenderer = useRef<() => void>(() => {});
   const tintLens = useRef<() => void>(() => {});
   const id = `navigation-lens-${useId().replace(/:/g, "")}`;
-  const destination = useRef<Bounds | null>(null);
+  const destination = useRef<Place | null>(null);
   const lensElement = useRef<HTMLSpanElement>(null);
   const { pathname } = useLocation();
   const reduceMotion = useReducedMotion();
@@ -100,9 +101,12 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       destination.current = null;
       return;
     }
-    const next = { left: active.offsetLeft, width: active.offsetWidth };
+    // In the narrowest windows the links stand in two rows (global.css). Elsewhere the style sheet says how high the lens is.
+    const lower = active.offsetTop >= (active.parentElement?.firstElementChild as HTMLElement).offsetHeight;
+    const next = { left: active.offsetLeft, width: active.offsetWidth, top: lower ? `${active.offsetTop}px` : "" };
     // Resize notifications must not cancel a spring already heading to these bounds.
-    if (destination.current?.left === next.left && destination.current.width === next.width) return;
+    if (destination.current?.left === next.left && destination.current.width === next.width && destination.current.top === next.top) return;
+    if (lensElement.current) lensElement.current.style.top = next.top;
     // It crosses the bar to another destination; when the bar itself changes, the labels are in place at once, and so is it.
     const immediate = !destination.current || reduceMotion || barChanged;
     destination.current = next;

@@ -7,7 +7,7 @@
 // silent film by itself (an iPhone saving power, some in-app browsers), the player is taken away and the program
 // draws the film frame by frame (AnimatedHeroFallback.tsx).
 import { deliver, here } from "../lib/delivery";
-import { canPlay, COVER_FILM, runFilm } from "../lib/film";
+import { canPlay, COVER_FILM, playsInPage, runFilm } from "../lib/film";
 import { getView, isCoverHash, onViewChange, pageTop } from "../lib/siteView";
 import { fault } from "../lib/trouble";
 
@@ -259,6 +259,7 @@ export function startCover() {
   function prepare() {
     fetchPoster();
     if (player || cover.fallback || still.matches || !canPlay()) return;
+    if (!playsInPage()) { setFallback("fills-the-screen"); return; }
     try {
       player = createPlayer((reason) => {
         player?.remove();

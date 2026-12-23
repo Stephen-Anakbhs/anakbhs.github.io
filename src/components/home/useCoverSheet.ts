@@ -5,6 +5,7 @@ import type { FilmSurface } from "../ui/TransparentVideo";
 import { alignHeadings, holdHeadings } from "../ui/liquidHeading";
 import { closeDialogs, closeMotion, openMotion, reducedMotion } from "../ui/glassMorph";
 import { getView, isCoverHash, onViewChange, pageTop, setView } from "../../lib/siteView";
+import { leaveSection, stayAt } from "../../lib/stayAt";
 import { fault } from "../../lib/trouble";
 import { coverBox, createCoverRenderer, releaseCoverRenderer, type CoverRenderer, type CoverSource } from "./coverSheetRenderer";
 
@@ -411,6 +412,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       holdAnchor();
       if (mode === "return") {
         closeDialogs(); // out of sight it would hold the whole page
+        leaveSection();
         setView("cover");
         hold(pageTop());
         if (document.activeElement instanceof HTMLElement && document.activeElement.closest("main")) document.activeElement.blur();
@@ -423,6 +425,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       const asked = currentHash !== startHash && !isCoverHash(currentHash) ? document.getElementById(currentHash.slice(1)) : null;
       const section = asked ?? document.getElementById(target ?? "about");
       section?.scrollIntoView({ block: "start", behavior: "instant" });
+      if (section) stayAt(section);
       alignHeadings();
       const focused = document.activeElement;
       if (!focused || focused === document.body || hero.contains(focused)) document.getElementById("main-content")?.focus({ preventScroll: true });

@@ -46,7 +46,7 @@ export default function AnimatedHeroFallback() {
 
   // Where nothing can draw the film by hand, the visitor's first touch may be what the browser's own player waits for.
   useEffect(() => {
-    if (mode !== 'poster' || !active || cover.fallback === 'cannot-play') return;
+    if (mode !== 'poster' || !active || cover.fallback === 'cannot-play' || cover.fallback === 'fills-the-screen') return;
     const gestures = ['touchend', 'click', 'keydown'];
     const again = () => cover.again();
     for (const name of gestures) window.addEventListener(name, again, { passive: true, once: true });

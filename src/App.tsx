@@ -4,6 +4,7 @@ import { SiteShell } from "./components/layout/SiteShell";
 import { closeDialogs } from "./components/ui/glassMorph";
 import { reducedMotion } from "./lib/reducedMotion";
 import { getView, pageTop, setView, viewFor } from "./lib/siteView";
+import { leaveSection, stayAt } from "./lib/stayAt";
 import { trackPageView } from "./lib/visits";
 import { HomePage } from "./pages/HomePage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -28,7 +29,7 @@ function ScrollPosition() {
     currentKey.current = key;
     // The end of the cover's own transition: the page is where the address says, and may have been used since.
     const landed = navigation !== "POP" && Boolean((location.state as { landed?: boolean } | null)?.landed);
-    if (!landed) closeDialogs();
+    if (!landed) { closeDialogs(); leaveSection(); }
     const samePage = previousPath.current === pathname;
     previousPath.current = pathname;
     if (!samePage) {
@@ -40,8 +41,11 @@ function ScrollPosition() {
     const saved = navigation === "POP" && !samePage ? positions.current.get(key) : undefined;
     const target = hash ? document.getElementById(hash.slice(1)) : null;
     if (saved !== undefined) window.scrollTo({ top: saved, behavior: "instant" });
-    else if (target) target.scrollIntoView({ block: "start", behavior: samePage && !reducedMotion() ? "smooth" : "instant" });
-    else window.scrollTo({ top: pageTop(), behavior: "instant" });
+    else if (target) {
+      const travels = samePage && !reducedMotion();
+      target.scrollIntoView({ block: "start", behavior: travels ? "smooth" : "instant" });
+      if (!travels) stayAt(target);
+    } else window.scrollTo({ top: pageTop(), behavior: "instant" });
   }, [pathname, hash, key]);
   // iOS Safari throws a page it has just loaded back to its very top a moment after the scroll above, then returns
   // it to the section a second or more later, unless the smooth scroll back to the runway (keepPageAtRest) gets
