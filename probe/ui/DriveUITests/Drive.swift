@@ -101,6 +101,13 @@ final class Drive: XCTestCase {
         } }
     }
 
+    /// The cover opened for the first time, again and again, as the site is live and as it will be, by turns: the page's own
+    /// recorder says when the film plays and how it goes on.
+    func cold() {
+        guard let data = get("/stalls"), let list = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { note("no cases"); return }
+        for one in list { if let name = one["name"] as? String, let page = one["url"] as? String { note("COLD \(name)"); open(page); sleep(11) } }
+    }
+
     func testWalk() {
         continueAfterFailure = true
         XCUIDevice.shared.orientation = .portrait
@@ -114,6 +121,7 @@ final class Drive: XCTestCase {
         // Past Safari's first-run screens: the walk's page once, unphotographed.
         if let first = cases.first { open(first.url); sleep(12); safari.activate(); sleep(2) }
         if part != "faults" { walk(cases[0]) }
+        if part == "start" { cold(); note("end"); return }
         if part != "walk" {
             for item in cases where item.name != "walk" {
                 open(item.url)

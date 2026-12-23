@@ -9,18 +9,18 @@ permissions:
   contents: read
 
 jobs:
-  control:
-    runs-on: xcode-27
-    timeout-minutes: 45
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/control.sh "27.2" "iPhone 18 Pro"
-        timeout-minutes: 42
+      - run: bash probe/run-ios.sh "26.2" "iPhone 17 Pro" start
+        timeout-minutes: 55
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: control
+          name: ios26-iphone17pro
           path: output/probe/

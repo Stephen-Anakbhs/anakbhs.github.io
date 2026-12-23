@@ -225,7 +225,7 @@ await test("a-contrast-theme-in-the-middle", async (page, ok) => {
   const box = await dot(".lightbox-dots button"); ok("and those of its enlarged photos", box && box.on !== box.canvas && box.off !== box.canvas && box.on !== box.off && box.adjust === "none", JSON.stringify(box));
   if (shots) await page.screenshot({ path: join(shots, `${engine}-forced-lightbox.png`) });
   await page.keyboard.press("Escape"); await wait(page, 700);
-  await page.emulateMedia({ forcedColors: "none" }); await wait(page, 900); const after = await bars(); ok("its own scrollbar again after", after.own, JSON.stringify(after));
+  await page.emulateMedia({ forcedColors: "none" }); await wait(page, 900); const after = await bars(); ok("the browser's scrollbar stays for the rest of the visit", !after.own && !after.hides, JSON.stringify(after)); // To make its own anew would take the page out of the document for a moment, and an open dialog could not be closed after.
   await page.mouse.move(640, 400); await page.mouse.wheel(0, 300); await wait(page, 700); ok("and the page scrolls", (await view(page)).y > 100);
 });
 
