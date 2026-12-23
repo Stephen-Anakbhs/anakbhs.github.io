@@ -153,7 +153,11 @@
 /* The same starting values for browsers that cannot register one (Firefox before 128, Safari before 16.4):
    a background or a rim made of a value that was never set paints nothing. */
 :root { --glass-light-angle: -45deg; --glass-glow: 0; --brand-on: 0; }
-:root { --glass-spring: linear(0, 0.2 3.5%, 0.6 9%, 0.97 17%, 1.07 24%, 1.06 30%, 1.01 40%, 0.99 50%, 1 64%, 1); }
+/* A curve the browser does not know would void every transition that uses it (Chrome before 113, Firefox before 112, Safari before 17.2). */
+:root { --glass-spring: cubic-bezier(0.2, 0.8, 0.2, 1); }
+@supports (transition-timing-function: linear(0, 1)) {
+  :root { --glass-spring: linear(0, 0.2 3.5%, 0.6 9%, 0.97 17%, 1.07 24%, 1.06 30%, 1.01 40%, 0.99 50%, 1 64%, 1); }
+}
 
 .liquid-surface[data-glass-optics="lens"] {
   isolation: isolate;
@@ -220,6 +224,12 @@
 
 .glass-action:focus-visible {
   outline: none;
+}
+
+/* The ring goes round the glass. Without :has() (Chrome before 105, Firefox before 121) what lies on the glass has its
+   own, on the inside: the glass would cut it off. */
+@supports not selector(:has(a)) {
+  .liquid-surface :focus-visible { outline: 2px solid var(--glass-ink); outline-offset: -4px; }
 }
 
 .glass-action.glass-icon {

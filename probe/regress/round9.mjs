@@ -161,11 +161,14 @@ for (const [name, second] of [["altered-by-the-line", null], ["altered-and-the-s
   if (second) net.faults.push({ match: /./, on: "backup", kind: second });
   net.faults.push({ match: /\.(webp|avif|jpg|png)$/, kind: "updated" });
   const from = net.log.length;
+  await page.addInitScript(() => { window.asked = []; const get = window.fetch; window.fetch = (what, how) => { window.asked.push(String(what?.url ?? what)); return get(what, how); }; });
   await page.goto(`${base}/?scene=dune#about`); await page.waitForFunction(() => document.querySelector(".about-portrait img[data-file]"), null, { timeout: 30_000 });
   const done = await until(page, 40_000);
   const asked = net.log.slice(from).filter(({ path }) => /\.(webp|avif|jpg|png)/.test(path)), files = new Set(asked.map(({ path }) => path.replace(/\?.*/, "").replace(/^\/[0-9a-f]{10}\//, "/")));
   ok("the pictures are there soon", done.s < (second ? 7 : 4), `${done.s} s, ${done.here} of ${done.all}`);
-  ok("without fetching each many times", asked.length / files.size < (second ? 3.5 : 2.2), `${asked.length} requests for ${files.size} files`);
+  // What the page itself asks for: Firefox and Safari repeat a request many times by themselves whose connection is reset (firefox_retry.mjs).
+  const count = await page.evaluate(() => window.asked.filter((url) => /\.(webp|avif|jpg|png)/.test(url)).length);
+  ok("without fetching each many times", count / files.size < (second ? 3.5 : 2.2), `${count} fetches for ${files.size} files, ${asked.length} requests at the servers`);
 });
 await test("one-old-file-at-the-first-server", async (page, ok) => {
   net.faults.push({ match: /profile-lego-exhibition/, on: "main", kind: "updated" });

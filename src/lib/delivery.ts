@@ -168,7 +168,16 @@ function round(file: Wanted, held: Held, tries: number, rest: Rest, waiting?: ()
       };
       const again = tries + (turn >> 1);
       take(server.address(file), file, held, { signal: controller.signal, cache: again || file.spoiled ? "reload" : "default", credentials: server.credentials[again % 2] }, heard, rest).then(async (got) => {
-        if (!await genuine(file, got)) throw odd = { ...got, odd: (odd?.odd ?? 0) + 1 };
+        if (!await genuine(file, got)) {
+          // Cut short without a word: it is gone on with. Of full length, but put together with what was held: neither half is
+          // worth keeping.
+          const joined = held.size > 0 && got.parts[0] === held.parts[0];
+          if (joined || !await whole(new Blob(got.parts, { type: typeOf(file.path) }))) {
+            rest(joined && got.size >= file.bytes ? null : got);
+            throw new Error(`${file.path}: not a whole file`);
+          }
+          throw odd = { ...got, odd: (odd?.odd ?? 0) + 1 };
+        }
         if (over) return;
         end();
         if (which === first) misses = 0; else if (order[0] === first && ++misses > 1) { first = which; misses = 0; }
@@ -222,11 +231,10 @@ export async function deliver(file: Wanted, waiting?: () => void, otherwise?: ()
       const other = reason as Held;
       if (!(reason instanceof Error) && other?.size) {
         // The site has been updated since this page was opened, or the line alters its files: after another look, what
-        // there is will do, if it is whole.
+        // there is will do.
         came = true;
         held = nothing;
-        const blob = new Blob(other.parts, { type });
-        if (((odd += other.odd ?? 1) > 1 || altered) && await whole(blob)) { altered = true; return { blob, exact: false }; }
+        if ((odd += other.odd ?? 1) > 1 || altered) { altered = true; return { blob: new Blob(other.parts, { type }), exact: false }; }
       }
     }
   }

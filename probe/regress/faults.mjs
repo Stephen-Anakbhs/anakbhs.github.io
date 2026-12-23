@@ -75,6 +75,7 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
       if (!tags.has(made)) tags.set(made, `"${createHash("sha1").update(body).digest("hex").slice(0, 16)}"`);
       if (fault?.kind === "wrong") { body = Buffer.from(body); for (let i = Math.floor(body.length * 0.3); i < body.length; i += 1) body[i] = (body[i] + 91) & 255; }
       if (fault?.kind === "wrong all") body = Buffer.alloc(body.length, 7);
+      if (fault?.spoil) { body = Buffer.from(body); for (let i = Math.floor(body.length * 0.05); i < Math.min(body.length, 200_000); i += 1) body[i] = (body[i] + 91) & 255; } // with any other kind: its first part is not what it should be
       if (fault?.kind === "updated") body = Buffer.concat([body, Buffer.alloc(16)]);
       const headers = { ...base, "content-type": TYPES[extname(file).toLowerCase()] ?? "application/octet-stream", "cache-control": server === "main" ? "max-age=600" : "public, max-age=31536000, immutable", etag: tags.get(made) };
       if (status === 200 && request.headers["if-none-match"] === tags.get(made)) { response.writeHead(304, headers); response.end(); entry.status = 304; return; }
@@ -118,7 +119,7 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
       };
       if (perSecond === Infinity && end === body.length) { entry.sent = body.length; response.end(body); } else queue.push(send);
     };
-    const wait = latency + (fault?.kind === "late" ? fault.ms : 0);
+    const wait = latency + (fault?.ms ?? 0);
     if (wait) setTimeout(answer, wait); else answer();
   };
   const sessions = new Set();

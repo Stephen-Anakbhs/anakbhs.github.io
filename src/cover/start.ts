@@ -32,7 +32,7 @@ export type Cover = {
   arrived(): [bytes: number, ago: number] | undefined;
 };
 
-export function startCover(): Cover {
+export function startCover() {
   const hero = document.getElementById("home") as HTMLElement;
   const photo = hero.querySelector<HTMLImageElement>(".hero-photo")!;
   const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -270,8 +270,8 @@ export function startCover(): Cover {
     if (still.matches) { player?.remove(); player = null; setFallback(null); } else open();
   });
   hero.hidden = location.pathname !== "/";
+  Object.assign(window, { rgCover: cover }); // before anything of it begins: should it break half way, it is not begun a second time
   open();
   // Whoever came in elsewhere gets the poster once the rest is here.
   window.addEventListener("load", () => { window.setTimeout(fetchPoster, 4000); });
-  return cover;
 }
