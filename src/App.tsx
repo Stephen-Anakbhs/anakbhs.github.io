@@ -26,7 +26,9 @@ function ScrollPosition() {
   }, []);
   useLayoutEffect(() => {
     currentKey.current = key;
-    closeDialogs();
+    // The end of the cover's own transition: the page is where the address says, and may have been used since.
+    const landed = navigation !== "POP" && Boolean((location.state as { landed?: boolean } | null)?.landed);
+    if (!landed) closeDialogs();
     const samePage = previousPath.current === pathname;
     previousPath.current = pathname;
     if (!samePage) {
@@ -34,8 +36,7 @@ function ScrollPosition() {
       if (getView() === "cover") window.scrollTo({ top: pageTop(), behavior: "instant" });
     }
     if (getView() === "cover" || (samePage && viewFor(pathname, hash) === "cover")) return;
-    // A finished transition is already where its address says; a late scroll would undo the user's own.
-    if (navigation !== "POP" && (location.state as { landed?: boolean } | null)?.landed) return;
+    if (landed) return; // a late scroll would undo the user's own
     const saved = navigation === "POP" && !samePage ? positions.current.get(key) : undefined;
     const target = hash ? document.getElementById(hash.slice(1)) : null;
     if (saved !== undefined) window.scrollTo({ top: saved, behavior: "instant" });

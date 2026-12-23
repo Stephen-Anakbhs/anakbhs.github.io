@@ -218,6 +218,8 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       settleTimer = window.setTimeout(() => { needsCapture = true; recapture(); }, 950);
     };
     const onDialogClose = () => {
+      const renderer = lens.current?.renderer;
+      if (renderer?.underDialog) { renderer.underDialog = false; needsCapture = true; } // the window was changed meanwhile
       if (!needsCapture) return;
       clearTimeout(captureTimer);
       captureTimer = window.setTimeout(recapture, 400);

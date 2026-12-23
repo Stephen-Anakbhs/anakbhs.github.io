@@ -16,6 +16,8 @@ declare module "liquid-gl" {
         version(): number;
         paint(ctx: CanvasRenderingContext2D, area: { left: number; top: number; width: number; height: number }): void;
       };
+      /** Set once it has taken a snapshot with a dialog open, in which what the dialog came from is missing. */
+      underDialog?: boolean;
       /** The output canvas ends a little below the lowest lens instead of covering the viewport. */
       outputBand?: boolean;
       invalidate(duration?: number): void;

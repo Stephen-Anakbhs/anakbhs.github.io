@@ -407,6 +407,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     const land = () => {
       holdAnchor();
       if (mode === "return") {
+        closeDialogs(); // out of sight it would hold the whole page
         setView("cover");
         hold(pageTop());
         if (document.activeElement instanceof HTMLElement && document.activeElement.closest("main")) document.activeElement.blur();
@@ -414,8 +415,10 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
         return null;
       }
       setView("content");
-      // Gestures land on About; a link lands on its own section, which then comes in the same way.
-      const section = document.getElementById(target ?? "about");
+      // Gestures land on About; a link lands on its own section, which then comes in the same way, and so do Back and
+      // Forward pressed meanwhile.
+      const asked = currentHash !== startHash && !isCoverHash(currentHash) ? document.getElementById(currentHash.slice(1)) : null;
+      const section = asked ?? document.getElementById(target ?? "about");
       section?.scrollIntoView({ block: "start", behavior: "instant" });
       const focused = document.activeElement;
       if (!focused || focused === document.body || hero.contains(focused)) document.getElementById("main-content")?.focus({ preventScroll: true });
@@ -664,6 +667,14 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       if (phase === "drag") release(event.type === "pointercancel" ? 0 : recentSpeed(event.timeStamp));
     };
 
+    // The window is left with the cover in hand: nobody may tell of its being let go.
+    const onLeave = (event: Event) => {
+      if (!drag || (event.type === "blur" ? drag.touch : !document.hidden)) return;
+      drag = null;
+      delete hero.dataset.coverGrab;
+      if (phase === "drag") release(0);
+    };
+
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
       const focus = event.target;
@@ -688,6 +699,12 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       if (!(event.target instanceof Element)) return;
       const link = event.target.closest<HTMLAnchorElement>("a[href]");
+      // Under the returning cover the page is on its way out: nothing opens there any more.
+      if (!link && mode === "return" && (phase === "commit" || phase === "finish") && event.target.closest("main")) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       let id = /^\/?#([\w-]+)$/.exec(link?.getAttribute("href") ?? "")?.[1];
       if (!link || !id || !(id === "home" || document.getElementById(id)?.closest("main"))) return;
       // "Skip to content" on the cover: to the first section, and the focus goes along (land).
@@ -761,6 +778,8 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("pointercancel", onPointerUp);
+    window.addEventListener("blur", onLeave);
+    document.addEventListener("visibilitychange", onLeave);
     window.addEventListener("keydown", onKeyDown);
     document.addEventListener("click", onClick, true);
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -789,6 +808,8 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerUp);
+      window.removeEventListener("blur", onLeave);
+      document.removeEventListener("visibilitychange", onLeave);
       window.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("click", onClick, true);
       window.removeEventListener("scroll", onScroll);

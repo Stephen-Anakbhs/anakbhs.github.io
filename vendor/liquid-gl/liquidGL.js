@@ -5895,6 +5895,8 @@ fn fs() -> @location(0) vec4<f32> {
     /* ----------------------------- */
     async captureSnapshot() {
       if (this._destroyed) return;
+      // Under a dialog the page is not as it is without one (what it came from is hidden): the host looks again.
+      if (document.querySelector("dialog[open]")) this.underDialog = true;
       // A request made while a snapshot is being taken is kept and served right after it: the page it
       // asks about may have changed since that snapshot measured it.
       if (this._capturing) {

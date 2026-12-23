@@ -64,7 +64,7 @@ export function keepPageAtRest() {
   window.addEventListener("scroll", later, { passive: true });
   window.addEventListener("resize", later, { passive: true });
   window.addEventListener("touchstart", () => { touching = true; tries = 0; }, { passive: true });
-  const release = () => { touching = false; later(); };
+  const release = (event: TouchEvent) => { if (event.touches.length) return; touching = false; later(); }; // the last finger
   window.addEventListener("touchend", release, { passive: true });
   window.addEventListener("touchcancel", release, { passive: true });
 }

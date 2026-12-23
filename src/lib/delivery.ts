@@ -132,7 +132,7 @@ async function whole(file: Blob) {
       while (at > 0 && !(bytes[at - 1] === 0xff && (bytes[at] === 0xd9 || bytes[at] === 0xda))) at -= 1;
       return bytes[at] === 0xd9; // the last thing in it is the end of a picture, not the beginning of one
     }
-    return file.type === "image/svg+xml"; // half a drawing is none: the browser says so
+    return file.type === "image/svg+xml" && /<\/svg>\s*$/.test(await file.slice(-200).text());
   } catch { return false; }
 }
 
@@ -141,7 +141,7 @@ let altered = false; // some file came more than once, whole, and was never the 
 /** One round: one server, the other once that one fails or falls silent, and each once more should both have fallen
  * silent. The first to finish wins. It fails with whatever whole file there was, if it was only not the right one: once
  * it has come a second time, or at once where that has happened before. */
-function round(file: Wanted, held: Held, tries: number, rest: Rest, waiting?: () => void) {
+function round(file: Wanted, holding: () => Held, tries: number, rest: Rest, waiting?: () => void) {
   return new Promise<Held>((resolve, reject) => {
     const order = (file.spoiled ?? 0) % 2 ? [1 - first, first] : [first, 1 - first];
     const requests: { stop: () => void }[] = [];
@@ -151,7 +151,7 @@ function round(file: Wanted, held: Held, tries: number, rest: Rest, waiting?: ()
     const ask = (turn: number, most: number) => {
       if (over || turn !== requests.length || turn > most) return;
       open += 1;
-      const which = order[turn % 2], server = servers[which];
+      const which = order[turn % 2], server = servers[which], held = holding();
       const controller = new AbortController();
       const asked = performance.now();
       let last = asked, answered = false;
@@ -220,7 +220,7 @@ export async function deliver(file: Wanted, waiting?: () => void, otherwise?: ()
       await pause(WAITS[Math.min(tries, WAITS.length - 1)]);
     }
     try {
-      const got = await round(file, held, tries, (part) => {
+      const got = await round(file, () => held, tries, (part) => {
         if (part?.size) came = true;
         if (!part) held = nothing; else if (part.size > held.size && part.size < file.bytes) held = part;
       }, waiting);

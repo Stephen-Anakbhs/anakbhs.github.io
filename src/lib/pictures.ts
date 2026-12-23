@@ -67,8 +67,8 @@ export const pictureOf = (path: string): PictureEntry | undefined => pictures[pa
 export const standIn = (path: string) => pictures[path]?.mini ?? CLEAR;
 
 const arrived = new Map<string, string>();
-/** Where the picture is, once it is here. */
-export const pictureAt = (path: string) => arrived.get(path);
+/** Where the picture is, once it is here. A search engine gets its address, whatever the page is doing. */
+export const pictureAt = (path: string) => arrived.get(path) ?? (searchEngine && pictures[path] ? path : undefined);
 
 const losses = new Map<string, number>();
 /** The browser cannot read a picture any more that was here (it has cleared away what it was kept in): the next one to
@@ -86,7 +86,6 @@ async function bring(path: string, waiting: () => void): Promise<string> {
   if (entry?.av && (entry.animated ? animatedAvif : await (avif ??= readsAvif()))) formats.unshift({ path: avifOf(path), version: entry.av, bytes: entry.ab ?? 0 });
   const lostBefore = losses.get(path) ?? 0;
   if (lostBefore) { waiting(); await pause(WAITS[Math.min(lostBefore, WAITS.length - 1)]); }
-  if (searchEngine) return path;
   for (let tries = 2; ; tries++) {
     try {
       for (const file of formats) {
@@ -192,7 +191,7 @@ function run(errand: Errand, early = false) {
 /** Asks for a picture on behalf of one place on the page. `tell` receives its address once it is here (at once,
  * if it is already). Returns a way to take the question back. */
 export function seek(path: string, distance: () => number, tell: (url: string) => void) {
-  const url = arrived.get(path);
+  const url = pictureAt(path);
   if (url) { tell(url); return () => {}; }
   let errand = errands.get(path);
   if (!errand) errands.set(path, errand = { path, heavy: Boolean(pictures[path]?.animated), begun: false, places: new Set() });

@@ -275,7 +275,7 @@ function Lightbox({ image, onClose }: { image: PreviewImage | null; onClose: () 
       shift(captionRef.current!, from.caption, to.caption),
       shift(closeRef.current!, from.close, to.close),
       ...(dotsRef.current ? [shift(dotsRef.current, from.caption, to.caption)] : []),
-    ]);
+    ]).then((completed) => { if (completed) dialog.dataset.settled = ""; }); // it may have cut the opening short
   };
 
 
@@ -320,7 +320,7 @@ function Lightbox({ image, onClose }: { image: PreviewImage | null; onClose: () 
         else if (event.key === "ArrowLeft") goTo((index + slides.length - 1) % slides.length);
       }}
       data-slides={slides ? "" : undefined}
-      aria-label={image ? `Enlarged image: ${image.alt}` : "Image preview"}
+      aria-label={image ? `Enlarged image: ${shown?.caption ?? image.alt}` : "Image preview"}
     >
       {image && (
         <>
@@ -341,7 +341,8 @@ function Lightbox({ image, onClose }: { image: PreviewImage | null; onClose: () 
             <img ref={fullRef} alt={shown?.alt ?? image.alt} decoding="async"
               style={{ display: "block", width: "100%", height: "100%", maxWidth: "none", objectFit: "fill", borderRadius: "inherit" }} />
           </span>
-          <p className="lightbox-caption" ref={captionRef} aria-hidden="true">{shown?.caption ?? image.alt}</p>
+          {/* Read out as the photos change, unless it only repeats what the picture is said to show. */}
+          <p className="lightbox-caption" ref={captionRef} aria-live="polite" aria-hidden={shown?.caption ? undefined : true}>{shown?.caption ?? image.alt}</p>
           {slides && <div className="lightbox-dots" ref={dotsRef} role="group" aria-label="Photos">
             {slides.map((slide, i) => (
               <button key={slide.src} type="button" aria-label={`Show photo ${i + 1} of ${slides.length}`}
