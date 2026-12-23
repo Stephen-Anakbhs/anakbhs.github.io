@@ -3,34 +3,49 @@ name: Safari probe
 on:
   push:
     branches:
-      - probe/hand
+      - probe/linux
 
 permissions:
   contents: read
 
 jobs:
-  wheel:
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-15, app: Chrome }
-          - { runner: macos-15, app: Firefox }
-          - { runner: macos-26, app: Safari }
+          - { engine: chromium, part: "monkey-901 monkey-902 monkey-903" }
+          - { engine: chromium, part: "monkey-904 monkey-905 monkey-906" }
+          - { engine: chromium, part: "monkey-907 monkey-908 monkey-909" }
+          - { engine: chromium, part: "monkey-910 monkey-911 monkey-912" }
+          - { engine: chromium, part: "monkey-913 monkey-914 monkey-915" }
+          - { engine: chromium, part: "monkey-916 monkey-917 monkey-918" }
+          - { engine: chromium, part: "phone-919 phone-920 phone-921" }
+          - { engine: chromium, part: "phone-922 phone-923 phone-924" }
+          - { engine: chromium, part: "phone-925 phone-926 phone-927" }
+          - { engine: chromium, part: "phone-928 phone-929 phone-930" }
+          - { engine: chromium, part: "phone-931 phone-932 phone-933" }
+          - { engine: chromium, part: "touch-934 touch-935 touch-936" }
+          - { engine: chromium, part: "touch-937 touch-938 touch-939" }
+          - { engine: chromium, part: "touch-940 touch-941 touch-942" }
+          - { engine: firefox, part: "monkey-943 monkey-944 monkey-945" }
+          - { engine: firefox, part: "monkey-946 monkey-947 monkey-948" }
+          - { engine: firefox, part: "monkey-949 monkey-950 monkey-951" }
+          - { engine: firefox, part: "monkey-952 monkey-953 monkey-954" }
+          - { engine: firefox, part: "phone-955 phone-956 phone-957" }
+          - { engine: firefox, part: "phone-958 phone-959 phone-960" }
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-      - run: bash probe/run-wheel.sh ${{ matrix.app }}
-        timeout-minutes: 40
+      - run: bash probe/regress-linux.sh ${{ matrix.engine }} ${{ matrix.part }}
+        timeout-minutes: 55
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: hand-${{ matrix.app }}
+          name: linux-${{ matrix.engine }}-${{ strategy.job-index }}
           path: output/probe/

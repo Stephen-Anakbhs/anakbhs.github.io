@@ -13,6 +13,8 @@ for one in "$@"; do
     clipped) timeout 1200 node probe/regress/clipped.mjs http://127.0.0.1:4173 --engine "$engine" --shots "$OUT/clipped" ;;
     translated) timeout 600 node probe/regress/translated.mjs http://127.0.0.1:4173 "$engine" "$OUT/translated" ;;
     monkey-*) timeout 1500 node probe/regress/monkey3.mjs http://127.0.0.1:4173 "$engine" --seed "${one#monkey-}" --rounds 8 --shots "$OUT/monkey" ;;
+    phone-*) timeout 1500 node probe/regress/monkey3.mjs http://127.0.0.1:4173 "$engine" --seed "${one#phone-}" --size phone --rounds 8 --shots "$OUT/monkey" ;;
+    touch-*) timeout 1500 node probe/regress/monkey3.mjs http://127.0.0.1:4173 "$engine" --seed "${one#touch-}" --touch yes --rounds 8 --shots "$OUT/monkey" ;;
     round[678]) timeout 1500 node "probe/regress/$one.mjs" dist "$engine" --shots "$OUT/$one" ;;
     *) timeout 1500 node "probe/regress/$one.mjs" dist "$engine" ;;
   esac 2>&1 | tee "$OUT/$one.txt"

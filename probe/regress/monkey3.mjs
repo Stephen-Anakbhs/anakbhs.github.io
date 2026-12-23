@@ -158,10 +158,11 @@ const look = () => page.evaluate(async () => {
     for (const h of $(".section-heading :is(h1, h2)").filter(seen)) { const r = h.getBoundingClientRect(), [x, y] = h.style.getPropertyValue("--wall-position").split(" ").map(parseFloat); if (Math.abs(x - (left - r.left)) > 1.5 || Math.abs(y - (top - r.top)) > 1.5) bad.push(`the glass of "${h.textContent}" shows the wallpaper ${Math.round(x - left + r.left)},${Math.round(y - top + r.top)} from where it is`); } }
   const layers = $(".backdrop-layer").length; if (layers > 4 || (!still && layers > 2)) bad.push(`${layers} wallpapers on top of each other`);
   if (!still) {
+    const webgl = Boolean(document.createElement("canvas").getContext("webgl"));
     const films = $(".transparent-video").filter((e) => seen(e) && !e.closest("dialog"));
     const now = (e) => e.querySelector("video")?.currentTime ?? -1, before = films.map(now), film = view === "cover" ? document.querySelector(".hero-video") : null, was = film?.currentTime;
     await new Promise((r) => setTimeout(r, 900));
-    films.forEach((e, i) => { const r = e.getBoundingClientRect(), part = (Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) / r.height; if (part > 0.5 && now(e) === before[i]) bad.push(`a project's film stands still at ${before[i]}`); });
+    films.forEach((e, i) => { const r = e.getBoundingClientRect(), part = (Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) / r.height; if (webgl && part > 0.5 && now(e) === before[i]) bad.push(`a project's film stands still at ${before[i]}`); }); // without WebGL its picture stays
     if (film && film.currentTime === was && !hero.querySelector(".hero-fallback[data-media-ready='true']")) bad.push(`the cover's film stands still at ${was}`);
   }
   return { bad, at: location.pathname + location.search + location.hash, scene: root.dataset.scene, view, y: Math.round(scrollY), exact: scrollY, w: innerWidth, h: innerHeight, open, still, more: Boolean(document.querySelector(".awards-more[data-expanded]")) };
