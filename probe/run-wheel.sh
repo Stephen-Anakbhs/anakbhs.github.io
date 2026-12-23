@@ -10,16 +10,27 @@ git worktree add -q "$RUNNER_TEMP/old" 3c16fca
 defaults write com.apple.universalaccess reduceMotion -bool false; defaults write com.apple.Accessibility ReduceMotionEnabled -int 0; killall cfprefsd 2>/dev/null
 defaults write NSGlobalDomain NSAppSleepDisabled -bool YES
 caffeinate -d -i -u -t 2400 &
-echo "=== WebKit"; perl -e 'alarm shift; exec @ARGV' 400 node probe/regress/wheel_lab.mjs dist dist-old webkit
-echo "=== Safari"
+APP="${1:-Safari}"
+[ "$APP" = Safari ] && echo "=== WebKit" && perl -e 'alarm shift; exec @ARGV' 400 node probe/regress/wheel_lab.mjs dist dist-old webkit
+echo "=== $APP"
 swiftc -O probe/wheel.swift -o wheel 2>&1 | grep -v warning | head -5
 node probe/wheel-net.mjs dist dist-old "$OUT" > "$OUT/net.txt" 2>&1 &
 sleep 2; cat "$OUT/net.txt"
 enc() { python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"; }
 go() { curl -s "http://127.0.0.1:8123/go?$(enc "$1")"; }
 at() { curl -s "http://127.0.0.1:8123/at"; }
-open -a Safari "http://127.0.0.1:4200/?scene=glacier"; sleep 30
-osascript -e 'tell application "Safari" to activate' -e 'tell application "Safari" to set bounds of front window to {0, 30, 1280, 900}' 2>&1 | head -2
+case "$APP" in
+  Chrome)
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --no-first-run --no-default-browser-check --disable-search-engine-choice-screen --user-data-dir="$RUNNER_TEMP/chrome" --window-position=0,30 --window-size=1280,870 "http://127.0.0.1:4200/?scene=glacier" > "$OUT/chrome.txt" 2>&1 & ;;
+  Firefox)
+    /Applications/Firefox.app/Contents/MacOS/firefox --version
+    mkdir -p "$RUNNER_TEMP/ff"; printf 'user_pref("browser.aboutwelcome.enabled", false);\nuser_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);\nuser_pref("browser.shell.checkDefaultBrowser", false);\nuser_pref("browser.startup.homepage_override.mstone", "ignore");\nuser_pref("trailhead.firstrun.didSeeAboutWelcome", true);\nuser_pref("termsofuse.bypassNotification", true);\n' > "$RUNNER_TEMP/ff/user.js"
+    /Applications/Firefox.app/Contents/MacOS/firefox -no-remote -profile "$RUNNER_TEMP/ff" -width 1280 -height 870 "http://127.0.0.1:4200/?scene=glacier" > "$OUT/firefox.txt" 2>&1 & ;;
+  *) open -a Safari "http://127.0.0.1:4200/?scene=glacier" ;;
+esac
+sleep 30
+[ "$APP" = Safari ] && osascript -e 'tell application "Safari" to activate' -e 'tell application "Safari" to set bounds of front window to {0, 30, 1280, 900}' 2>&1 | head -2
 screencapture -x -t jpg "$OUT/first.jpg"
 try() { # name, address, what to do
   local name="$1" address="$2"; shift 2
