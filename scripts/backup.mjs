@@ -12,6 +12,9 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const dist = join(root, "dist");
 if (!existsSync(join(dist, "assets"))) throw new Error("Nothing built yet: npm run build");
+// The site is built from the repository's line ends. From Windows ones comes a program of another name, which nobody asks for.
+const { stdout } = spawnSync("git", ["ls-files", "--eol", "index.html", "public", "src"], { cwd: root, encoding: "utf8" });
+if (/^i\/lf\s+w\/(crlf|mixed)/m.test(stdout)) throw new Error("Windows line ends here (.gitattributes): check the files out anew, then build again");
 
 const stage = mkdtempSync(join(tmpdir(), "media-backup-"));
 const sizes = {};

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { X } from "lucide-react";
-import { ASKED_FOR, fetchNow, pictureAt, seek, standIn } from "../../lib/pictures";
+import { ASKED_FOR, fetchNow, lost, pictureAt, seek, standIn } from "../../lib/pictures";
 import { apart } from "./Boundary";
 import { boxOf, closeMotion, containBox, currentTransform, flip, keepFocus, openMotion, reducedMotion, shrink, useMorphDialog, veils, type Box } from "./glassMorph";
 import { fullGlass } from "./glassQuality";
@@ -164,6 +164,7 @@ function Lightbox({ image, onClose }: { image: PreviewImage | null; onClose: () 
     const look = () => { ready = full.complete && full.naturalWidth > 0; if (placed) reveal(); };
     full.onload = null;
     const leave = seek(path, () => ASKED_FOR, (url) => {
+      full.onerror = () => lost(path, url); // the thumbnail stays, and the next look fetches it again
       full.src = url;
       full.dataset.arrived = "";
       look();

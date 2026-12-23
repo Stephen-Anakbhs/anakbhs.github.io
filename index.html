@@ -139,7 +139,7 @@
         function watch() {
           if (over()) return;
           const now = performance.now(), files = ["navigation", "resource"].flatMap((type) => performance.getEntriesByType(type))
-            .filter((file) => file.transferSize !== 0); // what came out of the cache, or from elsewhere, says nothing about the line
+            .filter((file) => file.name.startsWith(location.origin) && file.transferSize !== 0); // what came from elsewhere, or out of the cache, says nothing about the line
           const [film, ago] = window.rgCover?.arrived() ?? [0, Infinity];
           const bytes = files.reduce((sum, file) => sum + (file.transferSize || 0), film);
           const last = Math.max(0, now - ago, ...files.map((file) => file.responseEnd));

@@ -14,6 +14,8 @@ import { fault } from "./trouble";
 
 /** The distance of a picture the visitor has just asked for: it waits for nothing. */
 export const ASKED_FOR = -2;
+/** The distance of one that may be asked for next: it waits until nothing else is on its way, and keeps nothing waiting. */
+export const AHEAD = Infinity;
 const LIGHT_AT_ONCE = 6;
 const LIGHT_BESIDE_FILM = 2; // once a film has had the line to itself for so long:
 const FILM_ALONE = 6000; // ms
@@ -65,22 +67,35 @@ const arrived = new Map<string, string>();
 /** Where the picture is, once it is here. */
 export const pictureAt = (path: string) => arrived.get(path);
 
+const losses = new Map<string, number>();
+/** The browser cannot read a picture any more that was here (it has cleared away what it was kept in): the next one to
+ * ask for it has it fetched anew. */
+export function lost(path: string, url: string) {
+  if (arrived.get(path) !== url) return;
+  arrived.delete(path);
+  losses.set(path, (losses.get(path) ?? 0) + 1);
+}
+
 async function bring(path: string, waiting: () => void): Promise<string> {
   const entry = pictures[path];
   const original: Wanted = { path, version: entry?.v ?? "", bytes: entry?.b ?? 0 };
   const formats = [original];
   if (entry?.av && (entry.animated ? animatedAvif : await (avif ??= readsAvif()))) formats.unshift({ path: avifOf(path), version: entry.av, bytes: entry.ab ?? 0 });
+  const lostBefore = losses.get(path) ?? 0;
+  if (lostBefore) { waiting(); await pause(WAITS[Math.min(lostBefore, WAITS.length - 1)]); }
   for (let tries = 2; ; tries++) {
     try {
       for (const file of formats) {
-        const before = await kept(file);
+        const before = lostBefore ? null : await kept(file);
         if (before) {
           const url = URL.createObjectURL(before);
           if (await looks(url, true, file === original)) return url;
           URL.revokeObjectURL(url);
           await forget(file);
         }
-        const got = await deliver(file, waiting, () => looks(here(file), false));
+        // The lighter format may be missing where the other one is not (after an update, behind a filter).
+        const got = await deliver(file, waiting, () => looks(here(file), false), file === original ? Infinity : 2);
+        if (got === undefined) continue;
         if (!got) return here(file);
         const { blob, exact } = got;
         const url = URL.createObjectURL(blob);
@@ -102,7 +117,7 @@ async function bring(path: string, waiting: () => void): Promise<string> {
 type Place = { /** Screens away from what is on screen; -1: before all others; ASKED_FOR: now. */ distance: () => number; tell: (url: string) => void };
 type Errand = { path: string; heavy: boolean; begun: boolean; places: Set<Place> };
 const errands = new Map<string, Errand>();
-let light = 0, heavy = 0, timer = 0;
+let light = 0, heavy = 0, ahead = 0, timer = 0;
 let contentShown = getView() === "content";
 const films = new Set([cover.hungry]);
 let takenSince = 0;
@@ -140,6 +155,7 @@ function next() {
   for (const { errand, at } of waiting) {
     if (at <= ASKED_FOR) { run(errand); continue; }
     if (errand.heavy || (frugal && at > FRUGAL_WITHIN)) continue;
+    if (at === AHEAD) { if (!taken && !light && !heavy && !ahead) run(errand, true); continue; }
     // What is on the screen is small and goes even before a film.
     if (light < (onContent && at <= 0 ? LIGHT_AT_ONCE : most)) run(errand);
   }
@@ -150,15 +166,15 @@ function next() {
   if (taken) schedule(400);
 }
 
-function run(errand: Errand) {
+function run(errand: Errand, early = false) {
   errand.begun = true;
-  if (errand.heavy) heavy += 1; else light += 1;
+  if (early) ahead += 1; else if (errand.heavy) heavy += 1; else light += 1;
   let holding = true;
   // A file that is not to be had for the moment does not keep the others waiting.
   const letGo = () => {
     if (!holding) return;
     holding = false;
-    if (errand.heavy) heavy -= 1; else light -= 1;
+    if (early) ahead -= 1; else if (errand.heavy) heavy -= 1; else light -= 1;
     schedule();
   };
   void bring(errand.path, letGo).then((url) => {

@@ -1,4 +1,4 @@
-import { getScene, onSceneGlass, preloadScene, scenes, setScene } from "../content/scenes";
+import { bringScene, getScene, onSceneGlass, scenes } from "../content/scenes";
 import { inLookEditor } from "./lookEditor";
 
 // Readability treatment per scene, chosen on the admin dashboard (stats.renjun.one, "网站外观"): each wallpaper
@@ -97,7 +97,7 @@ function followEditor() {
     config = configFrom(event.data.config) ?? config;
     apply();
     const target = scenes.find((scene) => scene.id === event.data.scene);
-    if (target && target.id !== getScene().id) void preloadScene(target).then(() => setScene(target));
+    if (target && target.id !== getScene().id) void bringScene(target);
   });
   onSceneGlass((scene) => window.parent.postMessage({ type: "rg-scene", id: scene.id }, "*"));
 }

@@ -302,6 +302,8 @@ textarea {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
   pointer-events: none;
 }
+/* Without a lens in it (components/layout/LiquidNavigation.tsx) a lively dark picture would hide it. */
+.site-header[data-tone="dark"] .nav-lens { background: rgba(255, 255, 255, 0.16); }
 
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   .nav-lens { display: none; }

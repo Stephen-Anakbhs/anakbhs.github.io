@@ -104,7 +104,7 @@ async function make(scene: Scene, blur: number, scale: number) {
       const url = URL.createObjectURL(picture);
       const image = new Image();
       image.src = url;
-      await image.decode();
+      await image.decode().catch((error: unknown) => { URL.revokeObjectURL(url); throw error; });
       made.push({ key: url, url, scene: scene.id, blur, scale });
       while (made.length > KEPT) { // the oldest that is not on the page
         const oldest = made.findIndex(({ url }) => !shown.some((picture) => picture.url === url));
@@ -115,6 +115,12 @@ async function make(scene: Scene, blur: number, scale: number) {
   } catch { /* the live filter stays; the next scene, size or wallpaper to arrive asks again */ }
   making = false;
   if (done || scene.id !== getScene().id) update();
+}
+
+/** The browser cannot read this picture any more: it filters live again. */
+export function sheetPictureLost(url: string) {
+  made = made.filter((picture) => picture.url !== url);
+  if (shown.some((picture) => picture.url === url)) show(null, false);
 }
 
 function filter(src: string, blur: number) {

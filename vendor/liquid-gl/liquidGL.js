@@ -4170,6 +4170,8 @@ fn fs() -> @location(0) vec4<f32> {
       device.lost.then((info) => {
         if (info.reason !== "destroyed") {
           console.warn("liquidGL: WebGPU device lost:", info.message);
+          // A canvas hears of a lost WebGL context by itself, but not of this.
+          canvas.dispatchEvent(new Event("webgpudevicelost"));
         }
       });
 
@@ -6319,7 +6321,7 @@ fn fs() -> @location(0) vec4<f32> {
           rect.left + rect.width > -margin &&
           rect.top + rect.height > -margin;
         for (const renderer of ordered) {
-          if (!renderer.backend || !renderer.hasTexture) continue;
+          if (!renderer.backend || !renderer.hasTexture || renderer.backend.gl?.isContextLost()) continue;
           const active =
             renderer.lenses.some((lens) =>
               visible(

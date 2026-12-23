@@ -294,6 +294,14 @@
 }
 .icon-control:is(:hover, :has(:focus-visible)) .icon-tooltip::before,
 .icon-control:is(:hover, :has(:focus-visible)) .icon-tooltip::after { opacity: 1; }
+/* A finger leaves its hover behind: there the label goes by itself. A new scene brings the background button's back
+   (the mode changes with each, and with it the animation's name). */
+@media (hover: none) {
+  .icon-control:hover .icon-tooltip { animation: label-leaves 200ms ease-in 2400ms forwards; }
+  html[data-scene-mode="dark"] .scene-control:hover .icon-tooltip { animation-name: label-leaves-dark; }
+}
+@keyframes label-leaves { to { color: transparent; transform: translate(calc(-50% + var(--tooltip-shift, 0px)), -8px) scale(0.6); visibility: hidden; } }
+@keyframes label-leaves-dark { to { color: transparent; transform: translate(calc(-50% + var(--tooltip-shift, 0px)), -8px) scale(0.6); visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) {
   .icon-tooltip, .icon-control:is(:hover, :has(:focus-visible)) .icon-tooltip { transform: translate(calc(-50% + var(--tooltip-shift, 0px)), 0); transition: color 120ms ease, visibility 0s; }
 }
