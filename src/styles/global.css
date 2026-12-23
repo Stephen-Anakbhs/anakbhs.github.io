@@ -99,9 +99,9 @@ a {
 
 .publication-thumbnail:focus-visible { outline-color: #234a42; outline-offset: -4px; }
 main:focus { outline: none; }
-/* Focus handed back by a dialog closed with a pointer (glassMorph.ts): no ring, the pointer user did not ask for one. */
-[data-quiet-focus]:focus-visible, [data-quiet-focus]:focus { outline: none; }
-.liquid-surface:has([data-quiet-focus]:focus-visible) { outline: none; }
+/* Focus given or handed back by a dialog opened or closed with a pointer (glassMorph.ts): no ring, the pointer user did
+   not ask for one. */
+[data-quiet-focus]:is(:focus-visible, :focus), .liquid-surface:has([data-quiet-focus]:focus-visible) { outline: none !important; }
 ::selection { background: #c6e6dd; color: #172923; }
 /* Clipped away in place until focused: nothing may wait above the screen, where iOS Safari shows it. */
 .skip-link {

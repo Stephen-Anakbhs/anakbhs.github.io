@@ -30,6 +30,9 @@ jobs:
         run: npm ci
       - name: Build
         run: npm run build
+      - name: Keep the program that is live now beside the new one
+        continue-on-error: true
+        run: node scripts/keep-live-program.mjs
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

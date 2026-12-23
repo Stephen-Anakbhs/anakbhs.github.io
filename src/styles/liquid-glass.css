@@ -82,6 +82,7 @@
 
 .liquid-engine > .glass > div {
   width: 100%;
+  border-radius: inherit; /* handed on to the button in it: iOS 15 does not clip its hover fill at the glass's edge */
   font: inherit !important;
   text-shadow: none !important;
 }
