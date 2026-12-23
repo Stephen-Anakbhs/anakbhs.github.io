@@ -85,7 +85,13 @@ if (existsSync("probe/films")) {
 }
 const started = Date.now(), log = `${out}/log.txt`, cmd = { id: 0 };
 const write = (text) => appendFileSync(log, `${((Date.now() - started) / 1000).toFixed(1)} ${text}\n`);
-const names = Object.fromEntries([...chosen.map(([name, plan]) => [String(plan.port), name]), ...stalls.map(({ name, port }) => [String(port), name])]);
+// More builds, given by their folders in EXTRA, on ports 4700, 4702, …
+const extra = [];
+for (const [i, folder] of (process.env.EXTRA ?? "").split(",").filter(Boolean).entries()) {
+  await serve({ dist: folder, main: 4700 + 2 * i, backup: 4701 + 2 * i, page: (html) => html.replace("<head>", `<head>${beacon}`) });
+  extra.push([String(4700 + 2 * i), folder]);
+}
+const names = Object.fromEntries([...chosen.map(([name, plan]) => [String(plan.port), name]), ...stalls.map(({ name, port }) => [String(port), name]), ...extra, ["8123", "plain"]]);
 createServer((request, response) => {
   const cut = request.url.indexOf("?"), path = cut < 0 ? request.url : request.url.slice(0, cut), rest = cut < 0 ? "" : decodeURIComponent(request.url.slice(cut + 1));
   const head = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "cache-control": "no-store" };
@@ -97,6 +103,7 @@ createServer((request, response) => {
   if (path === "/cmd") return answer(JSON.stringify(cmd), "application/json");
   if (path === "/cases") return answer(JSON.stringify(chosen.map(([name, plan]) => ({ name, url: `http://127.0.0.1:${plan.port}${plan.path}`, ms: plan.ms }))), "application/json");
   if (path === "/beacon.js") return answer(readFileSync(new URL("./beacon.js", import.meta.url), "utf8"), "application/javascript");
+  if (path === "/plain") return answer(`<!doctype html><meta name="viewport" content="width=device-width"><title>A plain page</title>${beacon}<h1>A plain page</h1><p>${new Date().toISOString()}`, "text/html");
   if (path === "/other") return answer(`<!doctype html><meta name="viewport" content="width=device-width"><title>Another page</title>${beacon}<script>addEventListener("load", () => setTimeout(() => history.back(), 2500))</script><h1>Another page</h1>`, "text/html");
   if (path === "/requests") {
     writeFileSync(`${out}/requests.json`, JSON.stringify(Object.fromEntries(Object.entries(nets).map(([name, net]) => [name, net.log.map((e) => [e.at, e.server, e.path, e.range, e.status ?? "", e.sent, e.fault])]))));
