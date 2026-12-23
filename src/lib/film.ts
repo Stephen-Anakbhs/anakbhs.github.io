@@ -140,7 +140,8 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, hold
   };
   const enough = (now: number) => {
     if (byItself || got >= goal * 0.999) return true;
-    if (video.readyState >= 2 && video.networkState === video.NETWORK_IDLE) return true; // the browser fetches no more ahead
+    // The browser fetches no more ahead; some, saving data, not even the beginning before they are asked to play.
+    if (video.networkState === video.NETWORK_IDLE && (video.readyState >= 2 || now - openedAt > 800)) return true;
     if (video.readyState < 3) return false;
     const { wait, lasts } = outlook(rate() * CAUTION), waited = now - heldAt;
     return !wait || (waited > PATIENCE && lasts > PART) || waited > 3 * PATIENCE;

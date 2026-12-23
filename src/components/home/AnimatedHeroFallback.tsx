@@ -9,7 +9,6 @@ const notify = () => document.dispatchEvent(new Event('hero-media-change'));
 /** Reuse the original file without palette conversion or frame removal. */
 export default function AnimatedHeroFallback() {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const resumeTime = useRef(0);
   const [active, setActive] = useState(false);
   const [mode, setMode] = useState<'canvas' | 'poster'>(() =>
     typeof VideoDecoder === 'undefined' ? 'poster' : 'canvas');
@@ -28,8 +27,8 @@ export default function AnimatedHeroFallback() {
     if (mode !== 'canvas' || !active || !canvas.current) return;
     const controller = new AbortController();
     const target = canvas.current;
-    void playCanvasHero(target, COVER_FILM, controller.signal, resumeTime.current, (time) => {
-      resumeTime.current = time;
+    // From the beginning each time: until its first frame is drawn the poster shows, which is just that frame.
+    void playCanvasHero(target, COVER_FILM, controller.signal, 0, () => {
       if (target.dataset.mediaReady !== 'true') {
         target.dataset.mediaReady = 'true';
         setReady(true);

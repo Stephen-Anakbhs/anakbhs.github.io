@@ -142,7 +142,7 @@ final class Drive: XCTestCase {
         }
         note("home button"); XCUIDevice.shared.press(.home); sleep(20); safari.activate(); sleep(4); shot("w16-cover-after-20-s-away")
         run("location.href = 'http://127.0.0.1:8123/other'", wait: 5)
-        run("history.back()", wait: 6); shot("w17-back-from-another-page")
+        run("document.readyState === 'complete' ? history.back() : addEventListener('load', () => setTimeout(() => history.back(), 300))", wait: 7); shot("w17-back-from-another-page")
         run("location.href = '/publications?scene=stone'", wait: 7); shot("w18-publication-list")
         run("history.back()", wait: 6); shot("w19-back-again")
         run("location.hash = '#about'", wait: 5)

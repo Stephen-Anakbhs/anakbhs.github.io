@@ -126,10 +126,10 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     const onEnlarge = () => { hero.toggleAttribute("data-enlarged", enlarged()); };
 
     const pickSource = (): CoverSource | null => {
+      const still = hero.querySelector<HTMLCanvasElement>("canvas.hero-still");
+      if (still) return still; // over a player that is still on its way to its place
       const video = hero.querySelector<HTMLVideoElement>("video.hero-video");
       if (video && video.readyState >= 2 && !video.error) return video;
-      const still = hero.querySelector<HTMLCanvasElement>("canvas.hero-still");
-      if (still) return still;
       const fallback = hero.querySelector<HTMLCanvasElement>("canvas.hero-fallback");
       if (fallback && fallback.dataset.mediaReady !== "false") return fallback;
       const photo = hero.querySelector<HTMLImageElement>("img.hero-photo");
@@ -685,19 +685,27 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
       if (phase === "drag") release(0);
     };
 
+    let turner = ""; // the key that turned the page over, while it is held down
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
       const focus = event.target;
       if (focus instanceof HTMLElement && (focus.isContentEditable || focus.closest("input, textarea, select"))) return;
       if (event.key === " " ? focus instanceof Element && focus.closest("button, summary, [role='button']") : event.shiftKey) return; // it presses that, or marks words
       const down = event.key === "PageDown" || event.key === "ArrowDown" || event.key === "End" || (event.key === " " && !event.shiftKey);
       const up = event.key === "PageUp" || event.key === "ArrowUp" || event.key === "Home" || (event.key === " " && event.shiftKey);
-      if (phase !== "idle") return;
+      if (!down && !up) return;
+      // Nothing scrolls under the sheet, and a key held on after the turn does not carry the page past its target.
+      const turning = phase !== "idle" && !(phase === "finish" && mode === "lift");
+      if (turning || (event.repeat && event.key === turner)) { event.preventDefault(); return; }
+      if (event.repeat || phase !== "idle") return;
+      turner = "";
       if (down && ready()) {
         event.preventDefault();
+        turner = event.key;
         turn("lift", null, TO_CONTENT);
       } else if (up && atTop()) {
         event.preventDefault();
+        turner = event.key;
         turn("return", null, TO_COVER);
       }
     };
@@ -725,7 +733,9 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
         // Mid-transition, the page must not scroll under the sheet: keep the link for the end.
         event.preventDefault();
         event.stopPropagation();
-        pendingLink = id;
+        pendingLink = null;
+        if (phase === "commit" && mode === "lift" && id !== "home") { target = id; push = `/#${id}`; } // not there yet: it lands on this one
+        else pendingLink = id;
         document.dispatchEvent(new CustomEvent("rg-section-select", { detail: id }));
         return;
       }

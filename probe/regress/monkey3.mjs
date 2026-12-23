@@ -43,7 +43,13 @@ let ours = false; // a page this test opens itself
 context.on("page", (other) => { if (other !== page && !ours) void other.close().catch(() => {}); });
 const errors = [];
 page.on("pageerror", (error) => errors.push(error.message.slice(0, 240)));
-page.on("console", (message) => { if (message.type() === "error" && !/Failed to load resource|net::ERR|NS_ERROR|blocked|CORS|Cross-Origin/i.test(message.text())) errors.push(`console: ${message.text().slice(0, 240)}`); });
+let going = 0; // when the page was last left; Safari then says of everything still on its way that access control forbade it
+page.on("request", (request) => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) going = Date.now(); });
+page.on("console", (message) => {
+  if (message.type() !== "error" || /Failed to load resource|net::ERR|NS_ERROR|blocked|CORS|Cross-Origin/i.test(message.text())) return;
+  const after = Date.now() - going; if (/due to access control checks/.test(message.text()) && after < 1500) return;
+  errors.push(`console, ${after} ms after the page was gone to: ${message.text().slice(0, 240)}`);
+});
 const cdp = engine === "chromium" ? await context.newCDPSession(page) : null;
 const wait = (ms) => page.waitForTimeout(ms);
 const hinder = async (session) => {

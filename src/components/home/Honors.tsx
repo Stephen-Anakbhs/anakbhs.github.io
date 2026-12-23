@@ -12,10 +12,13 @@ type Award = (typeof site.awards)[number];
 
 const SLIDE_MS = 4000;
 
-// Steps a multi-photo card while it is on screen; hover, focus or reduced motion holds the current photo.
+// Steps a multi-photo card while it is on screen; the pointer over it, the keyboard's focus in it or reduced motion
+// holds the current photo.
 function useSlideshow(count: number, frame: RefObject<HTMLElement | null>) {
   const [index, setIndex] = useState(0);
-  const [held, setHeld] = useState(false);
+  const [pointed, setPointed] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const held = pointed || focused;
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     const element = frame.current;
@@ -32,19 +35,19 @@ function useSlideshow(count: number, frame: RefObject<HTMLElement | null>) {
     }, SLIDE_MS);
     return () => clearInterval(timer);
   }, [count, visible, held, index]);
-  return { index, setIndex, setHeld };
+  return { index, setIndex, setPointed, setFocused };
 }
 
 // Memoised so opening or closing the lightbox does not re-render every glass frame.
 const HonorCard = memo(function HonorCard({ honor, onPreview }: { honor: HonorHighlight; onPreview: (preview: PreviewImage) => void }) {
   const frameRef = useRef<HTMLButtonElement>(null);
-  const { index, setIndex, setHeld } = useSlideshow(honor.images.length, frameRef);
+  const { index, setIndex, setPointed, setFocused } = useSlideshow(honor.images.length, frameRef);
   const current = honor.images[index];
   const prepare = () => preparePreview(current.full);
   return (
     <figure className="honor-card" data-track-item={`honor:${honor.id}`}
-      onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}
-      onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
+      onPointerEnter={() => setPointed(true)} onPointerLeave={() => setPointed(false)}
+      onFocus={(event) => setFocused(event.target.matches(":focus-visible:not([data-quiet-focus])"))} onBlur={() => setFocused(false)}>
       <GlassSurface material="media" className="honor-media" padding="0px">
         <button
           ref={frameRef}

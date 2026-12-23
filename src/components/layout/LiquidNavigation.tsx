@@ -102,7 +102,7 @@ export function LiquidNavigation({ tone, activeSection, onSelect, open }: {
       return;
     }
     // In the narrowest windows the links stand in two rows (global.css). Elsewhere the style sheet says how high the lens is.
-    const lower = active.offsetTop >= (active.parentElement?.firstElementChild as HTMLElement).offsetHeight;
+    const lower = active.offsetTop > (active.parentElement?.firstElementChild as HTMLElement).offsetTop + 8;
     const next = { left: active.offsetLeft, width: active.offsetWidth, top: lower ? `${active.offsetTop}px` : "" };
     // Resize notifications must not cancel a spring already heading to these bounds.
     if (destination.current?.left === next.left && destination.current.width === next.width && destination.current.top === next.top) return;

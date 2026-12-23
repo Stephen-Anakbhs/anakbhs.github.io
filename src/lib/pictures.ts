@@ -102,7 +102,7 @@ async function bring(path: string, waiting: () => void): Promise<string> {
         if (!got) return here(file);
         const { blob, exact } = got;
         const url = URL.createObjectURL(blob);
-        if (await looks(url, exact, exact && file === original)) {
+        if (await looks(url, true, exact && file === original)) {
           if (exact) later(() => void keep(file, blob));
           return url;
         }

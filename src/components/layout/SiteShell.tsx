@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PropsWithChildren } from "react";
 import { flushSync } from "react-dom";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigationType } from "react-router-dom";
 import { Menu, X } from "lucide-react";
 import { site } from "../../content/site";
 import { Boundary } from "../ui/Boundary";
@@ -24,6 +24,7 @@ export function SiteShell({ children }: PropsWithChildren) {
   const [menuOpen, setMenuOpen] = useState(() => window.matchMedia("(min-width: 641px)").matches);
   const menuButton = useRef<HTMLButtonElement>(null);
   const location = useLocation();
+  const navigation = useNavigationType();
   const darkScene = useScene().mode === "dark";
 
   const selectSection = (id: string) => {
@@ -42,8 +43,13 @@ export function SiteShell({ children }: PropsWithChildren) {
     return () => document.removeEventListener("rg-section-select", onSelect);
   }, []);
 
+  // Back or Forward while the page was still on its way there: it goes elsewhere now.
   useEffect(() => {
-    if (location.pathname !== "/") pendingSection.current = null; // Back or Forward while the page was still on its way there
+    if (navigation === "POP" || location.pathname !== "/") pendingSection.current = null;
+    refreshScrollState.current();
+  }, [location.key]);
+
+  useEffect(() => {
     let frame = 0;
     let measureLayout = true;
     let sections: { id: string; top: number }[] = [];
@@ -106,6 +112,7 @@ export function SiteShell({ children }: PropsWithChildren) {
     };
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target;
+      if (event.defaultPrevented) return;
       if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
       if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) interruptScroll();
     };

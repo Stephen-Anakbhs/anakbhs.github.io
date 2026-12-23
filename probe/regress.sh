@@ -16,6 +16,7 @@ for one in "$@"; do
   case "$one" in
     clipped) limit 1200 node probe/regress/clipped.mjs http://127.0.0.1:4173 --engine webkit --shots "$OUT/clipped" ;;
     translated) limit 600 node probe/regress/translated.mjs http://127.0.0.1:4173 webkit "$OUT/translated" ;;
+    panel_margins) limit 600 node probe/regress/panel_margins.mjs http://127.0.0.1:4173 webkit 8 ;;
     heading_lift) limit 300 node probe/regress/heading_lift.mjs http://127.0.0.1:4173 webkit ;;
     heading_mac) limit 600 node probe/regress/heading_mac.mjs "$OUT/headings" webkit new=http://127.0.0.1:4173 ;;
     monkey-*) limit 1500 node probe/regress/monkey3.mjs http://127.0.0.1:4173 webkit --seed "${one#monkey-}" --rounds 8 --shots "$OUT/monkey" ;;
