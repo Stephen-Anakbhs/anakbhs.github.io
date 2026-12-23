@@ -9,6 +9,7 @@
 import { pictures, type PictureEntry } from "virtual:site-media";
 import { cover } from "./cover";
 import { deliver, forget, here, keep, kept, pause, tidy, WAITS, type Wanted } from "./delivery";
+import { makeWay } from "./film";
 import { getView, onViewChange } from "./siteView";
 import { fault } from "./trouble";
 
@@ -205,7 +206,11 @@ export function seek(path: string, distance: () => number, tell: (url: string) =
 export const fetchNow = (path: string) => new Promise<string>((resolve) => { seek(path, () => ASKED_FOR, resolve); });
 
 if (typeof window !== "undefined") {
-  onViewChange(() => { contentShown ||= getView() === "content"; schedule(); });
+  makeWay(() => getView() === "content" && light + heavy > 0);
+  onViewChange(() => {
+    if (getView() === "content") contentShown = true; else takenSince = 0; // the cover's film has the line to itself again
+    schedule();
+  });
   const moved = () => schedule(150);
   window.addEventListener("scroll", moved, { passive: true });
   window.addEventListener("resize", moved, { passive: true });
