@@ -28,7 +28,7 @@ for (let round = 1; round <= Number(option("rounds", 10)); round += 1) for (cons
   const options = { proxy: { server: `http://127.0.0.1:${p + 2}` } };
   const again = Number(option("again", 0)), view = { viewport: { width: 1536, height: 791 }, ignoreHTTPSErrors: true }; // so many seconds of a visit before this one, with what the browser keeps of it
   const open = (how) => (again ? pw[engine].launchPersistentContext(mkdtempSync(`${tmpdir()}/cover-again-`), { ...how, ...view }) : pw[engine].launch(how));
-  const browser = await open(engine === "chromium" ? { ...options, channel: "chromium", args: [TRUST, "--disable-quic", "--disable-gpu"] }
+  const browser = await open(engine === "chromium" ? { ...options, channel: "chromium", args: [TRUST, "--disable-quic", "--disable-gpu", ...(process.env.ARGS ?? "").split(" ").filter(Boolean)] }
     : { ...options, headless: !process.env.DISPLAY, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: "1" }, firefoxUserPrefs: { "network.http.http3.enable": false, "network.http.http3.enabled": false, "webgl.force-enabled": true } });
   const context = again ? browser : await browser.newContext(view), wrong = [];
   if (again) {

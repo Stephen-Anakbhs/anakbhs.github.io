@@ -48,7 +48,7 @@ for (let round = 1; round <= rounds; round += 1) for (const dist of round % 2 ? 
   for (let visit = 1; visit <= (on("again") ? 2 : 1); visit += 1) {
     ways.clear(); turned = []; came = 0;
     const options = { headless: true, ignoreHTTPSErrors: true, viewport: { width: 1536, height: 791 }, proxy: { server: `http://127.0.0.1:${port + 2}` } };
-    const context = await pw[engine].launchPersistentContext(profile, engine === "chromium" ? { ...options, channel: "chromium", args: [TRUST, "--disable-quic", ...(on("gpu") ? ["--enable-gpu", "--ignore-gpu-blocklist", "--force_low_power_gpu"] : ["--disable-gpu"])] } : { ...options, headless: !process.env.DISPLAY, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: "1" }, firefoxUserPrefs: { "network.http.http3.enable": false, "network.http.http3.enabled": false, "webgl.force-enabled": true } });
+    const context = await pw[engine].launchPersistentContext(profile, engine === "chromium" ? { ...options, channel: "chromium", args: [TRUST, "--disable-quic", ...(process.env.ARGS ?? "").split(" ").filter(Boolean), ...(on("gpu") ? ["--enable-gpu", "--ignore-gpu-blocklist", "--force_low_power_gpu"] : ["--disable-gpu"])] } : { ...options, headless: !process.env.DISPLAY, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: "1" }, firefoxUserPrefs: { "network.http.http3.enable": false, "network.http.http3.enabled": false, "webgl.force-enabled": true } });
     const page = context.pages()[0] ?? await context.newPage(), wrong = [], asked = new Map(), clock = new Date().toTimeString().slice(0, 8), began = Date.now();
     page.on("pageerror", (e) => wrong.push(e.message.slice(0, 160)));
     if (engine === "chromium") {
