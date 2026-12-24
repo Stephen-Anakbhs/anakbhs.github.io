@@ -1,7 +1,7 @@
 // When does the cover's film show its first frame and move, how does it go on, and which version is it? Several builds in turns, each time a new, empty browser.
 //   node cover_start.mjs --dist=dist-a,dist-b --engine=chromium|firefox --main=12000 --second=12000 --latency=40 [--rounds=10] [--seconds=8] [--port=7520] [--fresh (a first visit: the site itself is asked first)]
-//        [--slow-start] [--downlink=8 (megabits: what the browser says of the line)] [--even] [--pipe] [--list (every large request)] [--until=4000 (ms: up to where a build that keeps a diary tells it)]
-import http from "node:http"; import net from "node:net"; import { createRequire } from "node:module"; import { basename } from "node:path";
+//        [--slow-start] [--downlink=8 (megabits: what the browser says of the line)] [--even] [--again=6 (a second visit: so many seconds after the first began)] [--pipe] [--states (what its player goes through)] [--list (every large request)] [--until=4000 (ms: up to where a build that keeps a diary tells it)]
+import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import http from "node:http"; import net from "node:net"; import { createRequire } from "node:module"; import { basename } from "node:path";
 import { serve, TRUST } from "./lines.mjs";
 const pw = createRequire(import.meta.url)("playwright");
 const flags = process.argv.slice(2), option = (n, or) => flags.find((f) => f.startsWith(`--${n}=`))?.slice(n.length + 3) ?? or, on = (n) => flags.includes(`--${n}`);
@@ -26,12 +26,23 @@ const s = (ms) => (ms === null || ms === undefined ? "never" : (ms / 1000).toFix
 for (let round = 1; round <= Number(option("rounds", 10)); round += 1) for (const [dist, p, line] of round % 2 ? nets : [...nets].reverse()) {
   line.clear();
   const options = { proxy: { server: `http://127.0.0.1:${p + 2}` } };
-  const browser = await pw[engine].launch(engine === "chromium" ? { ...options, channel: "chromium", args: [TRUST, "--disable-quic", "--disable-gpu"] }
+  const again = Number(option("again", 0)), view = { viewport: { width: 1536, height: 791 }, ignoreHTTPSErrors: true }; // so many seconds of a visit before this one, with what the browser keeps of it
+  const open = (how) => (again ? pw[engine].launchPersistentContext(mkdtempSync(`${tmpdir()}/cover-again-`), { ...how, ...view }) : pw[engine].launch(how));
+  const browser = await open(engine === "chromium" ? { ...options, channel: "chromium", args: [TRUST, "--disable-quic", "--disable-gpu"] }
     : { ...options, headless: !process.env.DISPLAY, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: "1" }, firefoxUserPrefs: { "network.http.http3.enable": false, "network.http.http3.enabled": false, "webgl.force-enabled": true } });
-  const page = await (await browser.newContext({ viewport: { width: 1536, height: 791 }, ignoreHTTPSErrors: true })).newPage(), wrong = [];
+  const context = again ? browser : await browser.newContext(view), wrong = [];
+  if (again) {
+    const before = await context.newPage(); await before.addInitScript(() => { try { localStorage.setItem("rg-second-first", Date.now()); } catch { /* the empty page has none */ } });
+    await before.goto("https://renjun.one/", { waitUntil: "commit" }).catch((e) => wrong.push(e.message.slice(0, 90))); await before.waitForTimeout(again * 1000);
+    await before.goto("about:blank"); await before.close(); await new Promise((r) => setTimeout(r, 1500)); line.clear();
+  }
+  const page = await context.newPage();
   page.on("pageerror", (e) => wrong.push(e.message.slice(0, 120)));
   if (Number(option("downlink", 0)) && engine === "chromium") await page.addInitScript((downlink) => { Object.defineProperty(Navigator.prototype, "connection", { configurable: true, get: () => ({ downlink, saveData: false, effectiveType: "4g", rtt: 100, addEventListener() {}, removeEventListener() {} }) }); }, Number(option("downlink", 0))); // megabits: what a browser that knows the line says of it
   if (!on("fresh")) await page.addInitScript(() => { try { localStorage.setItem("rg-second-first", Date.now()); } catch { /* the empty page has none */ } });
+  if (on("states")) await page.addInitScript(() => { window.rgStates = []; const note = (what) => window.rgStates.push([Math.round(performance.now()), what]); // what its player goes through
+    for (const kind of ["loadstart", "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "play", "playing", "waiting", "pause", "emptied", "suspend", "stalled"]) document.addEventListener(kind, (e) => { if (e.target.matches?.(".hero-video")) note(`${kind} r${e.target.readyState} n${e.target.networkState} b${e.target.buffered.length ? e.target.buffered.end(0).toFixed(1) : "-"}`); }, true);
+    new PerformanceObserver((list) => list.getEntries().forEach((e) => { if (e.duration > 60) note(`busy ${Math.round(e.startTime)}+${Math.round(e.duration)}`); })).observe({ type: "longtask", buffered: true }); });
   await page.goto("https://renjun.one/", { waitUntil: "commit" }).catch((e) => wrong.push(e.message.slice(0, 90)));
   const seen = await page.evaluate(async (seconds) => {
     const out = { program: null, frame: null, moves: null, stops: 0, stood: 0, srcs: [] };
@@ -50,13 +61,14 @@ for (let round = 1; round <= Number(option("rounds", 10)); round += 1) for (cons
     }
     if (held) out.stood += performance.now() - since;
     out.at = document.querySelector(".hero-video")?.currentTime;
-    out.diary = window.rgDiary;
+    out.diary = window.rgDiary; out.states = window.rgStates;
     return out;
   }, seconds).catch((e) => { wrong.push(e.message.slice(0, 160)); return { srcs: [] }; });
   const film = line.log.filter((e) => /hero-background/.test(e.path) && /mp4|webm/.test(e.path)), first = film.find((e) => e.sent > 1000), zero = line.log.find((e) => e.path === "/")?.at ?? 0;
   sums.get(dist).push(seen);
   console.log(`${round}. ${basename(dist).padEnd(12)} program ${s(seen.program)}  first frame ${s(seen.frame)}  moves ${s(seen.moves)}  stops ${seen.stops} (${s(seen.stood)} s)  at ${seen.at?.toFixed(1)} s after ${seconds} s  ${seen.srcs.join(" → ")}  first asked ${first ? s(first.at - zero) : "-"}, ${film.length} requests, ${Math.round(film.reduce((n, e) => n + e.sent, 0) / 1000)} KB from the ${first?.server === "main" ? "site" : "second"}${wrong.length ? ` ERRORS ${wrong.join(" / ")}` : ""}`);
   if (on("list")) line.log.filter((e) => e.sent > 20000 || /hero/.test(e.path)).forEach((e) => console.log(`     ${s(e.at - zero)} ${e.server} ${e.path.split("/").at(-1).slice(0, 44)} ${e.range} ${Math.round(e.sent / 1000)} KB ${e.status ?? ""}`));
+  if (seen.states) console.log("     states " + seen.states.filter(([at]) => at < 4000).map(([at, what]) => `${at} ${what}`).join(" | "));
   if (seen.diary) for (const [at, ...what] of seen.diary.filter(([at]) => at < Number(option("until", 4000)))) console.log(`       ${Math.round(at)} ${what.join(" | ")}`);
   await page.goto("about:blank").catch(() => {}); await browser.close();
 }
