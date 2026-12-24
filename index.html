@@ -96,7 +96,7 @@
             // After a miss: not what the browser has kept, and on another connection (it keeps those with and without cookies
             // apart, and one can be dead without anyone knowing).
             const answer = await fetch(servers[server] + path, { signal: run.stop.signal, ...(misses ? { cache: "reload", credentials: server ? "include" : "omit" } : { cache: "force-cache" }) });
-            if (!answer.ok) compare(); // gone
+            if (!answer.ok && !server) compare(); // gone. That the second server has none may be a matter of minutes.
             if (!answer.ok || !/script/.test(answer.headers.get("content-type"))) throw 0; // or a web page of whoever sits on the line
             const reader = answer.body.getReader();
             for (;;) {

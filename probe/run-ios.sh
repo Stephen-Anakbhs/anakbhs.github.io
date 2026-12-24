@@ -9,6 +9,7 @@ limit() { local seconds="$1"; shift; perl -e 'alarm shift; exec @ARGV' "$seconds
 say() { echo "[$(date +%H:%M:%S)] $*"; }
 xcodebuild -version; sw_vers | head -3
 npm ci >/dev/null 2>&1; npm run build 2>&1 | tail -2
+if [ -d probe/builds/live ]; then mkdir -p dist-live; cp -R public/. dist-live/; cp -R probe/builds/live/. dist-live/; fi
 say "built"
 if [ "$PART" = away ] || [ "$PART" = start ]; then # the site as it is live, beside the new one
   git fetch -q --depth 1 origin cc1394213b4d6dc07f237cace9dde9fd56870341 && git worktree add -q "$RUNNER_TEMP/old" cc1394213b4d6dc07f237cace9dde9fd56870341

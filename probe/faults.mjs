@@ -34,7 +34,7 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
       line.budget = line.perSecond === Infinity ? Infinity : Math.min(line.perSecond * 0.15, line.budget + line.perSecond * passed);
       // one packet to each waiting response in turn, as a line shared by several connections
       let turns = line.queue.length * 400;
-      while (line.budget > 0 && line.queue.length && turns-- > 0) { const next = line.queue.shift(); const used = next(); if (used) { line.budget -= used; } }
+      while (line.budget > 0 && line.queue.length && turns-- > 0) { const next = line.queue.shift(); const used = next(); if (used) { line.budget -= used; if (line.inTurn && line.queue.at(-1) === next) line.queue.unshift(line.queue.pop()); } }
     }
   }, 20);
 
@@ -156,6 +156,8 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
       lines = own;
       set(own.main, kilobytes); set(own.backup, second);
     },
+    /** The second server sends one file after the other, whoever asked first (with its own limit). */
+    inTurn(on = true) { own.backup.inTurn = on; },
     clear() { faults.length = 0; log.length = 0; },
     async close() { clearInterval(refill); for (const session of sessions) session.destroy(); for (const s of servers) { s.closeAllConnections?.(); await Promise.race([new Promise((r) => s.close(r)), new Promise((r) => setTimeout(r, 1500))]); } },
   };

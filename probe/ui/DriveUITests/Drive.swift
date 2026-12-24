@@ -89,6 +89,21 @@ final class Drive: XCTestCase {
     }
 
     /// This site slow and the second server quick: everything comes from there. Do the films play?
+    /// Figures are on their way when Projects is opened. When does each film move, and from which server?
+    func busy(_ one: Case) {
+        let films = "'FILMS server ' + window.rgServer + ' better ' + window.rgBetter + ' ' + [...document.querySelectorAll('.showcase-card .transparent-video')].map((e) => { const v = e.querySelector('video'); return (v.currentSrc.match(/:([0-9]+)[/]/) || [])[1] + ' ' + v.currentSrc.split('/').pop().slice(0, 10) + ' playing ' + e.dataset.playing + ' t ' + v.currentTime.toFixed(1) + ' r' + v.readyState; }).join(' | ')"
+        note("CASE \(one.name)")
+        open(one.url); sleep(12); shot("\(one.name)-1-cover")
+        run("location.hash = '#publications'", wait: 5); shot("\(one.name)-2-publications")
+        run("location.hash = '#projects'", wait: 2)
+        for index in 0..<3 {
+            for _ in 0..<4 { run(films, wait: 2) }
+            shot("\(one.name)-3-film-\(index)")
+            if index < 2 { run("document.querySelectorAll('.showcase-card .transparent-video')[\(index + 1)].scrollIntoView({ block: 'center', behavior: 'instant' })", wait: 1) }
+        }
+        run(films, wait: 1)
+    }
+
     func second(_ page: String) {
         let films = "'FILMS server ' + window.rgServer + ' better ' + window.rgBetter + ' ' + [...document.querySelectorAll('.showcase-card .transparent-video, dialog[open] .transparent-video')].map((e) => { const v = e.querySelector('video'); return (v.currentSrc.match(/:([0-9]+)[/]/) || v.currentSrc.match(/^https:[/][/]([^.]+)/) || [])[1] + ' ' + v.currentSrc.split('/').pop().slice(0, 10) + ' playing ' + e.dataset.playing + ' t ' + v.currentTime.toFixed(1) + ' r' + v.readyState + (e.querySelector('canvas') ? ' canvas' : ''); }).join(' | ')"
         open(page); sleep(12); shot("s1-cover"); run(films, wait: 1)
@@ -147,6 +162,12 @@ final class Drive: XCTestCase {
             guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let one = cases.first(where: { $0.name == "real" }) else { note("no cases"); return }
             open(cases[0].url); sleep(12); safari.activate(); sleep(2)
             second(one.url); get("/requests"); note("end"); return
+        }
+        if part == "busy" {
+            guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data) else { note("no cases"); return }
+            open(cases[0].url); sleep(12); safari.activate(); sleep(2)
+            for one in cases where one.name.hasPrefix("busy") { busy(one) }
+            get("/requests"); note("end"); return
         }
         if part == "dies" {
             guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let first = cases.first else { note("no cases"); return }
