@@ -16,26 +16,35 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { way: down, engine: chromium, rates: "500,1000,2000" }
-          - { way: back, engine: chromium, rates: "500,1000,2000" }
-          - { way: straight, engine: chromium, rates: "500,1000,2000" }
-          - { way: down, engine: firefox, rates: "500,1000,2000" }
-          - { way: back, engine: firefox, rates: "500,1000,2000" }
-          - { way: straight, engine: firefox, rates: "500,1000,2000" }
+          - { name: line-down-chromium, way: down, engine: chromium, rates: "1000,2000,4000", times: 3 }
+          - { name: line-back-chromium, way: back, engine: chromium, rates: "1000,2000,4000", times: 3 }
+          - { name: line-straight-chromium, way: straight, engine: chromium, rates: "1000,2000,4000", times: 3 }
+          - { name: line-down-firefox, way: down, engine: firefox, rates: "1000,2000", times: 3 }
+          - { name: line-back-firefox, way: back, engine: firefox, rates: "1000,2000", times: 3 }
+          - { name: cable-0-chromium, way: straight, engine: chromium, rates: "2000", times: 3, cable: "0", stay: "42" }
+          - { name: cable-1-chromium, way: straight, engine: chromium, rates: "2000", times: 3, cable: "1", stay: "42" }
+          - { name: cable-3-chromium, way: straight, engine: chromium, rates: "2000", times: 3, cable: "3", stay: "42" }
+          - { name: cable-2-chromium, way: down, engine: chromium, rates: "1000", times: 3, cable: "2", stay: "42" }
+          - { name: cable-0-firefox, way: straight, engine: firefox, rates: "2000", times: 3, cable: "0", stay: "42" }
+          - { name: cable-1-firefox, way: straight, engine: firefox, rates: "2000", times: 3, cable: "1", stay: "42" }
+          - { name: cable-3-firefox, way: straight, engine: firefox, rates: "2000", times: 3, cable: "3", stay: "42" }
+          - { name: cable-2-firefox, way: down, engine: firefox, rates: "1000", times: 3, cable: "2", stay: "42" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/real_net.sh ${{ matrix.way }} ${{ matrix.rates }} 100 ${{ matrix.engine }} 3 f22 c9
+      - run: bash probe/real_net.sh ${{ matrix.way }} ${{ matrix.rates }} 100 ${{ matrix.engine }} ${{ matrix.times }} f22 f25
         timeout-minutes: 50
         env:
           MEDIA_BACKUP: https://range-new.renjun-media.pages.dev
           FILES: "1"
+          CABLE: ${{ matrix.cable }}
+          STAY: ${{ matrix.stay }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: line-${{ matrix.way }}-${{ matrix.engine }}
+          name: ${{ matrix.name }}
           path: output/probe/
   ios:
     runs-on: ${{ matrix.runner }}
@@ -44,9 +53,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: busy-ios26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: busy, only: "busy,busy-live,busy-b,busy-live-b" }
-          - { name: busy-ios18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: busy, only: "busy,busy-live,busy-b,busy-live-b" }
-          - { name: busy-ios15, runner: macos-15, ios: "15.5", device: "iPhone 8", part: busy, only: "busy,busy-live,busy-b,busy-live-b" }
+          - { name: cable-ios26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: cable, only: "cable-live-1,cable-1,cable-live-4,cable-4,cable-live-0,cable-0" }
+          - { name: cable-ios18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: cable, only: "cable-live-1,cable-1,cable-live-4,cable-4,cable-live-0,cable-0" }
+          - { name: cable-ios15, runner: macos-15, ios: "15.5", device: "iPhone 8", part: cable, only: "cable-live-1,cable-1,cable-live-4,cable-4,cable-live-0,cable-0" }
+          - { name: busy-ios26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: busy, only: "busy,busy-b" }
+          - { name: busy-ios18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: busy, only: "busy,busy-b" }
+          - { name: busy-ios15, runner: macos-15, ios: "15.5", device: "iPhone 8", part: busy, only: "busy,busy-b" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -3,6 +3,7 @@
 //   node probe/net.mjs <dist> <out dir> [case,case]
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
+import { createServer as createSafe } from "node:https";
 import { appendFileSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { serve } from "./faults.mjs";
 
@@ -47,6 +48,9 @@ export const cases = {
   "busy": { path: "/?scene=glacier", ms: 12000, rates: [25, 1000], turn: true, film: true, program: true },
   "busy-live-b": { path: "/?scene=glacier", ms: 12000, rates: [25, 1000], turn: true, dist: "dist-live", film: true, program: true },
   "busy-b": { path: "/?scene=glacier", ms: 12000, rates: [25, 1000], turn: true, film: true, program: true },
+  // The connection to the second server dies so many seconds after Projects has been opened: it stays open, but nothing passes any more, and new
+  // ones work. Over HTTP/2, as with the real one; as it is live, and as it will be.
+  ...Object.fromEntries(["live-1", "1", "live-4", "4", "live-0", "0"].map((what) => [`cable-${what}`, { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], h2: true, relay: true, dist: /live/.test(what) ? "dist-live" : undefined, film: true, program: true }])),
   // The page itself stops half way, its connection open and dead; everything else is well. So many bytes of it, packed.
   "dies-14": { path: "/?scene=glacier", ms: 12000, faults: [{ match: /^\/$/, on: "main", kind: "stall", after: 14000, times: 1 }], film: true, program: true },
   "dies-24": { path: "/?scene=glacier", ms: 12000, faults: [{ match: /^\/$/, on: "main", kind: "stall", after: 24000, times: 1 }], film: true, program: true },
@@ -57,9 +61,9 @@ export const cases = {
 const chosen = Object.entries(cases).filter(([name]) => name === "walk" || !only || only.split(",").includes(name));
 const nets = {};
 let port = 4200;
-const beacon = '<script src="http://127.0.0.1:8123/beacon.js"></script>';
+const beacon = '<script src="http://127.0.0.1:8123/beacon.js"></script>', safely = (text) => text.replaceAll("http://127.0.0.1:8123", "https://127.0.0.1:8124"); // a safe page may not talk to an unsafe server
 for (const [name, plan] of chosen) {
-  const net = await serve({ dist: plan.dist ?? dist, main: port, backup: port + 1, realBackup: plan.real, page: (html) => html.replace("<head>", `<head>${beacon}`) });
+  const net = await serve({ dist: plan.dist ?? dist, main: port, backup: port + 1, realBackup: plan.real, h2: plan.h2, relay: plan.relay, page: (html) => html.replace("<head>", `<head>${plan.h2 ? safely(beacon) : beacon}`) });
   if (plan.rate) net.limit(plan.rate);
   if (plan.rates) net.limit(...plan.rates);
   if (plan.turn) net.inTurn();
@@ -108,7 +112,7 @@ for (const [i, folder] of (process.env.EXTRA ?? "").split(",").filter(Boolean).e
   extra.push([String(4700 + 2 * i), folder]);
 }
 const names = Object.fromEntries([...chosen.map(([name, plan]) => [String(plan.port), name]), ...stalls.map(({ name, port }) => [String(port), name]), ...extra, ["8123", "plain"]]);
-createServer((request, response) => {
+const own = (request, response) => {
   const cut = request.url.indexOf("?"), path = cut < 0 ? request.url : request.url.slice(0, cut), rest = cut < 0 ? "" : decodeURIComponent(request.url.slice(cut + 1));
   const head = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "cache-control": "no-store" };
   const answer = (body = "", type = "text/plain") => { response.writeHead(body ? 200 : 204, { ...head, "content-type": type }); response.end(body || undefined); };
@@ -117,12 +121,13 @@ createServer((request, response) => {
   if (path === "/go") { cmd.id += 1; cmd.url = rest; delete cmd.js; write(`GO ${rest}`); return answer(); }
   if (path === "/run") { cmd.id += 1; cmd.js = rest; delete cmd.url; write(`RUN ${rest}`); return answer(); }
   if (path === "/cmd") return answer(JSON.stringify(cmd), "application/json");
-  if (path === "/cases") return answer(JSON.stringify(chosen.map(([name, plan]) => ({ name, url: `http://127.0.0.1:${plan.port}${plan.path}`, ms: plan.ms }))), "application/json");
-  if (path === "/beacon.js") return answer(readFileSync(new URL("./beacon.js", import.meta.url), "utf8"), "application/javascript");
+  if (path === "/cases") return answer(JSON.stringify(chosen.map(([name, plan]) => ({ name, url: `http${plan.h2 ? "s" : ""}://127.0.0.1:${plan.port}${plan.path}`, ms: plan.ms }))), "application/json");
+  if (path === "/beacon.js") { const script = readFileSync(new URL("./beacon.js", import.meta.url), "utf8"); return answer(request.socket.encrypted ? safely(script) : script, "application/javascript"); }
+  if (path === "/deaden") { const net = nets[rest], count = net.deaden("backup"); write(`DEADEN ${rest}: ${count} connections, ${net.dead().join(" ")}`); return answer(); }
   if (path === "/plain") return answer(`<!doctype html><meta name="viewport" content="width=device-width"><title>A plain page</title>${beacon}<h1>A plain page</h1><p>${new Date().toISOString()}`, "text/html");
   if (path === "/other") return answer(`<!doctype html><meta name="viewport" content="width=device-width"><title>Another page</title>${beacon}<script>addEventListener("load", () => setTimeout(() => history.back(), 2500))</script><h1>Another page</h1>`, "text/html");
   if (path === "/requests") {
-    writeFileSync(`${out}/requests.json`, JSON.stringify(Object.fromEntries(Object.entries(nets).map(([name, net]) => [name, net.log.map((e) => [e.at, e.server, e.path, e.range, e.status ?? "", e.sent, e.fault])]))));
+    writeFileSync(`${out}/requests.json`, JSON.stringify(Object.fromEntries(Object.entries(nets).map(([name, net]) => [name, net.log.map((e) => [e.at, e.server, e.path, e.range, e.status ?? "", e.sent, e.fault, e.line])]))));
     return answer("written");
   }
   if (path === "/stalls") return answer(JSON.stringify(stalls), "application/json");
@@ -139,4 +144,6 @@ createServer((request, response) => {
     return;
   }
   response.writeHead(404, head); response.end();
-}).listen(8123, "127.0.0.1", () => console.log("the page's and the test's own server listens on 8123"));
+};
+createServer(own).listen(8123, "127.0.0.1", () => console.log("the page's and the test's own server listens on 8123"));
+if (chosen.some(([, plan]) => plan.h2)) createSafe({ key: readFileSync(new URL("./tls-key.pem", import.meta.url)), cert: readFileSync(new URL("./tls-cert.pem", import.meta.url)) }, own).listen(8124, "127.0.0.1");

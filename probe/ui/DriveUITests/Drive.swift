@@ -104,6 +104,25 @@ final class Drive: XCTestCase {
         run(films, wait: 1)
     }
 
+    /// The connection to the second server dies under the films (net.mjs, cable-…). Do they come, or come back, and on which connection?
+    func cable(_ one: Case) {
+        let films = "'FILMS aside ' + Boolean(window.rgAside) + ' server ' + window.rgServer + ' better ' + window.rgBetter + ' ' + [...document.querySelectorAll('.showcase-card .transparent-video')].map((e) => { const v = e.querySelector('video'); return (v.currentSrc.match(/:([0-9]+)[/]/) || [])[1] + ' ' + v.crossOrigin + ' ' + v.currentSrc.split('/').pop().slice(0, 10) + ' playing ' + e.dataset.playing + ' t ' + v.currentTime.toFixed(1) + ' r' + v.readyState; }).join(' | ')"
+        note("CASE \(one.name)")
+        open(one.url); sleep(12)
+        run("location.hash = '#projects'", wait: 1)
+        let after = UInt32(one.name.split(separator: "-").last ?? "0") ?? 0
+        if after > 0 { sleep(after) }
+        get("/deaden?\(one.name)")
+        for _ in 0..<(one.name.contains("live") ? 20 : 10) { run(films, wait: 2) }
+        shot("\(one.name)-film-0")
+        for index in 1..<3 {
+            run("document.querySelectorAll('.showcase-card .transparent-video')[\(index)].scrollIntoView({ block: 'center', behavior: 'instant' })", wait: 1)
+            for _ in 0..<5 { run(films, wait: 2) }
+            shot("\(one.name)-film-\(index)")
+        }
+        run(films, wait: 1)
+    }
+
     func second(_ page: String) {
         let films = "'FILMS server ' + window.rgServer + ' better ' + window.rgBetter + ' ' + [...document.querySelectorAll('.showcase-card .transparent-video, dialog[open] .transparent-video')].map((e) => { const v = e.querySelector('video'); return (v.currentSrc.match(/:([0-9]+)[/]/) || v.currentSrc.match(/^https:[/][/]([^.]+)/) || [])[1] + ' ' + v.currentSrc.split('/').pop().slice(0, 10) + ' playing ' + e.dataset.playing + ' t ' + v.currentTime.toFixed(1) + ' r' + v.readyState + (e.querySelector('canvas') ? ' canvas' : ''); }).join(' | ')"
         open(page); sleep(12); shot("s1-cover"); run(films, wait: 1)
@@ -169,6 +188,13 @@ final class Drive: XCTestCase {
             open(cases[0].url); sleep(12); safari.activate(); sleep(2)
             open(cases[0].url + "?scene=glacier#projects"); sleep(45); run("location.hash = '#publications'", wait: 8)
             for one in cases where one.name.hasPrefix("busy") { busy(one) }
+            get("/requests"); note("end"); return
+        }
+        if part == "cable" {
+            guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data) else { note("no cases"); return }
+            open(cases[0].url); sleep(12); safari.activate(); sleep(2)
+            open(cases[0].url + "?scene=glacier#projects"); sleep(45); run("location.hash = '#publications'", wait: 8) // see above
+            for one in cases where one.name.hasPrefix("cable") { cable(one) }
             get("/requests"); note("end"); return
         }
         if part == "dies" {

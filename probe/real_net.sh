@@ -6,7 +6,11 @@ set -u
 way=$1; rates=$2; held=$3; engine=$4; times=$5; shift 5
 OUT="$PWD/output/probe"; mkdir -p "$OUT"
 npm ci >/dev/null 2>&1; npx playwright install --with-deps "$engine" 2>&1 | tail -1
-[ "$engine" = firefox ] && sudo apt-get install -y ffmpeg 2>&1 | tail -1 # it has no decoder of its own for these films
+if [ "$engine" = firefox ]; then # it has no decoder of its own for these films, and no WebGL without a screen
+  sudo apt-get install -y ffmpeg xvfb libgl1-mesa-dri libglx-mesa0 2>&1 | tail -1
+  export DISPLAY=:77; Xvfb :77 -screen 0 1400x1000x24 >/dev/null 2>&1 &
+  export DISPLAY=:77; sleep 2
+fi
 for b in "$@"; do mkdir -p "dist-$b"; cp -r public/. "dist-$b/"; cp -r "probe/builds/$b/." "dist-$b/"; done
 
 sudo sysctl -qw net.ipv4.ip_forward=1
@@ -24,14 +28,14 @@ sudo mkdir -p /etc/netns/room; echo "nameserver 1.1.1.1" | sudo tee /etc/netns/r
 # segments as they are on a line, not glued together by the system
 sudo ethtool -K cable tso off gso off gro off >/dev/null 2>&1; sudo ip netns exec room ethtool -K inside tso off gso off gro off >/dev/null 2>&1
 sudo modprobe sch_netem 2>/dev/null; sudo ip netns exec room tc qdisc add dev inside root netem delay 60ms 2>&1 | head -1
-inside() { sudo ip netns exec room sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" "FILES=${FILES:-}" "$@"; }
+inside() { sudo ip netns exec room sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" "FILES=${FILES:-}" "CABLE=${CABLE:-}" "DISPLAY=${DISPLAY:-}" "$@"; }
 
 for rate in ${rates//,/ }; do
   sudo tc qdisc del dev cable root 2>/dev/null
   sudo tc qdisc add dev cable root tbf rate $((rate * 8))kbit burst 16kb latency "${held}ms" || exit 1
   echo "line of $rate KB/s holding back $held ms: $(inside curl -s -o /dev/null -w '%{speed_download} bytes/s, first byte after %{time_starttransfer} s' --max-time 30 "${MEDIA_BACKUP}/a/media/wheel-film-card.mp4")" | tee -a "$OUT/real.txt"
   for round in $(seq 1 "$times"); do for b in "$@"; do
-    inside timeout 260 node probe/real_net.mjs "dist-$b" "$way" "$rate KB/s, $held ms" --engine "$engine" --times 1 2>&1 | tee -a "$OUT/real.txt"
+    inside timeout 260 node probe/real_net.mjs "dist-$b" "$way" "$rate KB/s, $held ms" --engine "$engine" --times 1 --stay "${STAY:-24}" 2>&1 | tee -a "$OUT/real.txt"
   done; done
 done
 exit 0
