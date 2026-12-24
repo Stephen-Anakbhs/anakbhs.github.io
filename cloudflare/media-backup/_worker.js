@@ -73,6 +73,9 @@ export default {
 
     const lasting = file.headers.get("Cache-Control") !== NOT_AT_ALL;
     const headers = new Headers({ ...common, "Content-Type": file.headers.get("Content-Type") ?? "application/octet-stream", "Cache-Control": lasting ? FOR_GOOD : NOT_AT_ALL, "Accept-Ranges": "bytes" });
+    // The films of a row are to come side by side. Over HTTP/3 Firefox has one sent after the other, unless the answer says that
+    // several may come at once. (Over HTTP/2 Cloudflare sends them one after the other, whatever it says.)
+    if (/-film-card/.test(path)) headers.set("Priority", "u=3, i");
     // Parts of a film are kept for the next visit only if the server says of which state of the file they are, and tells
     // the browser that asks (Chromium 161 does on every visit) that this is still the one.
     const state = lasting && version !== "a" ? `"${version}"` : null;
