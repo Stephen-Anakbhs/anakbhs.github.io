@@ -9,6 +9,34 @@ permissions:
   contents: read
 
 jobs:
+  line:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { way: down, engine: chromium, rates: "500,1000,2000" }
+          - { way: back, engine: chromium, rates: "500,1000,2000" }
+          - { way: straight, engine: chromium, rates: "500,1000,2000" }
+          - { way: down, engine: firefox, rates: "500,1000,2000" }
+          - { way: back, engine: firefox, rates: "500,1000,2000" }
+          - { way: straight, engine: firefox, rates: "500,1000,2000" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bash probe/real_net.sh ${{ matrix.way }} ${{ matrix.rates }} 100 ${{ matrix.engine }} 3 f22 c9
+        timeout-minutes: 50
+        env:
+          MEDIA_BACKUP: https://range-new.renjun-media.pages.dev
+          FILES: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: line-${{ matrix.way }}-${{ matrix.engine }}
+          path: output/probe/
   ios:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 80
@@ -16,9 +44,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: busy-ios26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: busy, only: "busy,busy-live" }
-          - { name: busy-ios18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: busy, only: "busy,busy-live" }
-          - { name: busy-ios15, runner: macos-15, ios: "15.5", device: "iPhone 8", part: busy, only: "busy,busy-live" }
+          - { name: busy-ios26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: busy, only: "busy,busy-live,busy-b,busy-live-b" }
+          - { name: busy-ios18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: busy, only: "busy,busy-live,busy-b,busy-live-b" }
+          - { name: busy-ios15, runner: macos-15, ios: "15.5", device: "iPhone 8", part: busy, only: "busy,busy-live,busy-b,busy-live-b" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

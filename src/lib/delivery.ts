@@ -15,8 +15,9 @@ import { backup } from "virtual:site-media";
 import { report } from "./trouble";
 
 /** `version` is the beginning of its SHA-256, `bytes` the size of the whole file ("" and 0: not known). `spoiled`: so many
- * copies of it have turned out to be no good; the next one is asked of the other server. */
-export type Wanted = { path: string; version: string; bytes: number; spoiled?: number };
+ * copies of it have turned out to be no good; the next one is asked of the other server. `yields`: whether something else is
+ * short of the line just now; the file stops arriving then, and goes on from there when that is over. */
+export type Wanted = { path: string; version: string; bytes: number; spoiled?: number; yields?: () => boolean };
 export type Delivered = { blob: Blob; /** The file this page was built with, to the byte. */ exact: boolean };
 /** This site, or the second one. */
 export type Server = 0 | 1;
@@ -31,8 +32,8 @@ const SILENCE = 4000; // ms without a further byte before the other server is as
 const GIVE_UP = 20_000; // ms of silence after which a request is dropped
 export const WAITS = [0, 1500, 4000, 10_000, 20_000, 30_000, 60_000]; // ms before each new round; the last one repeats
 const RESUME_FROM = 200_000; // bytes worth going on from
-const NEARLY = 300_000; // bytes: so little is still to come that it comes, whoever needs the line
-const CALLED_OFF = Symbol(); // not a failure: something else needs the line
+const NEARLY_ALL = 300_000; // bytes: a file that is short of no more does not stop for another one
+const CALM = 1200; // ms for which nothing else has needed the line, before a file that stopped for it goes on
 
 const types: Record<string, string> = { avif: "image/avif", webp: "image/webp", png: "image/png", jpg: "image/jpeg", svg: "image/svg+xml", woff2: "font/woff2", js: "text/javascript", mp4: "video/mp4", webm: "video/webm" };
 const typeOf = (path: string) => types[path.slice(path.lastIndexOf(".") + 1)] ?? "";
@@ -187,6 +188,7 @@ async function whole(file: Blob) {
 }
 
 let altered = false; // some file came more than once, whole, and was never the expected one
+const gaveWay = new Error("it has given way to another file");
 
 const running = new Set<() => void>(); // the rounds under way
 // A page that is being left asks for nothing more. (Firefox has called its requests off by then, each of them has gone to the
@@ -195,8 +197,8 @@ window.addEventListener("pagehide", ({ persisted }) => { if (!persisted) running
 
 /** One round: one server, the other once that one fails, falls silent or is found to be much the slower, and each once more
  * should both have fallen silent. The first to finish wins. It fails with whatever whole file there was, if it was only not the right one: once
- * it has come a second time, or at once where that has happened before. Should the line be `taken` meanwhile, it is called off. */
-function round(file: Wanted, holding: () => Held, tries: number, rest: Rest, waiting?: () => void, taken?: () => boolean) {
+ * it has come a second time, or at once where that has happened before. */
+function round(file: Wanted, holding: () => Held, tries: number, rest: Rest, waiting?: () => void) {
   return new Promise<Held>((resolve, reject) => {
     const first = better(), order = (file.spoiled ?? 0) % 2 ? [1 - first, first] : [first, 1 - first];
     const before = [brought(0), brought(1)], since = (server: Server) => brought(server) - before[server];
@@ -213,7 +215,7 @@ function round(file: Wanted, holding: () => Held, tries: number, rest: Rest, wai
       const asked = performance.now();
       let last = asked, answered = false, got = held.size >= RESUME_FROM ? held.size : 0;
       const watch = window.setInterval(() => {
-        if (file.bytes - got > NEARLY && taken?.()) { end(); reject(CALLED_OFF); return; }
+        if (file.bytes - got > NEARLY_ALL && file.yields?.()) { end(); reject(gaveWay); return; }
         const now = performance.now(), silent = now - last;
         const lost = !answered && silent > OVERTAKEN && server.answers.filter((at) => at > asked).length > 1;
         if (lost || silent > (answered ? SILENCE : now - lastByte < 1000 ? ANSWER_BUSY : ANSWER)) { waiting?.(); ask(turn + 1, 3); }
@@ -222,13 +224,13 @@ function round(file: Wanted, holding: () => Held, tries: number, rest: Rest, wai
       }, 250);
       requests.push({ stop: () => { window.clearInterval(watch); controller.abort(); } });
       const heard = (bytes = 0) => {
-        fetched[which] += bytes;
         got += bytes;
+        fetched[which] += bytes;
         if (!answered) { answered = true; server.answers.push(asked); if (server.answers.length > 20) server.answers.shift(); }
         last = lastByte = performance.now();
       };
       const again = tries + (turn >> 1);
-      take(server.address(file), file, held, { signal: controller.signal, cache: again || file.spoiled ? "reload" : "default", credentials: server.credentials[again % 2] }, heard, rest).then(async (got) => {
+      take(server.address(file), file, held, { signal: controller.signal, cache: again || file.spoiled || held.size ? "reload" : "default", credentials: server.credentials[again % 2] }, heard, rest).then(async (got) => {
         if (!await genuine(file, got)) {
           // Cut short without a word: it is gone on with. Of full length, but put together with what was held: neither half is
           // worth keeping.
@@ -261,11 +263,10 @@ function round(file: Wanted, holding: () => Held, tries: number, rest: Rest, wai
 /** Resolves with the file, however long that takes; `waiting` is called when it takes longer than it should. After two
  * rounds in vain, and after each further one, `otherwise` may have another way to it: then there is nothing to deliver
  * (null). It is not asked once some of the file has come this way: it would get no more of it, and not see that.
- * With a number of `rounds` it gives up after so many (undefined). While `taken` says that something else needs the line, it
- * is not on its way; then it goes on from where it was. */
+ * With a number of `rounds` it gives up after so many (undefined). */
 export function deliver(file: Wanted, waiting?: () => void): Promise<Delivered>;
-export function deliver(file: Wanted, waiting: () => void, otherwise: () => Promise<boolean>, rounds: number, taken?: () => boolean): Promise<Delivered | null | undefined>;
-export async function deliver(file: Wanted, waiting?: () => void, otherwise?: () => Promise<boolean>, rounds = Infinity, taken?: () => boolean) {
+export function deliver(file: Wanted, waiting: () => void, otherwise: () => Promise<boolean>, rounds: number): Promise<Delivered | null | undefined>;
+export async function deliver(file: Wanted, waiting?: () => void, otherwise?: () => Promise<boolean>, rounds = Infinity) {
   let held = nothing;
   let came = false; // some of it
   let odd = 0; // whole files that were not this one
@@ -286,15 +287,15 @@ export async function deliver(file: Wanted, waiting?: () => void, otherwise?: ()
       const got = await round(file, () => held, tries, (part) => {
         if (part?.size) came = true;
         if (!part) held = nothing; else if (part.size > held.size && part.size < file.bytes) held = part;
-      }, waiting, taken);
+      }, waiting);
       if (tries || performance.now() - asked > 20_000) report(file.path, `slow to arrive: ${took(tries + 1)}`);
       if (tries) Array.from(sleepers).forEach((wake) => wake()); // the line is there again
       return { blob: new Blob(got.parts, { type }), exact: file.bytes > 0 };
     } catch (reason) {
-      if (reason === CALLED_OFF) {
-        const since = performance.now();
-        for (let free = 0; free < 2; free = taken!() ? 0 : free + 1) await new Promise((next) => { window.setTimeout(next, 500); });
-        asked += performance.now() - since;
+      if (reason === gaveWay) {
+        const stopped = performance.now();
+        for (let calm = stopped; performance.now() - calm < CALM; await new Promise((go) => { window.setTimeout(go, 300); })) if (file.yields!()) calm = performance.now();
+        asked += performance.now() - stopped; // it was not the line that was slow
         tries -= 1;
         continue;
       }

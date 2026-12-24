@@ -43,8 +43,10 @@ export const cases = {
   // The same with the second server itself, as the build names it (MEDIA_BACKUP).
   "real": { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], real: true, film: true, program: true },
   // The second server sends one file after the other, and figures are on their way when Projects is opened: as it is live, and as it will be.
-  "busy": { path: "/?scene=glacier", ms: 12000, rates: [25, 1000], turn: true, film: true, program: true },
   "busy-live": { path: "/?scene=glacier", ms: 12000, rates: [25, 1000], turn: true, dist: "dist-live", film: true, program: true },
+  "busy": { path: "/?scene=glacier", ms: 12000, rates: [25, 1000], turn: true, film: true, program: true },
+  "busy-live-b": { path: "/?scene=glacier", ms: 12000, rates: [25, 1000], turn: true, dist: "dist-live", film: true, program: true },
+  "busy-b": { path: "/?scene=glacier", ms: 12000, rates: [25, 1000], turn: true, film: true, program: true },
   // The page itself stops half way, its connection open and dead; everything else is well. So many bytes of it, packed.
   "dies-14": { path: "/?scene=glacier", ms: 12000, faults: [{ match: /^\/$/, on: "main", kind: "stall", after: 14000, times: 1 }], film: true, program: true },
   "dies-24": { path: "/?scene=glacier", ms: 12000, faults: [{ match: /^\/$/, on: "main", kind: "stall", after: 24000, times: 1 }], film: true, program: true },

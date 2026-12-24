@@ -5,9 +5,8 @@
 //
 // All of them are fetched soon after the page has opened, nearest the screen first, not as they scroll into
 // view: by the time the visitor gets there they are there. Only the animated figures, megabytes each, wait
-// until they are close, one after the other, and a film that is short of its next seconds goes before them all. Such a
-// figure is called off for that even when it is on its way: the second server sends what was asked for first as a whole,
-// and the film would get nothing until then.
+// until they are close, one after the other, and a film that is short of its next seconds goes before them all: those
+// already under way stop for it, and go on from there.
 import { pictures, type PictureEntry } from "virtual:site-media";
 import { cover } from "./cover";
 import { deliver, forget, here, keep, kept, pause, tidy, WAITS, type Wanted } from "./delivery";
@@ -83,7 +82,7 @@ export function lost(path: string, url: string) {
   losses.set(path, (losses.get(path) ?? 0) + 1);
 }
 
-async function bring(path: string, waiting: () => void, taken?: () => boolean): Promise<string> {
+async function bring(path: string, waiting: () => void, yields?: () => boolean): Promise<string> {
   const entry = pictures[path];
   const original: Wanted = { path, version: entry?.v ?? "", bytes: entry?.b ?? 0 };
   const formats = [original];
@@ -101,7 +100,7 @@ async function bring(path: string, waiting: () => void, taken?: () => boolean): 
           await forget(file);
         }
         // The lighter format may be missing where the other one is not (after an update, behind a filter).
-        const got = await deliver(file, waiting, () => looks(here(file), false), file === original ? Infinity : 2, taken);
+        const got = await deliver({ ...file, yields }, waiting, () => looks(here(file), false), file === original ? Infinity : 2);
         if (got === undefined) continue;
         if (!got) return here(file);
         const { blob, exact } = got;
@@ -128,14 +127,14 @@ let light = 0, heavy = 0, ahead = 0, timer = 0;
 let contentShown = getView() === "content", turnedAt = 0;
 const films = new Set([cover.hungry]);
 let takenSince = 0;
-/** Whether one of them needs the line. */
-const filmShort = () => Array.from(films).some((hungry) => hungry());
 
 /** Lets a film go first for as long as `hungry` says that it needs the line. Returns a way to end that. */
 export function giveWay(hungry: () => boolean) {
   films.add(hungry);
   return () => { films.delete(hungry); schedule(); };
 }
+
+const filmIsShort = () => Array.from(films).some((hungry) => hungry());
 
 /** Whether any but the animated ones are on their way. */
 export const picturesComing = () => light + ahead > 0;
@@ -158,7 +157,7 @@ function next() {
   const waiting = Array.from(errands.values()).filter((errand) => !errand.begun && errand.places.size)
     .map((errand) => ({ errand, at: Math.min(...Array.from(errand.places, (place) => place.distance())) })).sort((a, b) => a.at - b.at);
   if (!waiting.length) return;
-  const taken = filmShort();
+  const taken = filmIsShort();
   const now = performance.now();
   takenSince = taken ? takenSince || now : 0;
   const most = !taken ? LIGHT_AT_ONCE : now - takenSince > FILM_ALONE ? LIGHT_BESIDE_FILM : 0;
@@ -190,8 +189,8 @@ function run(errand: Errand, early = false) {
     if (early) ahead -= 1; else if (errand.heavy) heavy -= 1; else light -= 1;
     schedule();
   };
-  const taken = () => filmShort() && !Array.from(errand.places).some((place) => place.distance() <= ASKED_FOR);
-  void bring(errand.path, letGo, errand.heavy ? taken : undefined).then((url) => {
+  const askedFor = () => Array.from(errand.places).some((place) => place.distance() <= ASKED_FOR);
+  void bring(errand.path, letGo, errand.heavy ? () => !askedFor() && filmIsShort() : undefined).then((url) => {
     arrived.set(errand.path, url);
     errands.delete(errand.path);
     letGo();

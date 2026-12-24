@@ -165,7 +165,9 @@ final class Drive: XCTestCase {
         }
         if part == "busy" {
             guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data) else { note("no cases"); return }
+            // The first picture a new simulator draws through WebGL takes it half a minute: before the cases, not in one of them.
             open(cases[0].url); sleep(12); safari.activate(); sleep(2)
+            open(cases[0].url + "?scene=glacier#projects"); sleep(45); run("location.hash = '#publications'", wait: 8)
             for one in cases where one.name.hasPrefix("busy") { busy(one) }
             get("/requests"); note("end"); return
         }

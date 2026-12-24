@@ -6,6 +6,7 @@ set -u
 way=$1; rates=$2; held=$3; engine=$4; times=$5; shift 5
 OUT="$PWD/output/probe"; mkdir -p "$OUT"
 npm ci >/dev/null 2>&1; npx playwright install --with-deps "$engine" 2>&1 | tail -1
+[ "$engine" = firefox ] && sudo apt-get install -y ffmpeg 2>&1 | tail -1 # it has no decoder of its own for these films
 for b in "$@"; do mkdir -p "dist-$b"; cp -r public/. "dist-$b/"; cp -r "probe/builds/$b/." "dist-$b/"; done
 
 sudo sysctl -qw net.ipv4.ip_forward=1
