@@ -18,21 +18,21 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - { name: m560-5700-300-cover3, engine: chromium, rate: 5700, way: straight, rounds: 5, builds: "try18 t39", far: 150, more: "--stand-in --click --main-first --again --tour --main=560 --latency=300 --seconds=12 --cover=3000" }
-          - { name: m560-5700-90-cover3, engine: chromium, rate: 5700, way: straight, rounds: 5, builds: "try18 t39", far: 45, more: "--stand-in --click --main-first --again --tour --main=560 --latency=90 --seconds=12 --cover=3000" }
-          - { name: m650-650-300-cover5, engine: chromium, rate: 650, way: straight, rounds: 5, builds: "try18 t39", far: 150, more: "--stand-in --click --main-first --again --tour --main=650 --latency=300 --seconds=16 --cover=5000" }
-          - { name: m650-650-100-cover3, engine: chromium, rate: 650, way: straight, rounds: 5, builds: "try18 t39", far: 50, more: "--stand-in --click --main-first --again --tour --main=650 --latency=100 --seconds=14 --cover=3000" }
-          - { name: m2000-2000-90-cover3, engine: chromium, rate: 2000, way: straight, rounds: 5, builds: "try18 t39", far: 45, more: "--stand-in --click --main-first --again --tour --main=2000 --latency=90 --seconds=9 --cover=3000" }
-          - { name: m5700-5700-95-cover3, engine: chromium, rate: 5700, way: straight, rounds: 5, builds: "try18 t39", far: 47, more: "--stand-in --click --main-first --again --tour --main=5700 --latency=95 --seconds=8 --cover=3000" }
-          - { name: m12000-12000-40-cover1, engine: chromium, rate: 12000, way: straight, rounds: 5, builds: "try18 t39", far: 20, more: "--stand-in --click --main-first --again --tour --main=12000 --latency=40 --seconds=6 --cover=1500" }
-          - { name: md560-5700-300-cover3, engine: chromium, rate: 5700, way: straight, rounds: 4, builds: "try18 t39", far: 150, more: "--stand-in --click --main-first --again --next-day=60 --main=560 --latency=300 --seconds=14 --cover=3000" }
-          - { name: md650-650-100-cover3, engine: chromium, rate: 650, way: straight, rounds: 4, builds: "try18 t39", far: 50, more: "--stand-in --click --main-first --again --next-day=60 --main=650 --latency=100 --seconds=16 --cover=3000" }
-          - { name: md5700-5700-95-cover3, engine: chromium, rate: 5700, way: straight, rounds: 4, builds: "try18 t39", far: 47, more: "--stand-in --click --main-first --again --next-day=60 --main=5700 --latency=95 --seconds=8 --cover=3000" }
-          - { name: c560-5700-90, engine: chromium, rate: 5700, way: straight, rounds: 5, builds: "try18 t39", far: 45, more: "--stand-in --click --main-first --cover-only=2 --cover-stay=2600 --cover=4500 --main=560 --latency=90 --seconds=10" }
-          - { name: c300-3000-200, engine: chromium, rate: 3000, way: straight, rounds: 5, builds: "try18 t39", far: 100, more: "--stand-in --click --main-first --cover-only=2 --cover-stay=2600 --cover=4500 --main=300 --latency=200 --seconds=10" }
-          - { name: c650-650-100, engine: chromium, rate: 650, way: straight, rounds: 5, builds: "try18 t39", far: 50, more: "--stand-in --click --main-first --cover-only=2 --cover-stay=2600 --cover=4500 --main=650 --latency=100 --seconds=14" }
-          - { name: c2000-2000-90, engine: chromium, rate: 2000, way: straight, rounds: 5, builds: "try18 t39", far: 45, more: "--stand-in --click --main-first --cover-only=2 --cover-stay=2600 --cover=4500 --main=2000 --latency=90 --seconds=8" }
-          - { name: c5700-5700-95, engine: chromium, rate: 5700, way: straight, rounds: 5, builds: "try18 t39", far: 47, more: "--stand-in --click --main-first --cover-only=2 --cover-stay=2600 --cover=4500 --main=5700 --latency=95 --seconds=8" }
+          - { name: m560-5700-300-cover3, engine: chromium, rate: 5700, way: straight, rounds: 5, builds: "try18 t40", far: 150, more: "--stand-in --click --main-first --again --tour --main=560 --latency=300 --seconds=12 --cover=3000" }
+          - { name: m560-5700-90-cover3, engine: chromium, rate: 5700, way: straight, rounds: 5, builds: "try18 t40", far: 45, more: "--stand-in --click --main-first --again --tour --main=560 --latency=90 --seconds=12 --cover=3000" }
+          - { name: m650-650-300-cover5, engine: chromium, rate: 650, way: straight, rounds: 5, builds: "try18 t40", far: 150, more: "--stand-in --click --main-first --again --tour --main=650 --latency=300 --seconds=16 --cover=5000" }
+          - { name: m650-650-100-cover3, engine: chromium, rate: 650, way: straight, rounds: 5, builds: "try18 t40", far: 50, more: "--stand-in --click --main-first --again --tour --main=650 --latency=100 --seconds=14 --cover=3000" }
+          - { name: m2000-2000-90-cover3, engine: chromium, rate: 2000, way: straight, rounds: 5, builds: "try18 t40", far: 45, more: "--stand-in --click --main-first --again --tour --main=2000 --latency=90 --seconds=9 --cover=3000" }
+          - { name: m5700-5700-95-cover3, engine: chromium, rate: 5700, way: straight, rounds: 5, builds: "try18 t40", far: 47, more: "--stand-in --click --main-first --again --tour --main=5700 --latency=95 --seconds=8 --cover=3000" }
+          - { name: m12000-12000-40-cover1, engine: chromium, rate: 12000, way: straight, rounds: 5, builds: "try18 t40", far: 20, more: "--stand-in --click --main-first --again --tour --main=12000 --latency=40 --seconds=6 --cover=1500" }
+          - { name: md560-5700-300-cover3, engine: chromium, rate: 5700, way: straight, rounds: 4, builds: "try18 t40", far: 150, more: "--stand-in --click --main-first --again --next-day=60 --main=560 --latency=300 --seconds=14 --cover=3000" }
+          - { name: md650-650-100-cover3, engine: chromium, rate: 650, way: straight, rounds: 4, builds: "try18 t40", far: 50, more: "--stand-in --click --main-first --again --next-day=60 --main=650 --latency=100 --seconds=16 --cover=3000" }
+          - { name: md5700-5700-95-cover3, engine: chromium, rate: 5700, way: straight, rounds: 4, builds: "try18 t40", far: 47, more: "--stand-in --click --main-first --again --next-day=60 --main=5700 --latency=95 --seconds=8 --cover=3000" }
+          - { name: c560-5700-90, engine: chromium, rate: 5700, way: straight, rounds: 5, builds: "try18 t40", far: 45, more: "--stand-in --click --main-first --cover-only=2 --cover-stay=2600 --cover=4500 --main=560 --latency=90 --seconds=10" }
+          - { name: c300-3000-200, engine: chromium, rate: 3000, way: straight, rounds: 5, builds: "try18 t40", far: 100, more: "--stand-in --click --main-first --cover-only=2 --cover-stay=2600 --cover=4500 --main=300 --latency=200 --seconds=10" }
+          - { name: c650-650-100, engine: chromium, rate: 650, way: straight, rounds: 5, builds: "try18 t40", far: 50, more: "--stand-in --click --main-first --cover-only=2 --cover-stay=2600 --cover=4500 --main=650 --latency=100 --seconds=14" }
+          - { name: c2000-2000-90, engine: chromium, rate: 2000, way: straight, rounds: 5, builds: "try18 t40", far: 45, more: "--stand-in --click --main-first --cover-only=2 --cover-stay=2600 --cover=4500 --main=2000 --latency=90 --seconds=8" }
+          - { name: c5700-5700-95, engine: chromium, rate: 5700, way: straight, rounds: 5, builds: "try18 t40", far: 47, more: "--stand-in --click --main-first --cover-only=2 --cover-stay=2600 --cover=4500 --main=5700 --latency=95 --seconds=8" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -73,7 +73,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/visits.sh "${{ matrix.engine }}" try18 t39
+      - run: bash probe/visits.sh "${{ matrix.engine }}" try18 t40
         timeout-minutes: 37
         env:
           MORE: ${{ matrix.more }}
