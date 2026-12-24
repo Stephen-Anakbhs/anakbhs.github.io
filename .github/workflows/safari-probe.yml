@@ -9,24 +9,30 @@ permissions:
   contents: read
 
 jobs:
-  # The fifth version on two iPhones: the second server on a good line and on a narrow one, then every part of the site with real touches.
-  ios:
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+  # The version that is out (r32) and the fifth one by turns, on narrow lines behind a proxy with deep buffers. Linux only.
+  road:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 8
       matrix:
         include:
-          - { name: ios18-se, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: fourth, only: "walk,second,second-650" }
-          - { name: ios26-iphone17pro, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: fourth, only: "walk,second,second-650" }
+          - { name: c650-straight, engine: chromium, rate: 650, way: straight, rounds: 4, builds: "r43 r32" }
+          - { name: c650-papers, engine: chromium, rate: 650, way: papers, rounds: 4, builds: "r43 r32" }
+          - { name: c1000-straight, engine: chromium, rate: 1000, way: straight, rounds: 4, builds: "r43 r32" }
+          - { name: c1000-papers, engine: chromium, rate: 1000, way: papers, rounds: 4, builds: "r43 r32" }
+          - { name: c2000-straight, engine: chromium, rate: 2000, way: straight, rounds: 3, builds: "r43 r32" }
+          - { name: c4000-straight, engine: chromium, rate: 4000, way: straight, rounds: 3, builds: "r43 r32" }
+          - { name: f650-straight, engine: firefox, rate: 650, way: straight, rounds: 2, builds: "r43 r32" }
+          - { name: f1000-papers, engine: firefox, rate: 1000, way: papers, rounds: 2, builds: "r43 r32" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/run-ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "${{ matrix.part }}" "${{ matrix.only }}"
-        timeout-minutes: 55
+      - run: bash probe/road.sh "${{ matrix.engine }}" "${{ matrix.rate }}" "${{ matrix.way }}" "${{ matrix.rounds }}" ${{ matrix.builds }}
+        timeout-minutes: 35
       - uses: actions/upload-artifact@v4
         if: always()
         with:

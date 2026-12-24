@@ -1,0 +1,107 @@
+// The project films from the real second server, over a line of a given pace behind a proxy that has long fetched whatever has been asked for: HTTP/2, one queue for
+// each connection, all of them sharing the line. The site itself is a stand-in on this machine at 25 KB a second. The versions take turns, each round with a new, empty browser.
+//   node real_lab.mjs <dist>[,<dist>…] [--rate=650] [--way=straight|papers] [--rounds=3] [--engine=chromium|firefox] [--seconds=30] [--cover=1500] [--stay=2500] [--port=9800] [--out=logs/real] [--again] [--main-first] [--gpu]
+import http from "node:http"; import net from "node:net"; import { createRequire } from "node:module"; import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from "node:fs"; import { tmpdir } from "node:os"; import { basename, join } from "node:path";
+import { serve, TRUST } from "./lines.mjs";
+const pw = createRequire(import.meta.url)("playwright");
+const flags = process.argv.slice(2), option = (n, or) => flags.find((f) => f.startsWith(`--${n}=`))?.slice(n.length + 3) ?? or, on = (n) => flags.includes(`--${n}`);
+const dists = flags.find((f) => !f.startsWith("--")).split(","), rate = Number(option("rate", 650)), way = option("way", "straight"), rounds = Number(option("rounds", 3)), engine = option("engine", "chromium"), seconds = Number(option("seconds", 30)), port = Number(option("port", 9800)), out = option("out", "logs/real");
+mkdirSync(out, { recursive: true });
+const needs = Object.fromEntries(Object.entries(JSON.parse(readFileSync(new URL("./needs.json", import.meta.url)))).map(([path, { b, s, kb }]) => [path.split("/").pop(), { b, s, kb }]));
+const html = readFileSync(join(dists[0], "index.html"), "utf8"), second = /https:\/\/([a-z-]*\.?renjun-media\.pages\.dev)/.exec(html)[1];
+
+// The line. DEEP: the proxy takes what the second server sends as fast as it comes, and it all goes through, wanted or not. FAR: ms there and back.
+let budget = 0, last = performance.now(), came = 0, turn = 0; const flows = new Set(), ways = new Map(); let number = 0, turned = [];
+const DEEP = on("deep"), FAR = Number(option("far", 0));
+setInterval(() => {
+  const now = performance.now(); budget = Math.min(rate * 60, budget + rate * (now - last)); last = now;
+  let ready = [...flows].filter(({ parts }) => parts[0]?.at <= now);
+  while (budget > 0 && ready.length) {
+    const flow = ready[turn = (turn + 1) % ready.length], part = flow.parts[0], piece = part.data.subarray(0, 1440);
+    if (piece.length === part.data.length) { flow.parts.shift(); if (!DEEP) flow.far.resume(); } else part.data = part.data.subarray(1440);
+    budget -= piece.length; came += piece.length; flow.entry.bytes += piece.length; flow.entry.last = Date.now(); if (!flow.socket.destroyed) flow.socket.write(piece);
+    if (!(flow.parts[0]?.at <= now)) ready = ready.filter((one) => one !== flow);
+  }
+}, 5);
+const gate = http.createServer((q, a) => { a.statusCode = 403; a.end(); });
+gate.on("connect", (request, socket, head) => {
+  const [name, to] = request.url.split(":"); socket.on("error", () => {});
+  if (name === "127.0.0.1" && Number(to) === port) { const near = net.connect(port, "127.0.0.1", () => { socket.write("HTTP/1.1 200 Connection Established\r\n\r\n"); near.write(head); socket.pipe(near); near.pipe(socket); }); near.on("error", () => socket.destroy()); socket.on("close", () => near.destroy()); return; }
+  if (name !== second) { turned.push(name); return socket.end("HTTP/1.1 403 Forbidden\r\n\r\n"); }
+  const entry = { number: number += 1, port: to, opened: Date.now(), bytes: 0 }; ways.set(entry.number, entry);
+  const far = net.connect({ port: Number(to) || 443, host: name, ...(DEEP ? {} : { readableHighWaterMark: 16384 }) }, () => setTimeout(() => {
+    entry.there = Date.now(); socket.write("HTTP/1.1 200 Connection Established\r\n\r\n"); far.write(head); socket.pipe(far);
+    const flow = { socket, far, entry, parts: [] }; flows.add(flow); far.on("data", (data) => { if (!DEEP) far.pause(); flow.parts.push({ at: performance.now() + FAR, data }); }); socket.on("close", () => flows.delete(flow));
+  }, FAR));
+  far.on("error", (e) => { entry.error = e.code; socket.destroy(); }); far.on("end", () => { entry.ended = Date.now(); setTimeout(() => socket.end(), 500); }); socket.on("close", () => { entry.closed ??= Date.now(); far.destroy(); });
+});
+await new Promise((r) => gate.listen(port + 2, "127.0.0.1", r));
+
+const short = (u) => { const { host, pathname } = new URL(u); return `${host.startsWith("127") ? "site  " : "second"}${/:(\d+)$/.exec(host) && !host.startsWith("127") ? /:(\d+)$/.exec(host)[0] : ""} ${/(bus|wheel|hand)-film/.exec(pathname)?.[1] ?? pathname.split("/").pop().slice(0, 34)}${/light/.test(pathname) ? "·" : ""}${/film-detail/.test(pathname) ? " (large)" : ""}`; };
+const sums = new Map();
+for (let round = 1; round <= rounds; round += 1) for (const dist of round % 2 ? dists : [...dists].reverse()) {
+  const name = `${basename(dist)}-${engine}-${rate}-${way}-${round}`, said = [], say = (...x) => said.push(x.join(" "));
+  const site = await serve({ dist, main: port, backup: port + 1, latency: 60, h2: true, inTurn: true, slowStart: true, realBackup: true }); site.limit(25, 0);
+  const profile = mkdtempSync(join(tmpdir(), "real-lab-"));
+  for (let visit = 1; visit <= (on("again") ? 2 : 1); visit += 1) {
+    ways.clear(); turned = []; came = 0;
+    const options = { headless: true, ignoreHTTPSErrors: true, viewport: { width: 1536, height: 791 }, proxy: { server: `http://127.0.0.1:${port + 2}` } };
+    const context = await pw[engine].launchPersistentContext(profile, engine === "chromium" ? { ...options, channel: "chromium", args: [TRUST, "--disable-quic", ...(on("gpu") ? ["--enable-gpu", "--ignore-gpu-blocklist", "--force_low_power_gpu"] : ["--disable-gpu"])] } : { ...options, headless: !process.env.DISPLAY, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: "1" }, firefoxUserPrefs: { "network.http.http3.enable": false, "network.http.http3.enabled": false, "webgl.force-enabled": true } });
+    const page = context.pages()[0] ?? await context.newPage(), wrong = [], asked = new Map(), clock = new Date().toTimeString().slice(0, 8), began = Date.now();
+    page.on("pageerror", (e) => wrong.push(e.message.slice(0, 160)));
+    if (engine === "chromium") {
+      const cdp = await context.newCDPSession(page); await cdp.send("Network.enable");
+      cdp.on("Network.requestWillBeSent", ({ requestId, request, type }) => { if (request.url.startsWith("http")) asked.set(requestId, { url: request.url, type, at: Date.now(), range: request.headers.Range ?? request.headers.range ?? "", kb: 0 }); });
+      cdp.on("Network.responseReceived", ({ requestId, response }) => { const e = asked.get(requestId); if (e) { e.first = Date.now(); e.status = response.status; e.over = response.protocol; e.kept = response.fromDiskCache; } });
+      cdp.on("Network.dataReceived", ({ requestId, dataLength }) => { const e = asked.get(requestId); if (e) { e.kb += dataLength / 1000; e.last = Date.now(); } });
+      cdp.on("Network.loadingFinished", ({ requestId }) => { const e = asked.get(requestId); if (e) e.end = Date.now(); });
+      cdp.on("Network.loadingFailed", ({ requestId, errorText, canceled }) => { const e = asked.get(requestId); if (e) { e.end = Date.now(); e.off = canceled ? "called off" : errorText; } });
+    } else {
+      page.on("request", (r) => { if (r.url().startsWith("http")) asked.set(r, { url: r.url(), type: r.resourceType(), at: Date.now(), range: r.headers().range ?? "", kb: 0 }); });
+      page.on("response", (r) => { const e = asked.get(r.request()); if (e) { e.first = Date.now(); e.status = r.status(); } });
+      page.on("requestfinished", (r) => { const e = asked.get(r); if (e) e.end = Date.now(); });
+      page.on("requestfailed", (r) => { const e = asked.get(r); if (e) { e.end = Date.now(); e.off = r.failure()?.errorText; } });
+    }
+    if (!on("main-first")) await page.addInitScript(() => { try { localStorage.setItem("rg-second-first", Date.now()); } catch { /* */ } });
+    const pace = []; let told = 0; const meter = setInterval(() => { pace.push([Date.now(), came - told]); told = came; }, 500);
+    await page.goto(site.base, { waitUntil: "commit" }).catch((e) => wrong.push(e.message.slice(0, 90)));
+    await page.waitForFunction(() => window.rgApp, null, { timeout: 90000 }).catch(() => wrong.push("no program in 90 s")); const up = (Date.now() - began) / 1000;
+    await page.waitForTimeout(Number(option("cover", 1500)));
+    if (way === "papers") { await page.evaluate(() => { location.hash = "#publications"; }); await page.waitForTimeout(Number(option("stay", 2500))); }
+    const spy = engine === "chromium" && on("why") ? await context.newCDPSession(page) : undefined;
+    if (spy) { await spy.send("Profiler.enable"); await spy.send("Profiler.setSamplingInterval", { interval: 1000 }); await spy.send("Profiler.start"); }
+    const zero = Date.now(); await page.evaluate(() => { location.hash = "#projects"; });
+    const seen = await page.evaluate(async ([ms, needs]) => {
+      const from = performance.now(), rows = [], films = [0, 1, 2].map(() => ({ moved: null, last: -1, stops: 0, now: 0, still: 0, dry: 0, src: "", asked: [] })); let before = from;
+      const at = () => ((performance.now() - from) / 1000).toFixed(1), whose = (v) => { const src = v.getAttribute("src"); return !src ? "-" : `${/127\.0\.0\.1/.test(v.src) ? "site" : `second${/dev(:\d+)/.exec(v.src)?.[1] ?? ""}`}${v.crossOrigin === "use-credentials" ? "+" : ""}${/light/.test(src) ? " light" : ""}`; };
+      const isDry = (v) => { const f = needs[v.src.split("?")[0].split("/").pop()]; if (!f || !v.buffered.length) return true; const t = Math.min(v.currentTime + 0.15, f.s - 0.05), low = Math.min(Math.floor(t), f.kb.length - 1), need = (f.kb[low] + ((f.kb[low + 1] ?? f.kb[low]) - f.kb[low]) * (t - low)) * 1000; return v.buffered.end(v.buffered.length - 1) / v.duration * f.b < need; };
+      while (performance.now() - from < ms) {
+        await new Promise((r) => setTimeout(r, 100)); const now = performance.now(), step = now - before; before = now;
+        rows.push([Math.round(now - from), ...[...document.querySelectorAll(".showcase-card video")].map((v, i) => {
+          const f = films[i], t = v.currentTime; if (!f) return "";
+          const src = whose(v); if (src !== f.src) { f.src = src; f.asked.push(`${at()} ${src}`); }
+          if (t > 0.05 && t !== f.last && f.moved === null) f.moved = (now - from) / 1000;
+          if (f.moved !== null && t === f.last) { f.now += step; if (isDry(v)) f.dry += step; if (f.now > 350 && f.now - step <= 350) f.stops += 1; } else { if (f.now > 350) f.still += f.now; f.now = 0; } f.last = t;
+          return `${src} ${t.toFixed(1)}${v.paused ? "‖" : ""} r${v.readyState} n${v.networkState} ${v.buffered.length ? Math.round(v.buffered.end(v.buffered.length - 1) / v.duration * 100) : 0}%`;
+        }), `aside ${window.rgAside ?? "-"} better ${window.rgBetter ?? "-"}`]);
+      }
+      return { rows, films: films.map((f) => ({ ...f, still: f.still + (f.now > 350 ? f.now : 0) })), slow: window.rgSlowLine, bytes: window.rgBytes };
+    }, [seconds * 1000, needs]).catch((e) => { wrong.push(e.message.slice(0, 200)); return { rows: [], films: [] }; });
+    clearInterval(meter);
+    const gaps = seen.rows.map(([at], i) => [at, at - (seen.rows[i - 1]?.[0] ?? 0)]).filter(([, gap]) => gap > 700), still = gaps.map(([at, gap]) => `${((at - gap) / 1000).toFixed(1)}-${(at / 1000).toFixed(1)}`).join(" ");
+    if (spy) { const { profile: p } = await spy.send("Profiler.stop"); if (gaps.length) writeFileSync(join(out, `${name}.cpuprofile`), JSON.stringify(p)); }
+    const got = seen.films.map((f) => `${f.moved?.toFixed(1) ?? "never"}${f.still ? `(${(f.still / 1000).toFixed(1)}${f.dry > 150 ? `, short of data ${(f.dry / 1000).toFixed(1)}` : ""})` : ""}`), list = [...asked.values()], films = list.filter((e) => /-film-card/.test(e.url) && !/poster/.test(e.url));
+    const line = `${clock} ${name}${visit > 1 ? " again" : ""}: program ${up.toFixed(1)} s; bus/wheel/hand ${got.join(" / ")}; ${seen.films.map((f) => f.asked.join(" → ")).join(" | ")}; films ${Math.round(films.reduce((n, e) => n + (e.kept ? 0 : e.kb), 0))} KB, ways ${ways.size}${still ? `; the page stood still ${still}` : ""}${wrong.length ? ` ERRORS ${wrong.join(" / ")}` : ""}`;
+    console.log(line); say(line); sums.set(`${basename(dist)}`, [...(sums.get(basename(dist)) ?? []), seen.films.map((f) => f.moved)]);
+    say("\nms    bus / wheel / hand"); for (const row of seen.rows.filter((_, i) => i % 5 === 0)) say(String(row[0]).padStart(6), row.slice(1).map((x) => x.padEnd(38)).join(" "));
+    say("\nrequests (ms from the way to Projects: asked, first byte, last byte; KB)"); for (const e of list) say(`  ${String(e.at - zero).padStart(6)} ${String(e.first ? e.first - zero : "-").padStart(6)} ${String(e.last ? e.last - zero : e.end ? e.end - zero : "-").padStart(6)}  ${short(e.url).padEnd(46)} ${(e.range || "all").padEnd(24)} ${String(Math.round(e.kb)).padStart(6)} KB ${e.status ?? "no answer"} ${e.over ?? ""}${e.kept ? " (kept)" : ""} ${e.off ?? ""}`);
+    say("\nconnections to the second server"); for (const w of ways.values()) say(`  ${w.number}: :${w.port} opened ${w.opened - zero}, there ${w.there ? w.there - zero : "-"}, last ${w.last ? w.last - zero : "-"}, closed ${w.closed ? w.closed - zero : "open"}, ${Math.round(w.bytes / 1000)} KB ${w.error ?? ""}`);
+    say("\nKB that came in each half second"); say(pace.map(([t, n]) => `${((t - zero) / 1000).toFixed(1)}:${Math.round(n / 1000)}`).join(" ")); say(`\nother names asked for: ${[...new Set(turned)].join(" ")}`);
+    await page.screenshot({ path: join(out, `${name}${visit > 1 ? "-again" : ""}.png`), timeout: 20000 }).catch(() => {});
+    writeFileSync(join(out, `${name}${visit > 1 ? "-again" : ""}.txt`), said.join("\n")); said.length = 0;
+    await page.goto("about:blank").catch(() => {}); await context.close().catch(() => {});
+  }
+  await site.close(); try { rmSync(profile, { recursive: true, force: true }); } catch { /* later */ }
+}
+for (const [which, list] of sums) console.log(`${which} ${engine} ${rate} ${way}: ${list.map((l) => l.map((x) => x?.toFixed(1) ?? "never").join("/")).join(", ")}; last film, middle ${list.map((l) => Math.max(...l.map((x) => x ?? 999))).sort((a, b) => a - b)[Math.floor(list.length / 2)]?.toFixed(1)} s`);
+process.exit(0);
