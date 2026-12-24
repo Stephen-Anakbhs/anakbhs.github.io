@@ -195,6 +195,17 @@ final class Drive: XCTestCase {
         run("location.hash = '#home'", wait: 8); shot("s\(kind)5-cover-again"); run(films, wait: 1)
     }
 
+    /// The same page four times in turn, with another one between (net.mjs, again-…): when does the cover move, from which server, and what is kept for the next time?
+    func again(_ one: Case) {
+        let kept = "'KEPT server ' + window.rgServer + ' better ' + window.rgBetter + ' second first ' + Boolean(localStorage.getItem('rg-second-first')) + ' film ' + (localStorage.getItem('rg-cover') || 'none').slice(-60)"
+        note("CASE \(one.name)")
+        for visit in 1...4 {
+            note("VISIT \(visit) \(one.name)")
+            if visit == 1 { open(one.url) } else { run("location.href = '\(log)/then?' + encodeURIComponent('\(one.url)')", wait: 3) }
+            sleep(14); run(kept, wait: 1); shot("\(one.name)-\(visit)")
+        }
+    }
+
     /// The page's own connection dies half way (net.mjs, dies-…): does it come to life by itself, and is it whole then?
     func dies(_ cases: [Case]) {
         let look = "'PAGE ' + document.readyState + ' completed ' + Boolean(window.rgWhole) + ' view ' + document.documentElement.dataset.view + ' scenes ' + document.documentElement.dataset.scene + ' text ' + document.getElementById('root').innerText.length + ' plain ' + (document.getElementById('plain')?.textContent.length ?? 'none') + ' cover ' + (document.querySelector('.hero-video')?.currentTime ?? -1).toFixed(1) + ' playing ' + [...document.querySelectorAll('.showcase-card .transparent-video')].map((e) => e.dataset.playing + ' ' + e.querySelector('video').currentTime.toFixed(1)).join(', ')"
@@ -275,6 +286,7 @@ final class Drive: XCTestCase {
             open(first.url); sleep(12); safari.activate(); sleep(2)
             open(first.url + "?scene=glacier#projects"); sleep(45); run("location.hash = '#publications'", wait: 8) // the first picture through WebGL
             for one in cases where one.name.hasPrefix("second") { note("CASE \(one.name)"); second(one.url, one.name == "second" ? "" : "-650-") }
+            for one in cases where one.name.hasPrefix("again") { again(one) }
             walk(first); pinch(first.url + "?scene=stone&tap", "tap", 0); get("/requests"); note("end"); return
         }
         if part == "zoom" {

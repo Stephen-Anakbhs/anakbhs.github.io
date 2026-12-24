@@ -43,6 +43,8 @@ export const cases = {
   "second": { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], film: true, program: true },
   // And with the second server itself on a narrow line: the lighter versions of the films are for that.
   "second-650": { path: "/?scene=glacier", ms: 12000, rates: [25, 650], film: true, program: true },
+  // The same page opened four times in turn: this site slow and the second server quick, and both slow; as it is live, and as it will be.
+  ...Object.fromEntries([["quick", [560, 5700]], ["slow", [560, 560]]].flatMap(([what, rates]) => ["", "live-"].map((which) => [`again-${which}${what}`, { path: "/?scene=glacier", ms: 12000, rates, dist: which ? "dist-live" : undefined, film: true, program: true }]))),
   // The same with the second server itself, as the build names it (MEDIA_BACKUP).
   "real": { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], real: true, film: true, program: true },
   // The second server sends one file after the other, and figures are on their way when Projects is opened: as it is live, and as it will be.
@@ -137,6 +139,7 @@ const own = (request, response) => {
   if (path === "/beacon.js") { const script = readFileSync(new URL("./beacon.js", import.meta.url), "utf8"); return answer(request.socket.encrypted ? safely(script) : script, "application/javascript"); }
   if (path === "/deaden") { const net = nets[rest], count = net.deaden("backup"); write(`DEADEN ${rest}: ${count} connections, ${net.dead().join(" ")}`); return answer(); }
   if (path === "/plain") return answer(`<!doctype html><meta name="viewport" content="width=device-width"><title>A plain page</title>${beacon}<h1>A plain page</h1><p>${new Date().toISOString()}`, "text/html");
+  if (path === "/then") return answer(`<!doctype html><meta name="viewport" content="width=device-width"><title>Between two visits</title><script>addEventListener("load", () => setTimeout(() => { location.href = ${JSON.stringify(rest)}; }, 2000))</script><h1>Between two visits</h1>`, "text/html");
   if (path === "/other") return answer(`<!doctype html><meta name="viewport" content="width=device-width"><title>Another page</title>${beacon}<script>addEventListener("load", () => setTimeout(() => history.back(), 2500))</script><h1>Another page</h1>`, "text/html");
   if (path === "/requests") {
     writeFileSync(`${out}/requests.json`, JSON.stringify(Object.fromEntries(Object.entries(nets).map(([name, net]) => [name, net.log.map((e) => [e.at, e.server, e.path, e.range, e.status ?? "", e.sent, e.fault, e.line])]))));

@@ -1,10 +1,10 @@
 // The cover's first look, which the page itself asks for in its head (index.html): asked for where it should be and nowhere else, and what if nothing comes of it?
-//   node first_look.mjs <dist>[,<dist>…] [--engine=chromium|firefox] [--port=9850] [--latency=80] [--rate=5000 KB/s] [--until=14 s] [--list] [--only=reset,hang]
+//   node first_look.mjs <dist>[,<dist>…] [--engine=chromium|firefox] [--port=9850] [--latency=80] [--rate=5000 KB/s] [--until=14 s] [--list] [--only=reset,hang] [--there (the second server is asked first, as after a visit that has shown it to be the quicker)]
 import http from "node:http"; import { createRequire } from "node:module"; import { basename } from "node:path"; import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os";
 import { serve, TRUST } from "./lines.mjs";
 const pw = createRequire(import.meta.url)("playwright");
 const flags = process.argv.slice(2), option = (n, or) => flags.find((f) => f.startsWith(`--${n}=`))?.slice(n.length + 3) ?? or;
-const dists = flags.find((f) => !f.startsWith("--")).split(","), engine = option("engine", "chromium"), port = Number(option("port", 9850)), latency = Number(option("latency", 80)), only = option("only", "").split(",").filter(Boolean);
+const dists = flags.find((f) => !f.startsWith("--")).split(","), engine = option("engine", "chromium"), port = Number(option("port", 9850)), latency = Number(option("latency", 80)), only = option("only", "").split(",").filter(Boolean), there = flags.includes("--there"), asked = there ? "backup" : "main";
 const LIGHT = /hero-background-light\.mp4/, s = (ms) => (ms == null ? "never" : (ms / 1000).toFixed(2));
 const nets = [];
 for (const [i, dist] of dists.entries()) {
@@ -13,7 +13,7 @@ for (const [i, dist] of dists.entries()) {
   nets.push([basename(dist), line, `https://127.0.0.1:${port + 20 * i}`]);
 }
 /** A film's first piece may fail in any way that a file can. `after`: bytes of it that come all the same. */
-const fails = (kind, more = {}) => ({ path: "/", fault: { match: LIGHT, on: "main", kind, times: 1, ...more } });
+const fails = (kind, more = {}) => ({ path: "/", fault: { match: LIGHT, on: asked, kind, times: 1, ...more } });
 const cases = {
   "first visit": { path: "/" }, "second visit": { path: "/", before: true }, "to projects": { path: "/#projects", away: true }, "about": { path: "/about/", away: true }, "publications": { path: "/publications/", away: true },
   "less motion": { path: "/", how: { reducedMotion: "reduce" }, away: true }, "a phone": { path: "/", how: { viewport: { width: 412, height: 839 }, isMobile: engine === "chromium", hasTouch: true, deviceScaleFactor: 2.6 } },
@@ -27,6 +27,7 @@ for (const [name, { path, fault, before, away, how = {}, leave, back }] of Objec
     line.clear();
     const context = await pw[engine].launchPersistentContext(mkdtempSync(`${tmpdir()}/first-look-`), { viewport: { width: 1440, height: 860 }, ignoreHTTPSErrors: true, ...how,
       ...(engine === "chromium" ? { channel: "chromium", args: [TRUST, "--disable-quic", "--disable-gpu"] } : { headless: !process.env.DISPLAY, firefoxUserPrefs: { "network.dns.localDomains": "stats.renjun.one,renjun-stats.pages.dev" } }) });
+    if (there) await context.addInitScript(() => { try { localStorage.setItem("rg-second-first", String(Date.now())); } catch { /* about:blank */ } });
     const wrong = [];
     if (before) { const first = await context.newPage(); await first.goto(base, { waitUntil: "commit" }); await first.waitForTimeout(6000); await first.goto("about:blank"); await first.close(); line.clear(); }
     if (fault) line.faults.push({ ...fault });
@@ -52,7 +53,7 @@ for (const [name, { path, fault, before, away, how = {}, leave, back }] of Objec
         icons: [...document.querySelectorAll('link[rel="icon"]')].map((l) => l.getAttribute("href").replace(/^.*\/\/[^/]+/, "").slice(0, 22)).join(" "), broken: [...document.images].filter((i) => i.currentSrc && i.complete && !i.naturalWidth).length };
     }, [Boolean(away || (leave && !back)), Number(option("until", 14)) * 1000]);
     if (flags.includes("--list")) line.log.filter((e) => /hero-background-(light|1080)/.test(e.path)).forEach((e) => console.log(`     ${s(e.at - line.log[0].at)} ${e.server} ${e.path.replace(/.*hero-background-/, "").slice(0, 10)} ${e.range} ${e.status ?? ""}`));
-    const looks = line.log.filter((e) => LIGHT.test(e.path) && /^bytes=0-\d+$/.test(e.range) && e.server === "main").length;
+    const looks = line.log.filter((e) => LIGHT.test(e.path) && /^bytes=0-\d+$/.test(e.range) && e.server === asked).length;
     const first = line.log.find((e) => LIGHT.test(e.path)), program = line.log.find((e) => /assets\/index-.*js/.test(e.path)), ahead = first && program ? program.at - first.at : null;
     const ok = !wrong.length && !seen.broken && /^\/favicon-32/.test(seen.icons) && (away ? !early && !(seen.moves > 0) && !looks : leave && !back ? true : (seen.moves !== null && seen.goes) || seen.hand !== null);
     if (!ok) bad.push(`${name} ${dist}`);
