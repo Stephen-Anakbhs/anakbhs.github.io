@@ -18,12 +18,12 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - { name: c650-cover3, engine: chromium, rate: 650, way: straight, rounds: 5, builds: "live47 t20", far: 150, more: "--stand-in --click --tour --seconds=14 --cover=3000" }
-          - { name: c650-cover3-d5, engine: chromium, rate: 650, way: straight, rounds: 5, builds: "live47 t20", far: 150, more: "--stand-in --click --tour --seconds=14 --cover=3000 --downlink=5.2" }
-          - { name: c1000-cover3, engine: chromium, rate: 1000, way: straight, rounds: 5, builds: "live47 t20", far: 150, more: "--stand-in --click --tour --seconds=12 --cover=3000" }
-          - { name: c2000-cover1, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "live47 t20", far: 200, more: "--stand-in --click --tour --seconds=9 --cover=1000" }
-          - { name: c2000-cover3-d10, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "live47 t20", far: 200, more: "--stand-in --click --tour --seconds=9 --cover=3000 --downlink=10" }
-          - { name: c-both-5000-cover3, engine: chromium, rate: 5000, way: straight, rounds: 6, builds: "live47 t20", far: 60, more: "--stand-in --click --tour --seconds=6 --main=5000 --main-first --latency=60 --cover=3000" }
+          - { name: c650-cover3, engine: chromium, rate: 650, way: straight, rounds: 5, builds: "live47 t21", far: 150, more: "--stand-in --click --tour --seconds=14 --cover=3000" }
+          - { name: c650-cover3-d5, engine: chromium, rate: 650, way: straight, rounds: 5, builds: "live47 t21", far: 150, more: "--stand-in --click --tour --seconds=14 --cover=3000 --downlink=5.2" }
+          - { name: c1000-cover3, engine: chromium, rate: 1000, way: straight, rounds: 5, builds: "live47 t21", far: 150, more: "--stand-in --click --tour --seconds=12 --cover=3000" }
+          - { name: c2000-cover1, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "live47 t21", far: 200, more: "--stand-in --click --tour --seconds=9 --cover=1000" }
+          - { name: c2000-cover3-d10, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "live47 t21", far: 200, more: "--stand-in --click --tour --seconds=9 --cover=3000 --downlink=10" }
+          - { name: c-both-5000-cover3, engine: chromium, rate: 5000, way: straight, rounds: 6, builds: "live47 t21", far: 60, more: "--stand-in --click --tour --seconds=6 --main=5000 --main-first --latency=60 --cover=3000" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/cover.sh "${{ matrix.engine }}" live47 t20
+      - run: bash probe/cover.sh "${{ matrix.engine }}" live47 t21
         timeout-minutes: 27
         env:
           MORE: ${{ matrix.more }}
