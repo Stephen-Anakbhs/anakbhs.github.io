@@ -9,28 +9,37 @@ permissions:
   contents: read
 
 jobs:
-  ios:
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 80
+  line:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: cable-ios18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: cable, only: "cable-1,cable-4,cable-0" }
-          - { name: pinch-ios18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: pinch, only: "walk" }
-          - { name: cable-ios26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: cable, only: "cable-1,cable-4,cable-0" }
-          - { name: pinch-ios26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: pinch, only: "walk" }
-          - { name: cable-ios15, runner: macos-15, ios: "15.5", device: "iPhone 8", part: cable, only: "cable-1,cable-4,cable-0" }
-          - { name: pinch-ios15, runner: macos-15, ios: "15.5", device: "iPhone 8", part: pinch, only: "walk" }
-          - { name: pinch-ios18-pro, runner: macos-15, ios: "18.6", device: "iPhone 16 Pro", part: pinch, only: "walk" }
-          - { name: pinch-ios27, runner: xcode-27, ios: "27.2", device: "iPhone 18 Pro", part: pinch, only: "walk" }
+          - { name: order-chromium, way: order, engine: chromium, rates: "650,1000,2000", times: 3, builds: "range-new range-cut range-one range-urg 'range-urg,bus=2100:u=3:u=5,i;wheel=900:u=2:u=5,i;hand=450:u=1:u=5,i'", h3: "", stay: "20" }
+          - { name: site-chromium, way: straight, engine: chromium, rates: "650,1000,2000", times: 3, builds: "f25 c25 o25 u25", h3: "", stay: "24" }
+          - { name: order-chromium-h3, way: order, engine: chromium, rates: "650,1000,2000", times: 3, builds: "range-new range-cut range-one range-urg 'range-urg,bus=2100:u=3:u=5,i;wheel=900:u=2:u=5,i;hand=450:u=1:u=5,i'", h3: "range-new.renjun-media.pages.dev:443,range-cut.renjun-media.pages.dev:443,range-one.renjun-media.pages.dev:443,range-urg.renjun-media.pages.dev:443", stay: "20" }
+          - { name: site-chromium-h3, way: straight, engine: chromium, rates: "650,1000,2000", times: 3, builds: "f25 c25 o25 u25", h3: "range-new.renjun-media.pages.dev:443,range-cut.renjun-media.pages.dev:443,range-one.renjun-media.pages.dev:443,range-urg.renjun-media.pages.dev:443", stay: "24" }
+          - { name: order-firefox, way: order, engine: firefox, rates: "650,1000,2000", times: 3, builds: "range-new range-cut range-one range-urg 'range-urg,bus=2100:u=3:u=5,i;wheel=900:u=2:u=5,i;hand=450:u=1:u=5,i'", h3: "", stay: "20" }
+          - { name: site-firefox, way: straight, engine: firefox, rates: "650,1000,2000", times: 3, builds: "f25 c25 o25 u25", h3: "", stay: "24" }
+          - { name: again-chromium, way: straight, engine: chromium, rates: "2000", times: 2, builds: "f25 c25 o25", stay: "36", again: "1" }
+          - { name: again-firefox, way: straight, engine: firefox, rates: "2000", times: 2, builds: "f25 c25 o25", stay: "36", again: "1" }
+          - { name: alone-firefox, way: order, engine: firefox, rates: "2000,6000", times: 3, builds: "range-new range-cut range-one", asked: "bus", stay: "16" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/run-ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "${{ matrix.part }}" "${{ matrix.only }}"
-        timeout-minutes: 75
+      - run: bash probe/real_net.sh ${{ matrix.way }} ${{ matrix.rates }} 100 ${{ matrix.engine }} ${{ matrix.times }} ${{ matrix.builds }}
+        timeout-minutes: 50
+        env:
+          MEDIA_BACKUP: https://range-new.renjun-media.pages.dev
+          FILES: "1"
+          CABLE: ${{ matrix.cable }}
+          H3: ${{ matrix.h3 }}
+          AGAIN: ${{ matrix.again }}
+          ASKED: ${{ matrix.asked }}
+          STAY: ${{ matrix.stay }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
