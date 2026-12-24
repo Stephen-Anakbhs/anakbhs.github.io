@@ -63,14 +63,14 @@ const nets = {};
 let port = 4200;
 const beacon = '<script src="http://127.0.0.1:8123/beacon.js"></script>', safely = (text) => text.replaceAll("http://127.0.0.1:8123", "https://127.0.0.1:8124"); // a safe page may not talk to an unsafe server
 for (const [name, plan] of chosen) {
-  const net = await serve({ dist: plan.dist ?? dist, main: port, backup: port + 1, realBackup: plan.real, h2: plan.h2, relay: plan.relay, page: (html) => html.replace("<head>", `<head>${plan.h2 ? safely(beacon) : beacon}`) });
+  const net = await serve({ dist: plan.dist ?? dist, main: port, backup: port + 1, other: plan.relay ? port + 2 : 0, realBackup: plan.real, h2: plan.h2, relay: plan.relay, page: (html) => html.replace("<head>", `<head>${plan.h2 ? safely(beacon) : beacon}`) });
   if (plan.rate) net.limit(plan.rate);
   if (plan.rates) net.limit(...plan.rates);
   if (plan.turn) net.inTurn();
   if (plan.faults) net.faults.push(...plan.faults);
   nets[name] = net;
   plan.port = port;
-  port += 2;
+  port += 3; // the third: the second server's other port, where it is wanted
 }
 console.log(`${chosen.length} cases on ports 4200 to ${port - 1}`);
 
