@@ -29,7 +29,7 @@ sudo mkdir -p /etc/netns/room; echo "nameserver 1.1.1.1" | sudo tee /etc/netns/r
 # segments as they are on a line, not glued together by the system
 sudo ethtool -K cable tso off gso off gro off >/dev/null 2>&1; sudo ip netns exec room ethtool -K inside tso off gso off gro off >/dev/null 2>&1
 sudo modprobe sch_netem 2>/dev/null; sudo ip netns exec room tc qdisc add dev inside root netem delay 60ms 2>&1 | head -1
-inside() { sudo ip netns exec room sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" "FILES=${FILES:-}" "CABLE=${CABLE:-}" "AGAIN=${AGAIN:-}" "H3=${H3:-}" "DISPLAY=${DISPLAY:-}" "$@"; }
+inside() { sudo ip netns exec room sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" "FILES=${FILES:-}" "CABLE=${CABLE:-}" "AGAIN=${AGAIN:-}" "H3=${H3:-}" "SHOTS=${SHOTS:+$round}" "DISPLAY=${DISPLAY:-}" "$@"; }
 
 for rate in ${rates//,/ }; do
   sudo tc qdisc del dev cable root 2>/dev/null

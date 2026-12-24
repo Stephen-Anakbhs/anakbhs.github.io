@@ -160,16 +160,16 @@ final class Drive: XCTestCase {
         run(films, wait: 1)
     }
 
-    func second(_ page: String) {
-        let films = "'FILMS server ' + window.rgServer + ' better ' + window.rgBetter + ' ' + [...document.querySelectorAll('.showcase-card .transparent-video, dialog[open] .transparent-video')].map((e) => { const v = e.querySelector('video'); return (v.currentSrc.match(/:([0-9]+)[/]/) || v.currentSrc.match(/^https:[/][/]([^.]+)/) || [])[1] + ' ' + v.currentSrc.split('/').pop().slice(0, 10) + ' playing ' + e.dataset.playing + ' t ' + v.currentTime.toFixed(1) + ' r' + v.readyState + (e.querySelector('canvas') ? ' canvas' : ''); }).join(' | ')"
-        open(page); sleep(12); shot("s1-cover"); run(films, wait: 1)
-        run("location.hash = '#projects'", wait: 8); run(films, wait: 1); shot("s2-projects")
+    func second(_ page: String, _ kind: String = "") {
+        let films = "'FILMS server ' + window.rgServer + ' better ' + window.rgBetter + ' ' + [...document.querySelectorAll('.showcase-card .transparent-video, dialog[open] .transparent-video')].map((e) => { const v = e.querySelector('video'); return (v.currentSrc.match(/:([0-9]+)[/]/) || v.currentSrc.match(/^https:[/][/]([^.]+)/) || [])[1] + ' ' + v.currentSrc.split('/').pop().replace('-film-card', '').split('?')[0] + ' playing ' + e.dataset.playing + ' t ' + v.currentTime.toFixed(1) + ' r' + v.readyState + (e.querySelector('canvas') ? ' canvas' : ''); }).join(' | ')"
+        open(page); sleep(12); shot("s\(kind)1-cover"); run(films, wait: 1)
+        run("location.hash = '#projects'", wait: 0); for _ in 0..<5 { run(films, wait: 1) }; shot("s\(kind)2-projects")
         for index in 0..<3 {
             run("document.querySelectorAll('.showcase-card .transparent-video')[\(index)].scrollIntoView({ block: 'center', behavior: 'instant' })", wait: 7)
-            run(films, wait: 1); shot("s3-film-\(index)-a"); sleep(1); shot("s3-film-\(index)-b")
+            run(films, wait: 1); shot("s\(kind)3-film-\(index)-a"); sleep(1); shot("s\(kind)3-film-\(index)-b")
         }
-        if tap("Open project", wait: 7) { run(films, wait: 1); shot("s4-project"); run("document.querySelector('dialog[open] button[aria-label^=Close]')?.click()") }
-        run("location.hash = '#home'", wait: 8); shot("s5-cover-again"); run(films, wait: 1)
+        if tap("Open project", wait: 7) { run(films, wait: 1); shot("s\(kind)4-project"); run("document.querySelector('dialog[open] button[aria-label^=Close]')?.click()") }
+        run("location.hash = '#home'", wait: 8); shot("s\(kind)5-cover-again"); run(films, wait: 1)
     }
 
     /// The page's own connection dies half way (net.mjs, dies-…): does it come to life by itself, and is it whole then?
@@ -240,6 +240,13 @@ final class Drive: XCTestCase {
             let newest = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26, ways: [(String, Double)] = newest ? [("just", 0.55), ("less", 0.7), ("tap", 0)] : [("over", 0.3), ("just", 0.5), ("tap", 0)]
             for (name, small) in ways { pinch(first.url + "?scene=stone&\(name)", name, small) }
             get("/requests"); note("end"); return
+        }
+        if part == "fourth" { // the films with their lighter versions, over a narrow line and a good one; then the walk, and two fingers
+            guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let first = cases.first else { note("no cases"); return }
+            open(first.url); sleep(12); safari.activate(); sleep(2)
+            open(first.url + "?scene=glacier#projects"); sleep(45); run("location.hash = '#publications'", wait: 8) // the first picture through WebGL
+            for one in cases where one.name.hasPrefix("second") { note("CASE \(one.name)"); second(one.url, one.name == "second" ? "" : "-650-") }
+            walk(first); pinch(first.url + "?scene=stone&tap", "tap", 0); get("/requests"); note("end"); return
         }
         if part == "zoom" {
             guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let first = cases.first else { note("no cases"); return }

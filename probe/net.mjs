@@ -41,6 +41,8 @@ export const cases = {
   "slow-700": { path: "/", ms: 16000, rate: 700, film: true, program: true },
   // This site as slow as it is for some, the second server quick: everything comes from there, the films too.
   "second": { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], film: true, program: true },
+  // And with the second server itself on a narrow line: the lighter versions of the films are for that.
+  "second-650": { path: "/?scene=glacier", ms: 12000, rates: [25, 650], film: true, program: true },
   // The same with the second server itself, as the build names it (MEDIA_BACKUP).
   "real": { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], real: true, film: true, program: true },
   // The second server sends one file after the other, and figures are on their way when Projects is opened: as it is live, and as it will be.
