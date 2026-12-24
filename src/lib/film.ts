@@ -460,7 +460,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
   let told = false; // that all of it has come
   let beginning = false, stop: AbortController | undefined; // its beginning is being fetched (row), and the request for that
   let opened = 0, due = 0; // bytes: what there is of it, and what there will be when that has come
-  let sure = false; // it was enough for it to play through
+  let sure = false, earlier = false; // it was enough for it to play through; and that is what an earlier visit has left
   let held: [enough: boolean, others: number] | undefined; // the same, while it is here and waits for the visitor, and how many go before it
   let laid: number[] = []; // where its player stops asking, and asks anew (lay)
   let stones: AbortController | undefined, paved = false; // the requests that see to that, and whether they have been made
@@ -502,7 +502,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
       counted = base;
       samples = [];
       remember(address, false);
-      if (sure) { goesOn &&= former.has(address); sure = false; } // (what an earlier visit has left may have been thrown away since)
+      if (sure) { goesOn &&= earlier || former.has(address); sure = false; } // (what an earlier visit has left may have been thrown away since)
     }
     // (Not the cover's light one, where the line would have done for the other: the next visit would show it again, if the browser says then that the line is slow.)
     if (!told && !from && have > film.bytes * 0.999) { told = true; if (ahead || film.path === itself.path || shown(which) < GOOD) remember(address, true); }
@@ -621,6 +621,15 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     const past = keepsWhatCame ? came.get(at) : undefined;
     return past && past[0] <= place ? past[1] : 0;
   };
+  /** (Not the cover's.) A version that is here whole, and the server that has brought it: it plays at once, whichever is the better one by now. Asked of that one, on a line of
+   * 560 KB a second, films that had come from the other one the time before took four to eight seconds (12-25). The light one, too, if the film as it is is not here:
+   * what the line seems to give by then may only be what the cover's player has read out of the cache. What the second server has sent is good for a year; of what has come from this site the browser asks whether it still is, and on a
+   * connection that is busy the answer is long in coming. */
+  const atHand = (): [Film, Server] | undefined => {
+    if (!ahead || place > 0.1) return undefined;
+    const known = whole(), servers: Server[] = !better() || (brought(0) > 0 && busyWith(0, false)[1] < SOON_GONE && !clogged(0)) ? [1, 0] : [1];
+    return [itself, lightest].flatMap((one) => servers.map((server): [Film, Server] => [one, server])).find(([one, server]) => known.includes((server ? there : here)(one)));
+  };
   /** The seconds that a version asked for now would have to wait, with so many bytes a second. */
   const waitFor = (one: Film, speed: number) => outlook(speed, one, Math.max(place > 0.1 ? needed(one, place) : 0, heldOf(one)), one.bytes).wait;
   /** The best of these versions that will soon play through; if none will, the one that waits the least. */
@@ -687,7 +696,8 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     // The cover's film on a later visit: its beginning is here, and the line has done for it. Its player gets it at once, from where it came last time. Whatever is
     // looked at before that costs the way to the server and back, a third of a second or more through a proxy (12-24).
     const again = choose && !ahead && !moves && driven === undefined && firstFilm(paths) === paths[0] ? ([0, 1] as Server[]).find((one) => (one ? there : here)(filmAt(paths[0])) === lastTime) : undefined;
-    const server = again ?? driven ?? better(), speed = choose ? share(server) : 0;
+    const found = choose && driven === undefined ? atHand() : undefined;
+    const server = again ?? found?.[1] ?? driven ?? better(), speed = choose ? share(server) : 0;
     leave?.();
     if (comes()) line.forEach((one) => { if (one !== me && one.away() > away() + NEARER) one.part?.(); });
     open = chosen = true;
@@ -696,7 +706,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     // (looksFirst) What is known of the line, or, while another film keeps it busy and it has not shown its pace, what is to be feared.
     const poor = looksFirst && !sendsAtOnce(which) && (visit.rgSlowLine || (pace(which) ? pace(which) < GOOD : visit.rgGood !== which && busy()));
     if (choose) {
-      const itself = filmAt(paths[0]), best = again !== undefined ? itself : poor && heldOf(itself) < itself.bytes ? lightest : speed ? fitting(paths, speed) : heldOf(itself) === itself.bytes ? itself : filmAt(firstFilm(paths));
+      const best = found?.[0] ?? (again !== undefined ? itself : poor && heldOf(itself) < itself.bytes ? lightest : speed ? fitting(paths, speed) : heldOf(itself) === itself.bytes ? itself : filmAt(firstFilm(paths)));
       if (best.path !== film.path) most = 0;
       film = best;
     }
@@ -714,7 +724,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
       rows[which].join(mine);
       line.forEach((one) => { if (one !== me && one.away() < away() + NEARER) one.join?.(); });
     } else {
-      sure = again !== undefined;
+      sure = earlier = again !== undefined || found !== undefined;
       unasked();
       ask();
     }
@@ -827,6 +837,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
       halfway();
       start(keepsWhatCame); // what is here of it is no good at another port
       sure = enough;
+      earlier = false;
       ask();
       look();
     },
@@ -843,7 +854,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
       // The page is only just turning, and the film that is going still comes: whatever is asked for behind that waits for all of it.
       const server = driven ?? better(), late = clogged(server);
       if (!compared() && !server && (late || Math.max(pace(server), shown(server)) < GOOD || !lately(server))) void weigh(film, server); // by the time it has turned, this is known
-      if (late && !goRound(server, aside())) return;
+      if (late && !atHand() && !goRound(server, aside())) return;
     }
     load();
   };
@@ -948,6 +959,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     if (known === undefined) {
       if (judged(DOUBT)) void weigh(film, which);
     } else if (known !== which) {
+      remember(address, false); // it would be here
       driven = undefined;
       chosen = false;
       load(place < 0.1 ? filmAt(firstFilm(paths)) : film); // what the browser said of the line was said of the other server
