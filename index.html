@@ -41,7 +41,7 @@
         first.sent.catch(() => {});
       } catch { /* the page comes first */ } })();
     </script>
-    <script data-app data-path="%PROGRAM%" data-bytes="%PROGRAM_BYTES%" data-packed="%PROGRAM_PACKED%">
+    <script data-app data-path="%PROGRAM%" data-bytes="%PROGRAM_BYTES%" data-packed="%PROGRAM_PACKED%" data-rest="%REST%" data-length="%REST_LENGTH%">
       // Brings the program (src/main.tsx), from whichever server has it here sooner. To some visitors one of them is a
       // hundred times as slow as the other without ever falling silent, so it goes by the pace: this site is asked first,
       // the second server as well once this one has had its chance, and when both have shown what they can do, the one
@@ -55,7 +55,7 @@
       //   rgBoot()    the program that came does not run: the other server's copy
       //   rgAnew()    loads the page anew, unless that has just been done
       (() => {
-        const { path, bytes, packed } = document.currentScript.dataset, size = Number(bytes), servers = ["", "%MEDIA_BACKUP%/a"];
+        const me = document.currentScript, { path, bytes, packed, rest, length } = me.dataset, size = Number(bytes), servers = ["", "%MEDIA_BACKUP%/a"];
         const CHANCE = 600; // ms the first server has for itself, from when the visitor asked for the page
         const NEARLY = 500; // ms: not worth asking anyone else any more
         const LOOK = 400; // ms in which two servers show what they can do side by side
@@ -130,7 +130,7 @@
           if (!a) {
             if (may(first)) ask(first); else if (may(1 - first)) ask(1 - first);
           } else if (!b) {
-            if (!near && !a.server && had > CHANCE / 2) { near = true; document.head.append(Object.assign(document.createElement("link"), { rel: "preconnect", href: "%MEDIA_BACKUP%", crossOrigin: "anonymous" })); }
+            if (!near && !a.server && had > CHANCE / 2) { near = true; me.before(Object.assign(document.createElement("link"), { rel: "preconnect", href: "%MEDIA_BACKUP%", crossOrigin: "anonymous" })); }
             if (may(1 - a.server) && had > CHANCE && left(a) > NEARLY * (a.won ? 4 : 1) && (!a.won || speed(a) < a.won / 2)) ask(1 - a.server);
           } else if (a.from && b.from && now - Math.max(a.from, b.from) > LOOK) {
             const [one, two] = runs.map(left);
@@ -153,7 +153,7 @@
           // It is run out of memory (its errors go by its name) and compiled while the page is still arriving.
           run.address = URL.createObjectURL(new Blob([...run.parts, `\n//# sourceURL=${location.origin}${path}`], { type: "text/javascript" }));
           run.parts = [];
-          document.head.append(Object.assign(document.createElement("link"), { rel: "modulepreload", href: run.address }));
+          me.before(Object.assign(document.createElement("link"), { rel: "modulepreload", href: run.address }));
           if (ready) start();
         };
         const start = () => {
@@ -166,6 +166,51 @@
         };
         window.rgReady = () => { if (!ready) { ready = true; if (program) start(); } };
         window.addEventListener("load", () => window.setTimeout(window.rgReady));
+
+        // The page itself can stop half way like any other file. On some lines one visit in a hundred does: after the first
+        // few packets the connection is dead, and the browser waits another twenty seconds for the rest, its tab turning and
+        // nothing on the screen. All that comes after this script is therefore in a file of its own as well (site-media.ts).
+        // When the page has not grown for a second, that file is asked for: from the second server, then from this one, over
+        // another connection. When it and the program are here, and the page still stands, it takes the place of what has come
+        // of it. window.stop() ends the browser's wait, but also everything else that is being fetched: hence not sooner.
+        let whole = "", last, long; // the last element there is so far, and how long its text is
+        let still = 0; // quarters of a second without any change of these; a page that is busy does not count them
+        const bring = (server) => {
+          if (whole) return;
+          const stop = new AbortController();
+          window.setTimeout(() => stop.abort(), DEAD);
+          fetch(servers[server] + rest, { cache: "reload", credentials: "omit", signal: stop.signal }).then((answer) => answer.text())
+            .then((text) => { if (text.length === Number(length)) whole = text; }).catch(() => {});
+        };
+        const watch = window.setInterval(() => {
+          if (ready || over()) { window.clearInterval(watch); return; }
+          const all = document.getElementsByTagName("*"), end = all[all.length - 1], reach = end.textContent.length;
+          still = end === last && reach === long ? still + 1 : 0;
+          last = end;
+          long = reach;
+          if (still % 40 === 4) {
+            // What else was asked for over that connection comes over another one, too.
+            runs.filter((run) => !run.server && clock() - run.last > 900).forEach((run) => miss(run, 0));
+            bring(1);
+          }
+          if (still % 40 === 8) bring(0);
+          if (still < 4 || !whole || !program) return;
+          window.clearInterval(watch);
+          window.stop();
+          // Chrome says "complete" from then on, the others may leave it at "loading" or "interactive"; and "load" never comes.
+          if (document.readyState !== "complete") Object.defineProperty(document, "readyState", { value: "complete" });
+          while (me.nextSibling) me.nextSibling.remove();
+          document.body?.remove();
+          const range = document.createRange(), body = document.createElement("body");
+          document.documentElement.append(body);
+          whole.split(/<\/head>/).forEach((part, half) => {
+            const place = half ? body : document.head;
+            range.selectNodeContents(place);
+            place.append(range.createContextualFragment(part)); // its scripts run now, in their order
+          });
+          window.rgWhole = true; // for the visit log (boot.ts)
+          window.rgReady();
+        }, 250);
         window.rgBoot = () => {
           if (!program) return;
           first = 1 - program.server;
@@ -242,7 +287,7 @@
       (() => {
         const sheet = document.getElementById("fonts"), inter = [...sheet.sheet.cssRules].find((rule) => /Inter/.test(rule.cssText));
         sheet.media = "not all";
-        if (/Mac OS X|iPhone|iPad/.test(navigator.userAgent)) return;
+        if (window.rgFont || /Mac OS X|iPhone|iPad/.test(navigator.userAgent)) return;
         const stop = new AbortController(), parts = [];
         const bring = async (server, signal) => {
           const { ok, body } = await fetch(server ? "%MEDIA_BACKUP%/%FONT_VERSION%/fonts/inter-latin.woff2" : "/fonts/inter-latin.woff2?v=%FONT_VERSION%", { cache: "force-cache", signal });
@@ -302,17 +347,14 @@
         scrollTo(0, 0);
         document.dispatchEvent(new CustomEvent("rg-view-change", { detail: "content" }));
       }
-      addEventListener("error", function (event) {
+      if (!("rgCut" in window)) addEventListener("error", function (event) {
         if (!/\/assets\/|^blob:/.test(event.filename) || /has its program/.test(event.message) || document.getElementById("root").firstChild) return;
         // It was cut short on its way: the other server's copy, once.
         if (/SyntaxError/.test(event.message) && !window.rgCut && window.rgBoot) { window.rgCut = true; rgBoot(); }
         else rgPlain();
       });
+      window.rgCut = window.rgCut || false; // it listens: should this script run again (data-app), it does not listen twice
     </script>
-    <!-- The browser's tab goes on turning until the page has "loaded", and a program or a film that sets off before then keeps
-         it waiting. Both hold on until it has, which is right after the last line here, or for a moment at the most. -->
-    <script>window.rgReady && setTimeout(rgReady, 300);</script>
-    <script data-cover></script>
     <noscript id="plain"><style>#home { display: none; }</style><main class="plain-page">
 %PLAIN_PAGE%
 </main></noscript>
@@ -322,6 +364,10 @@
       try { if (!CSS.supports("aspect-ratio", "1")) rgPlain(); else Function("a ??= b?.c"); } catch (error) { if (error instanceof SyntaxError || !window.CSS) rgPlain(); }
     </script>
     <noscript><img src="https://stats.renjun.one/line.png" alt="" width="1" height="1" referrerpolicy="no-referrer-when-downgrade" /></noscript>
+    <!-- The browser's tab goes on turning until the page has "loaded", and a program or a film that sets off before then keeps
+         it waiting. Both hold on until it has, which is right after the last line here, or for a moment at the most. The program
+         needs the cover's player, so the two are one script: it is here as a whole or not at all. -->
+    <script data-cover>window.rgReady && setTimeout(rgReady, 300);</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

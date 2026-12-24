@@ -221,7 +221,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
   };
   const me: Need = {
     away, needy: () => near() && needy(), come: (server) => (open && !moving && server === which ? (measure(), got - base) : 0),
-    early: () => open && !near() && video.networkState === video.NETWORK_LOADING && performance.now() - grewAt < SILENT,
+    early: () => open && !near() && video.networkState !== video.NETWORK_IDLE && performance.now() - grewAt < SILENT,
   };
   line.add(me);
   /** How many bytes have come from the film's server by now, whatever they belong to. */

@@ -79,6 +79,11 @@ arrive or cannot run (browsers from before 2021 get it at once). A part that bre
 and is reported with the visit (`src/lib/trouble.ts`). Printing has a sheet of its own
 (`src/styles/print.css`).
 
+The page itself can stop half way, too, when its connection dies. All of it that comes after the
+script that fetches the program is therefore also a file (`assets/rest-….txt`, written by
+`scripts/site-media.ts`), and a page that has not grown for a second is completed from there
+(`data-app` in `index.html`).
+
 Browsers from early 2022 on are supported (`build.target` in `vite.config.ts`). Newer CSS
 needs something to fall back on: a value with `var()` in it that a browser does not know takes
 the whole declaration with it. The two `@font-face` rules stay in their own `<style>` in

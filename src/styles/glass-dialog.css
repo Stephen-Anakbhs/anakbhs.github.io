@@ -200,8 +200,8 @@
   aspect-ratio: 16 / 9;
   -webkit-mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent), linear-gradient(transparent, #000 5%, #000 90%, transparent);
   mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent), linear-gradient(transparent, #000 5%, #000 90%, transparent);
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
+  -webkit-mask-composite: source-in, source-over;
+  mask-composite: intersect, add; /* Safari 15 puts the last layer together with nothing, too, and shows nothing */
 }
 .project-detail-media[data-kind="image"] { margin: 32px 0 0; }
 .project-detail-image { display: block; width: 100%; height: auto; max-height: 56vh; max-height: 56dvh; margin: 0 auto; object-fit: contain; border-radius: 12px; }

@@ -5,8 +5,10 @@
 //   - The small icons travel inside the page's script.
 //   - index.html carries the page's styles, the cover's player (src/cover/start.ts) and the whole page as plain
 //     text (plain-page.ts) itself, and knows where the second server is and what of the program there has to be.
+//     All of it that comes after the script that fetches the program is also a file of its own (assets/rest-….txt),
+//     should the page's connection die before it is here.
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { join } from "node:path";
 import { BlobSource, EncodedPacketSink, Input, MP4, WEBM } from "mediabunny";
@@ -23,6 +25,8 @@ const MODULE = "virtual:site-media";
 const LIST = "src/content/media.json";
 const COVER = "/src/cover/inline.ts";
 const POSTER = "/media/hero-video-poster.webp";
+/** The last thing in the page: opens a template around the frame that follows, where scripts inside the page may run. */
+const PUT_AWAY = `<script>window.rgProgram&&document.write("<template>")</script>`;
 
 type Listed = { w: number; h: number; from?: string; avif?: 1; mini?: string; still?: string; animated?: 1 };
 
@@ -110,9 +114,17 @@ export function siteMedia(): Plugin[] {
   let program = { name: "", bytes: 0 };
   const page: Plugin = {
     name: "site-page",
-    // A wrong size would have every visitor's copy taken for a cut-off one.
+    // The finished files: only now is every address in them.
     writeBundle({ dir }) {
-      if (program.name && statSync(join(dir!, program.name)).size !== program.bytes) this.error(`${program.name} is not the ${program.bytes} bytes index.html expects`);
+      if (!program.name) return;
+      // A wrong size would have every visitor's copy taken for a cut-off one.
+      if (statSync(join(dir!, program.name)).size !== program.bytes) this.error(`${program.name} is not the ${program.bytes} bytes index.html expects`);
+      const file = join(dir!, "index.html"), html = readFileSync(file, "utf8");
+      const rest = html.slice(html.indexOf("</script>", html.indexOf("<script data-app")) + 9, html.indexOf(PUT_AWAY)).trim();
+      if (rest.split("</head>").length !== 2 || !rest.endsWith("</script>")) this.error("index.html cannot be taken apart after the script that fetches the program (data-app)");
+      const path = `assets/rest-${createHash("sha256").update(rest).digest("hex").slice(0, 10)}.txt`;
+      writeFileSync(join(dir!, path), rest);
+      writeFileSync(file, html.replace("%REST%", `/${path}`).replace("%REST_LENGTH%", String(rest.length)));
     },
     transformIndexHtml: {
       order: "post",
@@ -125,7 +137,8 @@ export function siteMedia(): Plugin[] {
           .replaceAll("%MEDIA_BACKUP%", () => BACKUP).replaceAll("%FONT_VERSION%", () => stamp("/fonts/inter-latin.woff2")[0])
           .replaceAll("%COVER_STAND_IN%", () => listed()[POSTER]?.mini ?? "").replaceAll("%COVER_POSTER_VERSION%", () => stamp(POSTER)[0])
           .replaceAll("%COVER_TITLE%", () => title).replaceAll("%COVER_PREFIX%", () => prefix).replaceAll("%COVER_WORD%", () => word);
-        if (inPlace) return whole.replace("<script data-cover></script>", () => `<script type="module" src="${COVER}"></script>`);
+        const cover = /<script data-cover>(.*?)<\/script>/;
+        if (inPlace) return whole.replace(cover, () => `<script type="module" src="${COVER}"></script>`);
         const player = await coverScript();
         const [tag = "", path = ""] = /<script type="module" crossorigin src="(\/assets\/[^"]+)"><\/script>\s*/.exec(whole) ?? [];
         const chunk = bundle[path.slice(1)];
@@ -133,7 +146,7 @@ export function siteMedia(): Plugin[] {
         const code = Buffer.from(chunk.code);
         program = { name: chunk.fileName, bytes: code.length };
         return whole
-          .replace("<script data-cover></script>", () => `<script>${player}</script>`)
+          .replace(cover, (_, first: string) => `<script>${first}\n${player}</script>`)
           // The styles come with the page: one request less before anything can be drawn, and one less that can fail.
           .replace(/<link rel="stylesheet"[^>]*href="\/(assets\/[^"]+\.css)"[^>]*>/g, (link, name: string) => {
             const sheet = bundle[name];
@@ -144,7 +157,7 @@ export function siteMedia(): Plugin[] {
           // script tag in its place would be looked ahead for: Firefox fetches those, put away or not, and waits for them.
           .replace(tag, "")
           .replaceAll("%PROGRAM%", path).replace("%PROGRAM_BYTES%", String(code.length)).replace("%PROGRAM_PACKED%", String(gzipSync(code).length))
-          .replace("</body>", () => `<script>window.rgProgram&&document.write("<template>")</script><iframe hidden srcdoc="<script type=module src=${path}></script>"></iframe></template>\n</body>`);
+          .replace("</body>", () => `${PUT_AWAY}<iframe hidden srcdoc="<script type=module src=${path}></script>"></iframe></template>\n</body>`);
       },
     },
   };

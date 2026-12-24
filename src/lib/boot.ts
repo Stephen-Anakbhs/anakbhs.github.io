@@ -3,7 +3,7 @@
 import { backup } from "virtual:site-media";
 import { report } from "./trouble";
 
-const page = window as Window & { rgApp?: true; /** Set by index.html. */ rgServer?: 0 | 1; rgPace?: (number | undefined)[] };
+const page = window as Window & { rgApp?: true; /** Set by index.html. */ rgServer?: 0 | 1; rgPace?: (number | undefined)[]; rgWhole?: true };
 if (location.href === "about:srcdoc") { // the frame at the end of index.html, where scripts inside the page are forbidden: it goes into the page from there
   parent.document.head.append(Object.assign(parent.document.createElement("script"), { type: "module", src: import.meta.url }));
   frameElement!.remove();
@@ -16,5 +16,6 @@ document.getElementById("boot-note")?.parentElement!.remove();
 if (page.rgServer || import.meta.url.startsWith(backup)) {
   report("the page's program", `came from the second server${page.rgPace?.length ? `; KB a second here and there: ${[0, 1].map((server) => page.rgPace![server] ?? "?").join(", ")}` : ""}`);
 }
+if (page.rgWhole) report("the page", "its connection died half way; the rest came over another one");
 
 export {};

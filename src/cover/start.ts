@@ -282,8 +282,9 @@ export function startCover() {
   open();
   const setOff = () => { if (!loaded) { loaded = true; player?.refresh(); } };
   window.setTimeout(setOff, 300);
-  window.addEventListener("load", () => {
+  const onLoad = () => {
     window.setTimeout(setOff);
     window.setTimeout(fetchPoster, 4000); // for whoever came in elsewhere, once the rest is here
-  });
+  };
+  if (document.readyState === "complete") onLoad(); else window.addEventListener("load", onLoad);
 }
