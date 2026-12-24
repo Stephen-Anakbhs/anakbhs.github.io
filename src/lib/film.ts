@@ -558,6 +558,9 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     if (!open) return true;
     if (video.networkState === video.NETWORK_IDLE) return false;
     if (measure() - Math.max(grewAt, heardAt()) > 2000 || (setsOff() && !visit.rgSlowLine)) return false; // nothing comes: it is not the film that fills the line
+    // On a slow line, whatever is asked for before the cover's player has asked for the rest also comes before that: over HTTP/2 a server sends one file after the
+    // other. It could spare the pictures two thirds of the line, but not a second and a half in front of its next bytes.
+    if (!ahead && visit.rgSlowLine && place < 0.1 && (beginning || !began)) return true;
     // The cover's has only just got its beginning, and with that the line has shown its pace. Whatever comes beside it takes the other connection, if there is
     // one, and with that no more than half of the line.
     const has = Math.max(got, kept), known = !ahead && !beginning && lately(which) ? Math.max(pace(which), shown(which)) : 0;
