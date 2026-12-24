@@ -9,27 +9,26 @@ permissions:
   contents: read
 
 jobs:
-  # Two states of the fifth version by turns, on narrow lines behind a proxy with deep buffers. Linux only.
-  road:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+  # The site as it is, on two iPhones: connections to the second server that die, with the program's request too, and every part with real touches.
+  ios:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 2
       matrix:
         include:
-          - { name: good-straight, engine: chromium, rate: 12000, way: straight, rounds: 2, far: 30, builds: "live47" }
-          - { name: good-papers, engine: chromium, rate: 12000, way: papers, rounds: 1, far: 30, builds: "live47" }
-          - { name: good-firefox, engine: firefox, rate: 12000, way: straight, rounds: 1, far: 30, builds: "live47" }
+          - { name: cable-ios18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: cable, only: "cable-1,cable-twice-1,cable-0,program-dies-1,program-dies-2,program-dies-3" }
+          - { name: walk-ios26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: fourth, only: "walk,second,second-650" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/road.sh "${{ matrix.engine }}" "${{ matrix.rate }}" "${{ matrix.way }}" "${{ matrix.rounds }}" ${{ matrix.builds }}
-        timeout-minutes: 35
+      - run: bash probe/run-ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "${{ matrix.part }}" "${{ matrix.only }}"
+        timeout-minutes: 55
         env:
-          FAR: ${{ matrix.far }}
+          BUILD: live47
       - uses: actions/upload-artifact@v4
         if: always()
         with:

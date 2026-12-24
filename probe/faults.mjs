@@ -25,6 +25,8 @@ const OTHER = /(?:\$\{([\w$]+)\}|https:\/\/renjun-media\.pages\.dev)\$\{([\w$]+&
 // Since 12-24 (4-own-lines) films that stand side by side have ports of their own there, out of a list of them. `other` is then the first of
 // them, and the rest are wherever there is room.
 const ROADS = /(?:\$\{([\w$]+)\}|https:\/\/renjun-media\.pages\.dev)\$\{([\w$]+\[2\*([\w$]+)\+Number\([\w$]+\(\3\)\)\])\}/g;
+// And since the fifth version one list for the whole page, of which two are in use at a time: `${host}${doors[+!!aside()]}`.
+const DOORS = /\$\{([\w$]+)\}\$\{([\w$]+\[\+!![\w$]+\(\)\])\}/g;
 const PORTS = [":8443", ":2053", ":2083", ":2087", ":2096"];
 
 export async function serve({ dist, main = 4394, backup = 4395, other = 0, latency = 0, h2 = false, relay = false, realBackup = false, page = (html) => html }) {
@@ -88,8 +90,11 @@ export async function serve({ dist, main = 4394, backup = 4395, other = 0, laten
       const local = (what) => {
         const made = what.replace(OTHER, (_, usual, when) => `\${${when}?\`${scheme}://127.0.0.1:${other || `${backup}/@8443`}\`:${usual ?? "`https://renjun-media.pages.dev`"}}`);
         const roads = made.replace(ROADS, (_, usual, which) => `\${${JSON.stringify(Object.fromEntries(PORTS.map((port) => [port, `${scheme}://127.0.0.1:${others[port] ?? `${backup}/@${port.slice(1)}`}`])))}[${which}]??${usual ?? "`https://renjun-media.pages.dev`"}}`);
-        if (roads === made && made.includes(":8443`")) throw new Error("the other port is written in a way this server does not know");
-        return roads.replaceAll("https://renjun-media.pages.dev", `${scheme}://127.0.0.1:${backup}`);
+        const here = JSON.stringify(Object.fromEntries(PORTS.map((port) => [port, `${scheme}://127.0.0.1:${others[port] ?? `${backup}/@${port.slice(1)}`}`])));
+        const doors = roads.replace(DOORS, (_, usual, which) => `\${${here}[${which}]??${usual}}`)
+          .replaceAll("https://renjun-media.pages.dev${port}", `\${port ? ${here}[port] : "https://renjun-media.pages.dev"}`); // the page's own loader
+        if (doors === made && made.includes(":8443`")) throw new Error("the other port is written in a way this server does not know");
+        return doors.replaceAll("https://renjun-media.pages.dev", `${scheme}://127.0.0.1:${backup}`);
       };
       if (!realBackup && /\.(html|js)$|[\\/]rest-\w+\.txt$/.test(file)) body = Buffer.from(local(body.toString("utf8")));
       if (/\.html$/.test(file)) {

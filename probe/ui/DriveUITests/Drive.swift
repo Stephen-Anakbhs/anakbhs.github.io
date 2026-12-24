@@ -150,6 +150,7 @@ final class Drive: XCTestCase {
         let after = UInt32(one.name.split(separator: "-").last ?? "0") ?? 0
         if after > 0 { sleep(after) }
         get("/deaden?\(one.name)")
+        if one.name.contains("twice") { for _ in 0..<3 { run(films, wait: 2) }; get("/deaden?\(one.name)") }
         for _ in 0..<(one.name.contains("live") ? 20 : 10) { run(films, wait: 2) }
         shot("\(one.name)-film-0")
         for index in 1..<3 {
@@ -232,6 +233,10 @@ final class Drive: XCTestCase {
             open(cases[0].url); sleep(12); safari.activate(); sleep(2)
             open(cases[0].url + "?scene=glacier#projects"); sleep(45); run("location.hash = '#publications'", wait: 8) // see above
             for one in cases where one.name.hasPrefix("cable") { cable(one) }
+            for one in cases where one.name.hasPrefix("program-dies") {
+                note("CASE \(one.name)"); open(one.url); sleep(16)
+                run("'PROGRAM server ' + window.rgServer + ' aside ' + Boolean(window.rgAside) + ' app ' + Boolean(window.rgApp)", wait: 1); shot(one.name)
+            }
             get("/requests"); note("end"); return
         }
         if part == "pinch" {

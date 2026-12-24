@@ -53,6 +53,10 @@ export const cases = {
   // The connection to the second server dies so many seconds after Projects has been opened: it stays open, but nothing passes any more, and new
   // ones work. Over HTTP/2, as with the real one; as it is live, and as it will be.
   ...Object.fromEntries(["live-1", "1", "live-4", "4", "live-0", "0"].map((what) => [`cable-${what}`, { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], h2: true, relay: true, dist: /live/.test(what) ? "dist-live" : undefined, film: true, program: true }])),
+  // The same, and the next connection dies as well a few seconds later.
+  "cable-twice-1": { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], h2: true, relay: true, film: true, program: true },
+  // The first connection to the second server dies with the request for the program.
+  ...Object.fromEntries([1, 2, 3].map((round) => [`program-dies-${round}`, { path: "/?scene=glacier", ms: 16000, rates: [25, 2000], h2: true, relay: true, dies: true, film: true, program: true }])),
   // The page itself stops half way, its connection open and dead; everything else is well. So many bytes of it, packed.
   "dies-14": { path: "/?scene=glacier", ms: 12000, faults: [{ match: /^\/$/, on: "main", kind: "stall", after: 14000, times: 1 }], film: true, program: true },
   "dies-24": { path: "/?scene=glacier", ms: 12000, faults: [{ match: /^\/$/, on: "main", kind: "stall", after: 24000, times: 1 }], film: true, program: true },
@@ -70,6 +74,7 @@ for (const [name, plan] of chosen) {
   if (plan.rates) net.limit(...plan.rates);
   if (plan.turn) net.inTurn();
   if (plan.faults) net.faults.push(...plan.faults);
+  if (plan.dies) net.faults.push({ match: PROGRAM, on: "backup", kind: "hang", times: 1, when: () => { setImmediate(() => write(`DEADEN ${name}: ${net.deaden("backup")} connections`)); return true; } });
   nets[name] = net;
   plan.port = port;
   port += 3; // the third: the second server's other port, where it is wanted
