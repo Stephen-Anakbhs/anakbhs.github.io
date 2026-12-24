@@ -52,9 +52,12 @@ export const cases = {
   "busy-b": { path: "/?scene=glacier", ms: 12000, rates: [25, 1000], turn: true, film: true, program: true },
   // The connection to the second server dies so many seconds after Projects has been opened: it stays open, but nothing passes any more, and new
   // ones work. Over HTTP/2, as with the real one; as it is live, and as it will be.
-  ...Object.fromEntries(["live-1", "1", "live-4", "4", "live-0", "0"].map((what) => [`cable-${what}`, { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], h2: true, relay: true, dist: /live/.test(what) ? "dist-live" : undefined, film: true, program: true }])),
+  ...Object.fromEntries(["live-1", "1", "live-4", "4", "live-0", "0", "b-1", "b-0"].map((what) => [`cable-${what}`, { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], h2: true, relay: true, dist: /live/.test(what) ? "dist-live" : undefined, film: true, program: true }])),
   // The same, and the next connection dies as well a few seconds later.
   "cable-twice-1": { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], h2: true, relay: true, film: true, program: true },
+  "cable-twice-b-1": { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], h2: true, relay: true, film: true, program: true },
+  // Behind a proxy with deep buffers, as an iPhone with Shadowrocket is: what has been asked for comes, wanted or not, one file after the other.
+  ...Object.fromEntries([650, 1000, 2000].map((deep) => [`deep-${deep}`, { path: "/?scene=glacier", ms: 12000, rates: [25, 20000], turn: true, h2: true, relay: true, deep, film: true, program: true }])),
   // The first connection to the second server dies with the request for the program.
   ...Object.fromEntries([1, 2, 3].map((round) => [`program-dies-${round}`, { path: "/?scene=glacier", ms: 16000, rates: [25, 2000], h2: true, relay: true, dies: true, film: true, program: true }])),
   // The page itself stops half way, its connection open and dead; everything else is well. So many bytes of it, packed.
@@ -69,7 +72,7 @@ const nets = {};
 let port = 4200;
 const beacon = '<script src="http://127.0.0.1:8123/beacon.js"></script>', safely = (text) => text.replaceAll("http://127.0.0.1:8123", "https://127.0.0.1:8124"); // a safe page may not talk to an unsafe server
 for (const [name, plan] of chosen) {
-  const net = await serve({ dist: plan.dist ?? dist, main: port, backup: port + 1, other: plan.relay ? port + 2 : 0, realBackup: plan.real, h2: plan.h2, relay: plan.relay, page: (html) => html.replace("<head>", `<head>${plan.h2 ? safely(beacon) : beacon}`) });
+  const net = await serve({ dist: plan.dist ?? dist, main: port, backup: port + 1, other: plan.relay ? port + 2 : 0, realBackup: plan.real, h2: plan.h2, relay: plan.relay, deep: plan.deep, far: plan.deep ? 150 : 0, page: (html) => html.replace("<head>", `<head>${plan.h2 ? safely(beacon) : beacon}`) });
   if (plan.rate) net.limit(plan.rate);
   if (plan.rates) net.limit(...plan.rates);
   if (plan.turn) net.inTurn();
@@ -111,6 +114,7 @@ if (existsSync("probe/films")) {
   }
 }
 const started = Date.now(), log = `${out}/log.txt`, cmd = { id: 0 };
+let said = 0, steady = 0; // when the page last said how it is, and since when it has done so without a break
 const write = (text) => appendFileSync(log, `${((Date.now() - started) / 1000).toFixed(1)} ${text}\n`);
 // More builds, given by their folders in EXTRA, on ports 4700, 4702, …
 const extra = [];
@@ -124,9 +128,10 @@ const own = (request, response) => {
   const head = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "cache-control": "no-store" };
   const answer = (body = "", type = "text/plain") => { response.writeHead(body ? 200 : 204, { ...head, "content-type": type }); response.end(body || undefined); };
   if (request.method === "OPTIONS") return answer();
-  if (path === "/log") { write(rest.replace(/^@(\d+) /, (all, at) => `[${names[at] ?? at}] `)); return answer(); }
+  if (path === "/log") { if (/^@\d+ STATE/.test(rest)) { const now = Date.now(); if (now - said > 2500) steady = now; said = now; } write(rest.replace(/^@(\d+) /, (all, at) => `[${names[at] ?? at}] `)); return answer(); }
   if (path === "/go") { cmd.id += 1; cmd.url = rest; delete cmd.js; write(`GO ${rest}`); return answer(); }
   if (path === "/run") { cmd.id += 1; cmd.js = rest; delete cmd.url; write(`RUN ${rest}`); return answer(); }
+  if (path === "/steady") return answer(Date.now() - said < 2500 ? String(Math.round((said - steady) / 1000)) : "0"); // for how many seconds the page has not stood still
   if (path === "/cmd") return answer(JSON.stringify(cmd), "application/json");
   if (path === "/cases") return answer(JSON.stringify(chosen.map(([name, plan]) => ({ name, url: `http${plan.h2 ? "s" : ""}://127.0.0.1:${plan.port}${plan.path}`, ms: plan.ms }))), "application/json");
   if (path === "/beacon.js") { const script = readFileSync(new URL("./beacon.js", import.meta.url), "utf8"); return answer(request.socket.encrypted ? safely(script) : script, "application/javascript"); }

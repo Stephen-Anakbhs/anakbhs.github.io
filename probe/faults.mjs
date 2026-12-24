@@ -7,6 +7,8 @@
 //        wall (drops the line wherever `at` bytes of the file are reached: nobody ever gets past them) · late (answers after `ms`) · short (six tenths of it, ending as if it were whole) · updated (a whole file, but another one than the page expects) · status (answers `status`) · html (200 with a web page) · wrong (right length, other bytes) · headers (all well, with these `headers` as well)
 // relay: true puts a cable before each server that can go dead (net.deaden("main" | "backup")): what is open stays open, nothing passes any more,
 //   in neither direction, not even the browser's own question whether anyone is there; what is opened after that works
+// deep: so many KB a second, with relay: the cable to the backup host is a proxy with deep buffers: it takes in what the host sends as fast as that comes,
+//   and hands all of it on at this pace, wanted or not, `far` ms later (its own limit is to be a high one)
 // net.limit(kilobytes a second, main and backup share it) or net.limit(main's, backup's); net.log: every request
 import { createServer } from "node:http";
 import { createSecureServer } from "node:http2";
@@ -29,7 +31,7 @@ const ROADS = /(?:\$\{([\w$]+)\}|https:\/\/renjun-media\.pages\.dev)\$\{([\w$]+\
 const DOORS = /\$\{([\w$]+)\}\$\{([\w$]+\[\+!![\w$]+\(\)\])\}/g;
 const PORTS = [":8443", ":2053", ":2083", ":2087", ":2096"];
 
-export async function serve({ dist, main = 4394, backup = 4395, other = 0, latency = 0, h2 = false, relay = false, realBackup = false, page = (html) => html }) {
+export async function serve({ dist, main = 4394, backup = 4395, other = 0, latency = 0, h2 = false, relay = false, deep = 0, far: farAway = 0, realBackup = false, page = (html) => html }) {
   const scheme = h2 ? "https" : "http";
   const faults = [];
   const log = [];
@@ -176,13 +178,28 @@ export async function serve({ dist, main = 4394, backup = 4395, other = 0, laten
     for (const port of further) { const one = await open("backup", 0); others[port] = one.address().port; servers.push(one); }
   }
   const cables = new Set();
+  let share = 0, poured = performance.now(), whose = 0;
+  const pump = deep && setInterval(() => {
+    const now = performance.now();
+    share = Math.min(deep * 60, share + deep * (now - poured));
+    poured = now;
+    let ready = [...cables].filter((one) => !one.dead && one.parts[0]?.at <= now);
+    while (share > 0 && ready.length) {
+      const one = ready[whose = (whose + 1) % ready.length], part = one.parts[0], piece = part.bytes.subarray(0, 1440);
+      if (piece.length === part.bytes.length) one.parts.shift(); else part.bytes = part.bytes.subarray(1440);
+      share -= piece.length;
+      if (!one.near.destroyed) one.near.write(piece);
+      if (!(one.parts[0]?.at <= now)) ready = ready.filter((other) => other !== one);
+    }
+  }, 5);
   if (relay) for (const [name, port, as] of [["main", main], ["backup", backup], ...(other ? [["backup", other], ...further.map((as) => ["backup", 0, as])] : [])]) {
     const behind = servers[name === "main" ? 0 : 1].address().port;
     const cable = createCable((near) => {
-      const far = connect(behind, "127.0.0.1"), one = { name, dead: false, near, far };
+      const far = connect(behind, "127.0.0.1"), one = { name, dead: false, near, far, parts: [] };
       cables.add(one);
       near.on("data", (bytes) => { if (!one.dead) far.write(bytes); });
-      far.on("data", (bytes) => { if (!one.dead && !near.write(bytes)) { far.pause(); near.once("drain", () => far.resume()); } });
+      if (deep && name === "backup") far.on("data", (bytes) => { one.parts.push({ at: performance.now() + farAway, bytes }); });
+      else far.on("data", (bytes) => { if (!one.dead && !near.write(bytes)) { far.pause(); near.once("drain", () => far.resume()); } });
       const gone = () => { if (!one.dead) { near.destroy(); far.destroy(); } cables.delete(one); };
       near.on("close", () => { far.destroy(); cables.delete(one); }); far.on("close", gone); near.on("error", () => {}); far.on("error", () => {});
     });
@@ -205,7 +222,7 @@ export async function serve({ dist, main = 4394, backup = 4395, other = 0, laten
     /** The connections of theirs that are dead, by the port the requests in the log came from (line). */
     dead: () => [...cables].filter((one) => one.dead).map((one) => one.far.localPort),
     clear() { faults.length = 0; log.length = 0; },
-    async close() { clearInterval(refill); for (const session of sessions) session.destroy(); for (const s of servers) { s.closeAllConnections?.(); await Promise.race([new Promise((r) => s.close(r)), new Promise((r) => setTimeout(r, 1500))]); } },
+    async close() { clearInterval(refill); clearInterval(pump); for (const session of sessions) session.destroy(); for (const s of servers) { s.closeAllConnections?.(); await Promise.race([new Promise((r) => s.close(r)), new Promise((r) => setTimeout(r, 1500))]); } },
   };
 }
 

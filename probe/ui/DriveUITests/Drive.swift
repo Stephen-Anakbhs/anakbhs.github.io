@@ -141,6 +141,28 @@ final class Drive: XCTestCase {
         }
     }
 
+    /// A new simulator stands still for up to a minute and a half when a page first draws through WebGL: not in one of the cases.
+    func settle(_ name: String) {
+        for _ in 0..<40 { if let said = get("/steady"), let seconds = Int(String(decoding: said, as: UTF8.self)), seconds >= 12 { note("steady before \(name)"); return }; sleep(5) }
+        note("NOT steady before \(name)")
+    }
+
+    /// Behind a proxy with deep buffers (net.mjs, deep-…): the cover is left soon, when does each film move?
+    func deep(_ one: Case) {
+        let films = "'FILMS aside ' + Boolean(window.rgAside) + ' ' + [...document.querySelectorAll('.showcase-card .transparent-video')].map((e) => { const v = e.querySelector('video'); return (v.currentSrc.match(/:([0-9]+)[/]/) || [])[1] + ' ' + v.currentSrc.split('/').pop().replace('-film-card', '').slice(0, 14) + ' playing ' + e.dataset.playing + ' t ' + v.currentTime.toFixed(1) + ' r' + v.readyState; }).join(' | ')"
+        note("CASE \(one.name)")
+        open(one.url); sleep(9); shot("\(one.name)-1-cover")
+        run("location.hash = '#projects'", wait: 1)
+        for index in 0..<3 {
+            for _ in 0..<7 { run(films, wait: 1) }
+            shot("\(one.name)-2-film-\(index)")
+            if index < 2 { run("document.querySelectorAll('.showcase-card .transparent-video')[\(index + 1)].scrollIntoView({ block: 'center', behavior: 'instant' })", wait: 1) }
+        }
+        run(films, wait: 1)
+        run("location.hash = '#publications'", wait: 8); shot("\(one.name)-3-publications")
+        run("location.hash = '#home'", wait: 6); shot("\(one.name)-4-cover-again")
+    }
+
     /// The connection to the second server dies under the films (net.mjs, cable-…). Do they come, or come back, and on which connection?
     func cable(_ one: Case) {
         let films = "'FILMS aside ' + Boolean(window.rgAside) + ' server ' + window.rgServer + ' better ' + window.rgBetter + ' ' + [...document.querySelectorAll('.showcase-card .transparent-video')].map((e) => { const v = e.querySelector('video'); return (v.currentSrc.match(/:([0-9]+)[/]/) || [])[1] + ' ' + v.crossOrigin + ' ' + v.currentSrc.split('/').pop().slice(0, 10) + ' playing ' + e.dataset.playing + ' t ' + v.currentTime.toFixed(1) + ' r' + v.readyState; }).join(' | ')"
@@ -231,8 +253,10 @@ final class Drive: XCTestCase {
         if part == "cable" {
             guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data) else { note("no cases"); return }
             open(cases[0].url); sleep(12); safari.activate(); sleep(2)
-            open(cases[0].url + "?scene=glacier#projects"); sleep(45); run("location.hash = '#publications'", wait: 8) // see above
-            for one in cases where one.name.hasPrefix("cable") { cable(one) }
+            open(cases[0].url + "?scene=glacier#projects"); sleep(45); settle("the first case"); run("location.hash = '#publications'", wait: 8); settle("the first case")
+            run("location.hash = '#projects'", wait: 8); settle("the first case")
+            for one in cases where one.name.hasPrefix("deep") { deep(one); settle("the next") }
+            for one in cases where one.name.hasPrefix("cable") { cable(one); settle("the next") }
             for one in cases where one.name.hasPrefix("program-dies") {
                 note("CASE \(one.name)"); open(one.url); sleep(16)
                 run("'PROGRAM server ' + window.rgServer + ' aside ' + Boolean(window.rgAside) + ' app ' + Boolean(window.rgApp)", wait: 1); shot(one.name)
