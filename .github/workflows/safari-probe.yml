@@ -9,45 +9,24 @@ permissions:
   contents: read
 
 jobs:
-  # The whole site with its real second server over narrow lines, and over good ones that are far away. f25 is what is live; u27 the fourth
-  # version, the films of a row sharing one HTTP/2 connection evenly by Cloudflare's own word for it (cf-priority); o27 with a port for each of them.
-  line:
-    name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
+  # The fifth version on two iPhones: the second server on a good line and on a narrow one, then every part of the site with real touches.
+  ios:
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
-          - { name: order-h2, way: order, engine: chromium, rates: "650,1000", times: 2, builds: "range-six range-urg", stay: 20 }
-          - { name: order-fox, way: order, engine: firefox, rates: "650", times: 2, builds: "range-six range-urg", stay: 20 }
-          - { name: h2-papers, way: papers, engine: chromium, rates: "650,1000", times: 3, builds: "u27 o27", h3: "no" }
-          - { name: h2-straight, way: straight, engine: chromium, rates: "650,1000", times: 3, builds: "f25 u27 o27", h3: "no" }
-          - { name: far-h2-straight, way: straight, engine: chromium, rates: "3000", held: 300, delay: 190, times: 3, builds: "f25 u27 o27", h3: "no", stay: 14 }
-          - { name: far-h2-direct, way: direct, engine: chromium, rates: "3000", held: 300, delay: 190, times: 3, builds: "f25 u27", h3: "no", stay: 14 }
-          - { name: fox-straight, way: straight, engine: firefox, rates: "650,1000", times: 3, builds: "u27" }
-          - { name: fox-papers, way: papers, engine: firefox, rates: "650,1000", times: 3, builds: "u27" }
-          - { name: far-fox-straight, way: straight, engine: firefox, rates: "3000", held: 300, delay: 190, times: 3, builds: "f25 u27", stay: 14 }
-          - { name: h3-papers, way: papers, engine: chromium, rates: "650", times: 2, builds: "u27", h3: "range-urg.renjun-media.pages.dev:443" }
-          - { name: again-h2, way: straight, engine: chromium, rates: "1000", times: 2, builds: "u27", h3: "no", again: "1" }
+          - { name: ios18-se, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: fourth, only: "walk,second,second-650" }
+          - { name: ios26-iphone17pro, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: fourth, only: "walk,second,second-650" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/real_net.sh ${{ matrix.way }} ${{ matrix.rates }} ${{ matrix.held || 100 }} ${{ matrix.engine }} ${{ matrix.times }} ${{ matrix.builds }}
-        timeout-minutes: 50
-        env:
-          MEDIA_BACKUP: https://range-six.renjun-media.pages.dev
-          FILES: "1"
-          SHOTS: "1"
-          H3: ${{ matrix.h3 }}
-          FOX2: ${{ matrix.fox2 }}
-          DELAY: ${{ matrix.delay }}
-          CLOSED: ${{ matrix.closed }}
-          CABLE: ${{ matrix.cable }}
-          AGAIN: ${{ matrix.again }}
-          STAY: ${{ matrix.stay || 24 }}
+      - run: bash probe/run-ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "${{ matrix.part }}" "${{ matrix.only }}"
+        timeout-minutes: 55
       - uses: actions/upload-artifact@v4
         if: always()
         with:

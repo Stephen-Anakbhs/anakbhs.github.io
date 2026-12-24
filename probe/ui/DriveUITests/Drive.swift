@@ -163,7 +163,7 @@ final class Drive: XCTestCase {
     func second(_ page: String, _ kind: String = "") {
         let films = "'FILMS server ' + window.rgServer + ' better ' + window.rgBetter + ' ' + [...document.querySelectorAll('.showcase-card .transparent-video, dialog[open] .transparent-video')].map((e) => { const v = e.querySelector('video'); return (v.currentSrc.match(/:([0-9]+)[/]/) || v.currentSrc.match(/^https:[/][/]([^.]+)/) || [])[1] + ' ' + v.currentSrc.split('/').pop().replace('-film-card', '').split('?')[0] + ' playing ' + e.dataset.playing + ' t ' + v.currentTime.toFixed(1) + ' r' + v.readyState + (e.querySelector('canvas') ? ' canvas' : ''); }).join(' | ')"
         open(page); sleep(12); shot("s\(kind)1-cover"); run(films, wait: 1)
-        run("location.hash = '#projects'", wait: 0); for _ in 0..<5 { run(films, wait: 1) }; shot("s\(kind)2-projects")
+        run("location.hash = '#projects'", wait: 1); for _ in 0..<5 { run(films, wait: 1) }; shot("s\(kind)2-projects")
         for index in 0..<3 {
             run("document.querySelectorAll('.showcase-card .transparent-video')[\(index)].scrollIntoView({ block: 'center', behavior: 'instant' })", wait: 7)
             run(films, wait: 1); shot("s\(kind)3-film-\(index)-a"); sleep(1); shot("s\(kind)3-film-\(index)-b")
