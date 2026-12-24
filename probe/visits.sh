@@ -12,6 +12,6 @@ list=""
 for b in "$@"; do mkdir -p "dist-$b"; cp -r public/. "dist-$b/"; cp -r "probe/builds/$b/." "dist-$b/"; list="$list,dist-$b"; done
 (cd probe/road && openssl req -x509 -newkey rsa:2048 -nodes -keyout tls-key.pem -out tls-cert.pem -days 30 -subj /CN=127.0.0.1 -addext "subjectAltName=IP:127.0.0.1" 2>/dev/null)
 nproc; uptime
-timeout 1500 node probe/road/visits_in_turn.mjs --dist="${list:1}" --engine="$engine" ${MORE:-} 2>&1
+timeout 2100 node probe/road/visits_in_turn.mjs --dist="${list:1}" --engine="$engine" ${MORE:-} 2>&1
 uptime
 exit 0

@@ -281,6 +281,13 @@ final class Drive: XCTestCase {
             for (name, small) in ways { pinch(first.url + "?scene=stone&\(name)", name, small) }
             get("/requests"); note("end"); return
         }
+        if part == "turns" { // the visits in turn alone
+            guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let first = cases.first else { note("no cases"); return }
+            open(first.url); sleep(12); safari.activate(); sleep(2)
+            open(first.url + "?scene=glacier#projects"); sleep(45); run("location.hash = '#publications'", wait: 8) // the first picture through WebGL
+            for one in cases where one.name.hasPrefix("again") { again(one) }
+            get("/requests"); note("end"); return
+        }
         if part == "fourth" { // the films with their lighter versions, over a narrow line and a good one; then the walk, and two fingers
             guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let first = cases.first else { note("no cases"); return }
             open(first.url); sleep(12); safari.activate(); sleep(2)
