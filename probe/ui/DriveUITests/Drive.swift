@@ -104,6 +104,24 @@ final class Drive: XCTestCase {
         run(films, wait: 1)
     }
 
+    /// The cover and the content drawn larger with two fingers, and small again: what does the page hear, and is it as before?
+    func pinch(_ url: String, _ name: String, _ small: Double) {
+        let state = "'scale ' + visualViewport.scale.toFixed(2) + ' window ' + innerWidth + 'x' + innerHeight + ' of ' + document.documentElement.clientWidth + ' vv ' + Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + ' visible ' + document.documentElement.style.getPropertyValue('--visible-height') + ' view ' + document.documentElement.dataset.view + ' y ' + Math.round(scrollY) + ' title ' + Math.round(document.querySelector('.hero h1').getBoundingClientRect().top) + ' arrow ' + Math.round(document.querySelector('.scroll-cue').getBoundingClientRect().top)"
+        note("PINCH \(name)"); open(url); sleep(10)
+        run("(() => { let last = 0; const say = (what) => { const now = performance.now(); if (/scroll|move/.test(what) && now - last < 200) return; last = now; fetch('http://127.0.0.1:8123/log?' + encodeURIComponent('HEARD ' + Math.round(now) + ' ' + what + ' scale ' + visualViewport.scale.toFixed(2) + ' window ' + innerWidth + 'x' + innerHeight), { mode: 'no-cors' }).catch(() => {}); }; addEventListener('resize', () => say('resize')); visualViewport.addEventListener('resize', () => say('vv-resize')); visualViewport.addEventListener('scroll', () => say('vv-scroll')); for (const type of ['touchstart', 'touchend', 'touchcancel', 'gesturestart', 'gestureend', 'scrollend']) addEventListener(type, () => say(type), { passive: true, capture: true }); return 'listening'; })()", wait: 1)
+        run(state, wait: 1)
+        for place in ["cover", "content"] {
+            if place == "content" { run("location.hash = '#about'", wait: 5); run(state, wait: 1) }
+            note("two fingers apart"); web.pinch(withScale: 2, velocity: 2); sleep(2); run(state, wait: 1)
+            note("one finger moves"); drag(0.6, 0.45, speed: 400); sleep(2); run(state, wait: 1); shot("p-\(name)-\(place)-1-large")
+            if small > 0 { note("two fingers together"); web.pinch(withScale: small, velocity: -2) } else { note("two taps"); web.doubleTap() }
+            for _ in 0..<4 { sleep(1); run(state, wait: 0) }
+            shot("p-\(name)-\(place)-2-small")
+            if place == "cover" { note("one finger up"); drag(0.78, 0.3) } else { note("one finger down"); drag(0.35, 0.85, speed: 1200) }
+            sleep(5); run(state, wait: 1); shot("p-\(name)-\(place)-3-after")
+        }
+    }
+
     /// The connection to the second server dies under the films (net.mjs, cable-…). Do they come, or come back, and on which connection?
     func cable(_ one: Case) {
         let films = "'FILMS aside ' + Boolean(window.rgAside) + ' server ' + window.rgServer + ' better ' + window.rgBetter + ' ' + [...document.querySelectorAll('.showcase-card .transparent-video')].map((e) => { const v = e.querySelector('video'); return (v.currentSrc.match(/:([0-9]+)[/]/) || [])[1] + ' ' + v.crossOrigin + ' ' + v.currentSrc.split('/').pop().slice(0, 10) + ' playing ' + e.dataset.playing + ' t ' + v.currentTime.toFixed(1) + ' r' + v.readyState; }).join(' | ')"
@@ -195,6 +213,12 @@ final class Drive: XCTestCase {
             open(cases[0].url); sleep(12); safari.activate(); sleep(2)
             open(cases[0].url + "?scene=glacier#projects"); sleep(45); run("location.hash = '#publications'", wait: 8) // see above
             for one in cases where one.name.hasPrefix("cable") { cable(one) }
+            get("/requests"); note("end"); return
+        }
+        if part == "pinch" {
+            guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let first = cases.first else { note("no cases"); return }
+            open(first.url); sleep(12); safari.activate(); sleep(2)
+            for (name, small) in [("over", 0.3), ("just", 0.5), ("tap", 0)] { pinch(first.url + "?scene=stone&\(name)", name, small) }
             get("/requests"); note("end"); return
         }
         if part == "dies" {
