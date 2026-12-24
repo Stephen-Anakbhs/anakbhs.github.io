@@ -63,10 +63,14 @@
         const BREATH = 250, STILL = 700; // ms without a byte: it may be catching its breath; it stands still
         const DEAD = 10000; // the same, after which a request is given up
         const clock = () => performance.now();
-        const began = performance.getEntriesByType("navigation")[0]?.requestStart || clock();
+        const asked = performance.getEntriesByType("navigation")[0], began = asked?.requestStart || clock();
+        // ms without a first byte from the second server, after which it is asked over another connection: this one may be dead. On a line on
+        // which the page itself was long in coming it has more time.
+        const MUTE = Math.min(DEAD, Math.max(2500, 5 * (asked?.responseStart - began) || 0));
         const over = () => window.rgApp || document.querySelector(".plain-page");
         const pace = (window.rgPace = []), bytesOf = (window.rgBytes ??= [0, 0]), heard = (window.rgHeard ??= [0, 0, 0]);
         const waits = [0, 0]; // before which neither is asked again
+        const port = /Chrome\//.test(navigator.userAgent) ? "" : ":8443"; // Firefox and Safari have no connection of its own for cookies
         let runs = []; // the requests under way, the elder first
         let first = 0, misses = 0, odd = 0, timer = 0, near = false, ready = false, program, here;
         window.rgProgram = new Promise((resolve) => { here = resolve; });
@@ -96,7 +100,7 @@
           try {
             // After a miss: not what the browser has kept, and on another connection (it keeps those with and without cookies
             // apart, and one can be dead without anyone knowing).
-            const answer = await fetch(servers[server] + path, { signal: run.stop.signal, ...(misses ? { cache: "reload", credentials: server ? "include" : "omit" } : { cache: "force-cache" }) });
+            const answer = await fetch((run.aside ? `%MEDIA_BACKUP%${port}/a` : servers[server]) + path, { signal: run.stop.signal, ...(misses ? { cache: "reload", credentials: server ? "include" : "omit" } : { cache: "force-cache" }) });
             if (!answer.ok && !server) compare(); // gone. That the second server has none may be a matter of minutes.
             if (!answer.ok || !/script/.test(answer.headers.get("content-type"))) throw 0; // or a web page of whoever sits on the line
             const reader = answer.body.getReader();
@@ -126,7 +130,7 @@
           if (program) return;
           if (over()) { window.clearInterval(timer); runs.forEach(drop); return; } // the text instead
           const now = clock(), had = now - began, [a, b] = runs, may = (server) => waits[server] <= now;
-          const dead = runs.find((run) => now - run.last > DEAD);
+          const dead = runs.find((run) => now - run.last > (run.server && !run.aside && !run.from ? MUTE : DEAD));
           if (dead) return miss(dead, 0);
           if (!a) {
             if (may(first)) ask(first); else if (may(1 - first)) ask(1 - first);
@@ -138,6 +142,7 @@
             if (one + two === Infinity ? one === two : runs.some((run) => now - run.last > BREATH)) return;
             // Where it is the visitor's own line that is slow, both are: then the elder has the lead.
             const [better, other] = two < one * 0.7 ? [b, a] : [a, b];
+            if (other.server && !other.aside && left(other) === Infinity) return miss(other, 0); // it has not been outrun: it stands still
             better.won = speed(better);
             waits[other.server] = now + 1000;
             drop(other);

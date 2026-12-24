@@ -43,6 +43,13 @@ visible when reduced motion is enabled. Films begin when the line can carry them
 of several, the one nearest to the middle of the screen arrives first, and one the visitor has
 left stops arriving while something in front of them is short of the line.
 
+A project's card film is four files: `<name>-film-card.mp4`, a clear `.webm` for browsers that
+show it, and a `-light` copy of each for slow lines. In Chromium the program fetches the
+beginnings of a row's films, as much of each as will carry it to its end on the line as measured,
+and then sets them off together. No film is asked for whole before the line is known: behind a
+proxy, whatever has been asked for still arrives after it is called off, and everything else waits
+for it.
+
 Pictures are named in `src/content/*.ts` as before. After adding or replacing one, run
 
     npm install --no-save sharp && node scripts/media.mjs
