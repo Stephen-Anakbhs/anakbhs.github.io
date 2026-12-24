@@ -1,0 +1,59 @@
+// The whole site with its real second server over the line this machine has been given (real_net.sh narrows it); this site itself is
+// slower still, so everything comes from there. When does each project film move after the visitor has come to Projects, how
+// often does it stop, and which server is it taken from?
+//   node probe/real_net.mjs <dist> <straight|down|back> <name for the line> [--main 25] [--engine chromium] [--port 4600] [--times 2] [--stay 24]
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { serve } from "./faults.mjs";
+const playwright = createRequire(process.env.PLAYWRIGHT_FROM ?? resolve("package.json"))("playwright");
+const argv = process.argv.slice(2);
+const option = (name, fallback) => { const at = argv.indexOf(`--${name}`); return at < 0 ? fallback : argv.splice(at, 2)[1]; };
+const main = Number(option("main", 25)), engine = option("engine", "chromium"), port = Number(option("port", 4600)), times = Number(option("times", 2)), stay = Number(option("stay", 24)) * 1000;
+const [folder, way = "down", label = ""] = argv, dist = resolve(folder);
+const net = await serve({ dist, main: port, backup: port + 1, latency: 40, realBackup: true });
+net.limit(main, main);
+const browser = await playwright[engine].launch(engine === "chromium" ? { args: ["--disable-gpu", "--host-resolver-rules=MAP stats.renjun.one 127.0.0.1:9, MAP renjun-stats.pages.dev 127.0.0.1:9"] } : { firefoxUserPrefs: { "network.dns.localDomains": "stats.renjun.one,renjun-stats.pages.dev" } });
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+for (let i = 0; i < times; i++) {
+  net.log.length = 0;
+  const visit = await browser.newContext({ viewport: { width: 1280, height: 800 } }), page = await visit.newPage();
+  await visit.route(/stats|youtube|google|doubleclick/, (route) => route.abort());
+  await visit.addInitScript(() => {
+    const films = window.__films = {}, told = window.__told = []; let last = performance.now(), before = "";
+    const nameOf = (video) => /(\w+)-film-card/.exec(video.currentSrc || video.src)?.[1], serverOf = (video) => (/127\.0\.0\.1/.test(video.currentSrc || video.src) ? 0 : 1);
+    const look = () => {
+      const now = performance.now(), gap = now - last; last = now;
+      const videos = [...document.querySelectorAll(".showcase-card video")];
+      for (const video of videos) {
+        const name = nameOf(video); if (!name) continue;
+        const film = films[name] ??= { runs: [] }, run = film.runs.at(-1);
+        if (video.currentTime !== film.at && film.at !== undefined && !video.seeking) { if (run && now - run[1] < 300 + gap) { run[1] = now; run[3] = video.currentTime; } else film.runs.push([now, now, video.currentTime, video.currentTime]); }
+        film.at = video.currentTime;
+      }
+      const state = `better ${window.rgServer ?? "-"}/${window.rgBetter ?? "-"}` + videos.map((video) => (nameOf(video) ? ` ${nameOf(video)}@${serverOf(video)}` : " –")).join("");
+      if (state !== before) { before = state; told.push([now, state]); }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  const goTo = (name) => page.evaluate((name) => { const link = [...document.querySelectorAll("nav a, .nav-links a, .mobile-menu a")].find((a) => a.textContent.trim() === name); link.click(); return performance.now(); }, name);
+  const opened = Date.now();
+  await page.goto(`http://127.0.0.1:${port}/?scene=stone`, { waitUntil: "commit", timeout: 60_000 });
+  await page.waitForFunction(() => window.rgApp && document.getElementById("root")?.firstChild, null, { timeout: 120_000 });
+  const app = Date.now() - opened;
+  await wait(1500);
+  if (way === "down") { await goTo("About"); await wait(1500); await goTo("Publications"); await wait(3000); }
+  if (way === "back") { await goTo("Projects"); await wait(2500); await goTo("Publications"); await wait(3000); }
+  const from = await goTo("Projects");
+  await wait(stay);
+  const { films, told, files } = await page.evaluate((from) => ({ films: window.__films, told: window.__told, files: performance.getEntriesByType("resource").filter((e) => /derived|film/.test(e.name) && e.responseEnd > from - 4000).map((e) => `${/127\.0\.0\.1/.test(e.name) ? "0:" : "1:"}${e.name.split("/").pop().split("?")[0].replace("pub-", "").slice(0, 20)} ${((e.startTime - from) / 1000).toFixed(1)}…${e.responseStart ? ((e.responseStart - from) / 1000).toFixed(1) : "never"}…${((e.responseEnd - from) / 1000).toFixed(1)}`) }), from);
+  const parts = ["bus", "wheel", "hand"].map((name) => {
+    const runs = films[name]?.runs ?? [], after = runs.filter(([, end]) => end > from), stops = after.slice(1).map((r, k) => Math.round(r[0] - after[k][1]));
+    return { name, first: after.length ? Math.max(after[0][0], from) - from : Infinity, stops: stops.length, still: stops.reduce((a, b) => a + b, 0) };
+  });
+  console.log(`${folder} ${engine} ${way} ${label}: program ${(app / 1000).toFixed(1)} s | ${parts.map((p) => `${p.name} ${p.first === Infinity ? "NEVER" : (p.first / 1000).toFixed(1)}${p.stops ? ` stops ${p.stops} (${(p.still / 1000).toFixed(1)} s)` : ""}`).join(" | ")}`);
+  console.log(`     ${told.filter(([at]) => at > from - 6000).map(([at, what]) => `${((at - from) / 1000).toFixed(1)} ${what}`).join("; ")}`);
+  if (process.env.FILES) console.log(`     ${files.join("; ")}`);
+  await visit.close();
+}
+await browser.close(); process.exit(0);

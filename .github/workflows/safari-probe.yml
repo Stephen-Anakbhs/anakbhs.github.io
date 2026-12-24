@@ -9,28 +9,26 @@ permissions:
   contents: read
 
 jobs:
-  ios:
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 80
+  line:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: real-ios26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: real, only: real }
-          - { name: real-ios18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: real, only: real }
-          - { name: real-ios15, runner: macos-15, ios: "15.5", device: "iPhone 8", part: real, only: real }
+        way: [down, back, straight]
+        held: [100, 3000]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/run-ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "${{ matrix.part }}" ${{ matrix.only }}
-        timeout-minutes: 75
+      - run: bash probe/real_net.sh ${{ matrix.way }} 1000,2000 ${{ matrix.held }} chromium 2 f22 c6 c7
+        timeout-minutes: 50
         env:
-          MEDIA_BACKUP: https://4952b403.renjun-media.pages.dev
+          MEDIA_BACKUP: https://range-new.renjun-media.pages.dev
+          FILES: "1"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.name }}
+          name: line-${{ matrix.way }}-${{ matrix.held }}
           path: output/probe/
-
