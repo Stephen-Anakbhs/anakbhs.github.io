@@ -1,6 +1,6 @@
 // The project films from the real second server, over a line of a given pace behind a proxy that has long fetched whatever has been asked for: HTTP/2, one queue for
 // each connection, all of them sharing the line. The site itself is a stand-in on this machine at 25 KB a second. The versions take turns, each round with a new, empty browser.
-//   node real_lab.mjs <dist>[,<dist>…] [--rate=650] [--way=straight|papers] [--rounds=3] [--engine=chromium|firefox] [--seconds=30] [--cover=1500] [--stay=2500] [--port=9800] [--out=logs/real] [--again] [--main-first] [--gpu] [--hiccup=2000,5000 (the line gives nothing for so many ms, every so many)] [--gone (--again: on the second visit the second server never answers)] [--cleared (--again: the browser's cache has been emptied before the second visit, what the page has written down is still there)]
+//   node real_lab.mjs <dist>[,<dist>…] [--rate=650] [--way=straight|papers] [--rounds=3] [--engine=chromium|firefox] [--seconds=30] [--cover=1500] [--stay=2500] [--port=9800] [--out=logs/real] [--again] [--main-first] [--gpu] [--hiccup=2000,5000 (the line gives nothing for so many ms, every so many)] [--gone (--again: on the second visit the second server never answers)] [--cleared (--again: the browser's cache has been emptied before the second visit, what the page has written down is still there)] [--next-day=60 (--again: main's files are good for so many seconds, and the second visit comes when they no longer are; the first one has to be shorter than that)]
 import http from "node:http"; import net from "node:net"; import { createRequire } from "node:module"; import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from "node:fs"; import { tmpdir } from "node:os"; import { basename, join } from "node:path";
 import { serve, TRUST } from "./lines.mjs";
 const pw = createRequire(import.meta.url)("playwright");
@@ -44,9 +44,11 @@ const short = (u) => { const { host, pathname } = new URL(u); return `${host.sta
 const sums = new Map();
 for (let round = 1; round <= rounds; round += 1) for (const dist of round % 2 ? dists : [...dists].reverse()) {
   const name = `${basename(dist)}-${engine}-${rate}-${way}-${round}`, said = [], say = (...x) => said.push(x.join(" "));
-  const site = await serve({ dist, main: port, backup: port + 1, latency: Number(option("latency", 60)), h2: true, inTurn: !on("even"), slowStart: true, realBackup: true, cut: (path) => (/\.(mp4|webm)$/.test(path) ? (/light/.test(path) ? 1000 : 3000) * Number(/cut(\d+)$/.exec(basename(dist))?.[1] ?? option("cut", 0)) : 0) }); site.limit(Number(option("main", 25)), STANDIN ? 20000 : 0);
+  const site = await serve({ dist, main: port, backup: port + 1, latency: Number(option("latency", 60)), h2: true, inTurn: !on("even"), slowStart: true, realBackup: true, fresh: Number(option("next-day", 600)), cut: (path) => (/\.(mp4|webm)$/.test(path) ? (/light/.test(path) ? 1000 : 3000) * Number(/cut(\d+)$/.exec(basename(dist))?.[1] ?? option("cut", 0)) : 0) }); site.limit(Number(option("main", 25)), STANDIN ? 20000 : 0);
   const profile = mkdtempSync(join(tmpdir(), "real-lab-"));
-  for (let visit = 1; visit <= (on("again") ? 2 : 1); visit += 1) {
+  const before = Number(option("cover-only", 0)); // so many visits that go no further than the cover come first
+  for (let visit = 1 - before; visit <= (on("again") ? 2 : 1); visit += 1) {
+    if (visit > 1 - before && option("next-day", "")) await new Promise((r) => setTimeout(r, Number(option("next-day")) * 1000 + 1500));
     ways.clear(); turned = []; came = 0; gone = visit > 1 && on("gone");
     const options = { headless: true, ignoreHTTPSErrors: true, viewport: { width: 1536, height: 791 }, proxy: { server: `http://127.0.0.1:${port + 2}` } };
     const context = await pw[engine].launchPersistentContext(profile, engine === "chromium" ? { ...options, channel: "chromium", args: [TRUST, "--disable-quic", ...(process.env.ARGS ?? "").split(" ").filter(Boolean), ...(on("gpu") ? ["--enable-gpu", "--ignore-gpu-blocklist", "--force_low_power_gpu"] : ["--disable-gpu"])] } : { ...options, headless: !process.env.DISPLAY, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: "1" }, firefoxUserPrefs: { "network.http.http3.enable": false, "network.http.http3.enabled": false, "webgl.force-enabled": true } });
@@ -75,6 +77,7 @@ for (let round = 1; round <= rounds; round += 1) for (const dist of round % 2 ? 
     visitBegan = performance.now(); const pace = []; let told = 0; const meter = setInterval(() => { pace.push([Date.now(), came - told]); told = came; }, 500);
     await page.goto(site.base, { waitUntil: "commit" }).catch((e) => wrong.push(e.message.slice(0, 90)));
     await page.waitForFunction(() => window.rgApp, null, { timeout: 90000 }).catch(() => wrong.push("no program in 90 s")); const up = (Date.now() - began) / 1000;
+    if (visit < 1) { await page.waitForTimeout(Number(option("cover-stay", 8000))); await page.goto("about:blank").catch(() => {}); clearInterval(meter); await context.close().catch(() => {}); continue; }
     await page.waitForTimeout(Number(option("cover", 1500)));
     await page.evaluate(() => { window.labThere = {}; window.labWatch = (name) => { const from = performance.now(), timer = setInterval(() => {
       const seen = [...document.querySelectorAll("img[data-file]:not(.hero-photo)")].filter((image) => { const box = image.getBoundingClientRect(); return box.width > 8 && box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth; });

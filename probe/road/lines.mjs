@@ -15,6 +15,7 @@
 // cut: (path, from) => how many bytes of it the backup host gives at most when it is asked for all from there on (0: all)
 // pipe: true: the line is a pipe with deep buffers, as behind a proxy (Clash): the servers send as fast as the browser allows them to, and what they have sent
 //        comes, wanted or not (12-24: over HTTP/2 Chromium allows 6 MB for each file, and a film called off costs as much)
+// fresh: for how many seconds the browser need not ask whether what the site itself has sent is still so (GitHub Pages: 600; what the backup host sends is good for a year)
 // net.limit(kilobytes a second, main and backup share it) or net.limit(main's, backup's); net.log: every request
 import { createServer } from "node:http";
 import { connect, createServer as createRelay } from "node:net";
@@ -31,7 +32,7 @@ let pairs = 0;
 /** Chromium started with this takes the stand-ins' certificate for a good one, and keeps what comes over it (over a faulty one it keeps nothing). */
 export const TRUST = `--ignore-certificate-errors-spki-list=${createHash("sha256").update(new X509Certificate(readFileSync(new URL("./tls-cert.pem", import.meta.url))).publicKey.export({ type: "spki", format: "der" })).digest("base64")}`;
 
-export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 = false, tls = false, realBackup = false, inTurn = false, slowStart = false, pipe = false, own: place = process.env.OWN && !realBackup ? process.env.OWN.replace(/\d+$/, (n) => Number(n) + pairs++) : "", also = 0, cut = () => 0, page = (html) => html }) {
+export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 = false, tls = false, realBackup = false, inTurn = false, slowStart = false, pipe = false, fresh = 600, own: place = process.env.OWN && !realBackup ? process.env.OWN.replace(/\d+$/, (n) => Number(n) + pairs++) : "", also = 0, cut = () => 0, page = (html) => html }) {
   const scheme = h2 || tls ? "https" : "http"; // tls: HTTP/1.1 over TLS
   const second = place ? `${scheme}://${place}` : `${scheme}://127.0.0.1:${backup}`;
   const faults = [];
@@ -122,7 +123,7 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
       if (fault?.spoil) { body = Buffer.from(body); for (let i = Math.floor(body.length * 0.05); i < Math.min(body.length, 200_000); i += 1) body[i] = (body[i] + 91) & 255; } // with any other kind: its first part is not what it should be
       if (fault?.kind === "updated") body = Buffer.concat([body, Buffer.alloc(16)]);
       if (fault?.kind === "altered") body = Buffer.concat([body, Buffer.from("\n/* seen by the proxy */")]); // whole and working, but longer than the page expects
-      const headers = { ...base, "content-type": TYPES[extname(file).toLowerCase()] ?? "application/octet-stream", "cache-control": server === "main" ? "max-age=600" : "public, max-age=31536000, immutable", etag: tags.get(made), ...fault?.headers };
+      const headers = { ...base, "content-type": TYPES[extname(file).toLowerCase()] ?? "application/octet-stream", "cache-control": server === "main" ? `max-age=${fresh}` : "public, max-age=31536000, immutable", etag: tags.get(made), ...fault?.headers };
       if (status === 200 && request.headers["if-none-match"] === tags.get(made)) { response.writeHead(304, headers); response.end(); entry.status = 304; return; }
       const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? "");
       let offset = 0;
