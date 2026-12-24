@@ -53,8 +53,6 @@ const TURNS = 0.7; // seconds from the visitor's setting out to the page's havin
 const A_LOT = 1_500_000; // bytes that no line brings in one rush, unless it is a quick one
 const AT_FIRST = 1_200_000; // bytes of a whole row that are asked for before anything has come, if the line has not shown its pace just now
 
-const FAR = 120; // ms to the server and back
-
 const agent = navigator.userAgent;
 /** Safari, and every other browser on an iPhone or iPad. */
 const apple = /AppleWebKit/.test(agent) && !/Chrom(e|ium)\/|Android/.test(agent);
@@ -78,9 +76,6 @@ const orphans = /Firefox\//.test(agent);
 const byShare = /Chrom(e|ium)\//.test(agent);
 /** And should the source be taken from a film and given back, it goes on from where it was; the others begin at the first byte. */
 const keepsWhatCame = byShare;
-
-/** Whether it is a long way to the server, as far as the page itself has shown that (one that the browser has kept shows nothing). */
-const far = (() => { const [page] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[]; return page ? page.responseStart - page.requestStart > FAR : false; })();
 
 export const canPlay = () => Boolean(document.createElement("video").canPlayType('video/mp4; codecs="avc1.640028"'));
 
@@ -132,7 +127,7 @@ type Need = {
 };
 /** Whether this visit has found its line too slow for a film as it is, and who may need the line. Kept on the window: the
  * cover's script and the program each have a copy of this file. */
-const visit = window as Window & { rgSlowLine?: boolean; /** The server whose line has shown to do for the films as they are (looksFirst). */ rgGood?: Server; rgLine?: Set<Need>;
+const visit = window as Window & { rgSlowLine?: boolean; /** The server whose line has shown to do for the films as they are (looksFirst). */ rgGood?: Server; rgLine?: Set<Need>; /** Whether it is a long way to the server (index.html). */ rgFar?: boolean;
   /** The first piece of the cover's film, asked for by the page itself (index.html). */ rgLook?: { address: string; bytes: number; answer: Promise<Response>; stop: AbortController } };
 const line = (visit.rgLine ??= new Set());
 /** A film left behind stops arriving while `needy` says that something else is short of the line. */
@@ -713,7 +708,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     versions: [itself, lightest],
     get film() { return film.path === itself.path ? itself : film.path === lightest.path ? lightest : film; },
     get near() { return comes(); },
-    bare: far && !ahead,
+    bare: Boolean(visit.rgFar) && !ahead,
     get here() { return opened; },
     get coming() { return stop ? Math.max(1, due - opened) : 0; },
     until: 0,
