@@ -8,7 +8,7 @@ mkdir -p "$OUT"
 limit() { local seconds="$1"; shift; perl -e 'alarm shift; exec @ARGV' "$seconds" "$@"; }
 say() { echo "[$(date +%H:%M:%S)] $*"; }
 xcodebuild -version; sw_vers | head -3
-if [ -d probe/builds/next ]; then mkdir -p dist; cp -R public/. dist/; cp -R probe/builds/next/. dist/; else npm ci >/dev/null 2>&1; npm run build 2>&1 | tail -2; fi
+if [ -d "probe/builds/${BUILD:-next}" ]; then mkdir -p dist; cp -R public/. dist/; cp -R "probe/builds/${BUILD:-next}/." dist/; else npm ci >/dev/null 2>&1; npm run build 2>&1 | tail -2; fi
 if [ "$PART" = cable ]; then # a certificate of our own, which the simulator is told to trust
   ( cd probe
     # Every extension once: with -addext an older openssl keeps those of its own settings as well, and Safari refuses such a certificate.

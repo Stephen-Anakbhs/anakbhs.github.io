@@ -112,13 +112,32 @@ final class Drive: XCTestCase {
         run(state, wait: 1)
         for place in ["cover", "content"] {
             if place == "content" { run("location.hash = '#about'", wait: 5); run(state, wait: 1) }
-            note("two fingers apart"); web.pinch(withScale: 2, velocity: 2); sleep(2); run(state, wait: 1)
+            // (Safari's own view of all tabs, which two fingers together open on newer iPhones once the page is whole, has no page in it.)
+            note("two fingers apart"); (web.exists ? web : safari).pinch(withScale: 2, velocity: 2); sleep(2); run(state, wait: 1)
             note("one finger moves"); drag(0.6, 0.45, speed: 400); sleep(2); run(state, wait: 1); shot("p-\(name)-\(place)-1-large")
-            if small > 0 { note("two fingers together"); web.pinch(withScale: small, velocity: -2) } else { note("two taps"); web.doubleTap() }
+            if small > 0 { note("two fingers together"); (web.exists ? web : safari).pinch(withScale: small, velocity: -2) } else { note("two taps"); (web.exists ? web : safari).doubleTap() }
             for _ in 0..<4 { sleep(1); run(state, wait: 0) }
             shot("p-\(name)-\(place)-2-small")
             if place == "cover" { note("one finger up"); drag(0.78, 0.3) } else { note("one finger down"); drag(0.35, 0.85, speed: 1200) }
             sleep(5); run(state, wait: 1); shot("p-\(name)-\(place)-3-after")
+        }
+    }
+
+    /// The site drawn larger by Safari's own page menu, as its settings can ask for on every site. Does one finger still lift the cover?
+    func menuZoom(_ url: String) {
+        let state = "'scale ' + visualViewport.scale.toFixed(2) + ' window ' + innerWidth + 'x' + innerHeight + ' of ' + document.documentElement.clientWidth + ' vv ' + Math.round(visualViewport.width) + 'x' + Math.round(visualViewport.height) + ' visible ' + document.documentElement.style.getPropertyValue('--visible-height') + ' view ' + document.documentElement.dataset.view + ' y ' + Math.round(scrollY) + ' enlarged ' + document.querySelector('.hero').hasAttribute('data-enlarged')"
+        let buttons = { () -> String in self.safari.buttons.allElementsBoundByIndex.prefix(40).map { "\($0.identifier)|\($0.label)" }.joined(separator: "; ") }
+        note("MENU ZOOM"); open(url); sleep(10); run(state, wait: 1); shot("z-1-usual")
+        for round in 1...2 {
+            guard let menu = ["PageFormatMenuButton", "MoreOptionsButton", "MoreMenuButton", "PageMenuButton"].map({ self.safari.buttons[$0].firstMatch }).first(where: { $0.exists }) else { note("no page menu; there are \(buttons())"); break }
+            menu.tap(); sleep(3); shot("z-2-menu-\(round)")
+            let larger = safari.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'zoom in' OR identifier CONTAINS[c] 'zoomin' OR label CONTAINS[c] 'increase' OR label CONTAINS[c] 'larger'")).firstMatch
+            guard larger.exists else { note("nothing to zoom with; there are \(buttons())"); break }
+            for _ in 0..<2 { larger.tap(); sleep(1) }
+            safari.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap(); sleep(3); run(state, wait: 1); shot("z-3-larger-\(round)")
+            note("one finger up"); drag(0.75, 0.3); sleep(5); run(state, wait: 1); shot("z-4-lifted-\(round)")
+            note("one finger down"); drag(0.3, 0.85, speed: 1200); sleep(5); run(state, wait: 1); shot("z-5-back-\(round)")
+            run("location.hash = '#home'", wait: 5)
         }
     }
 
@@ -218,8 +237,13 @@ final class Drive: XCTestCase {
         if part == "pinch" {
             guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let first = cases.first else { note("no cases"); return }
             open(first.url); sleep(12); safari.activate(); sleep(2)
-            for (name, small) in [("over", 0.3), ("just", 0.5), ("tap", 0)] { pinch(first.url + "?scene=stone&\(name)", name, small) }
+            let newest = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26, ways: [(String, Double)] = newest ? [("just", 0.55), ("less", 0.7), ("tap", 0)] : [("over", 0.3), ("just", 0.5), ("tap", 0)]
+            for (name, small) in ways { pinch(first.url + "?scene=stone&\(name)", name, small) }
             get("/requests"); note("end"); return
+        }
+        if part == "zoom" {
+            guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let first = cases.first else { note("no cases"); return }
+            open(first.url); sleep(12); safari.activate(); sleep(2); menuZoom(first.url + "?scene=stone"); get("/requests"); note("end"); return
         }
         if part == "dies" {
             guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let first = cases.first else { note("no cases"); return }
@@ -264,7 +288,7 @@ final class Drive: XCTestCase {
             drag(0.75, 0.4, speed: 700); sleep(2); shot("w12-project-scrolled")
             if !tap("Close project", wait: 3, scrollTries: 0) { run("document.querySelector('dialog[open] button[aria-label^=Close]')?.click()") }
         }
-        run("location.hash = '#honors'", wait: 5); shot("w13-honors")
+        run("location.hash = '#awards'", wait: 5); shot("w13-awards")
         note("home button"); XCUIDevice.shared.press(.home); sleep(8); safari.activate(); sleep(3); shot("w14-back-from-home-screen")
         run("location.hash = '#home'", wait: 6); shot("w15-cover-again")
         // Out of Safari and back to the cover, as often as it takes to see its film stand still.
