@@ -9,7 +9,9 @@
 // inTurn: true sends the files of one connection one after the other, first asked first, as Cloudflare does over HTTP/2 (12-24); several connections share the line
 // also: further ports of the backup host (its :8443 …), one or a list
 // own: an address on this PC for the backup host (127.0.0.21), with all the ports the real one has; or OWN=127.0.0.21 in the environment: the first pair of servers has it there, the next at .22 and so on
-// slowStart: true: a new connection takes two more trips (latency) to open, sends 14.6 KB in the first and twice as much in each further one, as long as it is busy
+// slowStart: true: a new connection takes two more trips (latency) to open, before any request goes out on it, sends 14.6 KB in the first and twice as much in each further one, as long as it is busy
+//        "open": only the two trips, as behind a proxy, whose own way to the server is short
+//        (up to 12-25 the two trips came after the request: to a browser that had opened its connection ahead, the way seemed to be three times as long)
 // cut: (path, from) => how many bytes of it the backup host gives at most when it is asked for all from there on (0: all)
 // pipe: true: the line is a pipe with deep buffers, as behind a proxy (Clash): the servers send as fast as the browser allows them to, and what they have sent
 //        comes, wanted or not (12-24: over HTTP/2 Chromium allows 6 MB for each file, and a film called off costs as much)
@@ -161,7 +163,7 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
           if (send.held !== held) { send.held = held; send.since = now; }
           return now - send.since < 150 ? -1 : 0; // held up by the browser's window: the others may go on
         }
-        if (slowStart) {
+        if (slowStart === true) {
           way.window ??= 14600;
           if (now - (way.trip ?? -Infinity) >= latency) { if (way.used >= way.window * 0.9) way.window *= 2; way.trip = now; way.used = 0; }
           if (way.used >= way.window) { line.queue.push(send); return 0; }
@@ -177,7 +179,7 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
       send.order = orders += 1; send.way = request.stream?.session ?? request.socket; send.way.number ??= ways += 1; entry.way = send.way.number;
       if (line.perSecond === Infinity && end === body.length) { entry.sent = body.length; response.end(body); } else line.queue.push(send);
     };
-    const way = request.stream?.session ?? request.socket, wait = latency * (slowStart && !way.greeted ? 3 : 1) + (fault?.ms ?? 0);
+    const way = request.stream?.session ?? request.socket, wait = latency * (slowStart && !(h2 || tls) && !way.greeted ? 3 : 1) + (fault?.ms ?? 0);
     way.greeted = true;
     if (wait) setTimeout(answer, wait); else answer();
   };
@@ -189,7 +191,10 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
     if (h2) made.on("session", (session) => { sessions.add(session); session.on("close", () => sessions.delete(session)); session.on("error", () => {}); });
     made.keepAliveTimeout = 5000;
     made.on("error", fail);
-    made.listen(port, address, () => done(made));
+    if (!slowStart || !latency || !(h2 || tls)) return void made.listen(port, address, () => done(made));
+    const door = createRelay({ pauseOnConnect: true }, (socket) => { socket.on("error", () => {}); setTimeout(() => { if (!socket.destroyed) made.emit("connection", socket); }, 2 * latency); });
+    door.on("error", fail);
+    door.listen(port, address, () => done(Object.assign(door, { closeAllConnections: () => made.closeAllConnections?.() })));
   });
   // The pipe: a relay before each server, with one queue for each connection; all of a line share its pace, packet by packet.
   const FAST = 60_000_000, pipes = { shared: { perSecond: Infinity, budget: 0, queue: [] }, main: { perSecond: Infinity, budget: 0, queue: [] }, backup: { perSecond: Infinity, budget: 0, queue: [] } }, relays = [];

@@ -9,65 +9,66 @@ permissions:
   contents: read
 
 jobs:
-  # The next version against the ones before, by turns, the cover left by a click, then on through the page. The second server is a stand-in on the same machine.
-  road:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      max-parallel: 8
-      matrix:
-        include:
-          - { name: k650-650-300-cover5a, engine: chromium, rate: 650, way: straight, rounds: 6, builds: "try18 t23b t30", far: 150, more: "--stand-in --click --tour --main-first --main=650 --latency=300 --seconds=16 --cover=5000" }
-          - { name: k650-650-300-cover5b, engine: chromium, rate: 650, way: straight, rounds: 6, builds: "try18 t23b t30", far: 150, more: "--stand-in --click --tour --main-first --main=650 --latency=300 --seconds=16 --cover=5000" }
-          - { name: k650-650-300-cover3a, engine: chromium, rate: 650, way: straight, rounds: 6, builds: "try18 t23b t30", far: 150, more: "--stand-in --click --tour --main-first --main=650 --latency=300 --seconds=16 --cover=3000" }
-          - { name: k560-5700-300-cover3, engine: chromium, rate: 5700, way: straight, rounds: 6, builds: "try18 t23b t30", far: 150, more: "--stand-in --click --tour --main-first --main=560 --latency=300 --seconds=12 --cover=3000" }
-          - { name: k560-5700-300-cover1, engine: chromium, rate: 5700, way: straight, rounds: 6, builds: "try18 t23b t30", far: 150, more: "--stand-in --click --tour --main-first --main=560 --latency=300 --seconds=14 --cover=1000" }
-          - { name: k2000-2000-80-cover3, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "try18 t23b t30", far: 40, more: "--stand-in --click --tour --main-first --main=2000 --latency=80 --seconds=9 --cover=3000" }
-          - { name: kf560-5700-300-cover5, engine: firefox, rate: 5700, way: straight, rounds: 5, builds: "try18 t23b t30", far: 150, more: "--stand-in --click --tour --main-first --main=560 --latency=300 --seconds=14 --cover=5000" }
-          - { name: kf2000-2000-200-cover3, engine: firefox, rate: 2000, way: straight, rounds: 5, builds: "try18 t23b t30", far: 100, more: "--stand-in --click --tour --main-first --main=2000 --latency=200 --seconds=11 --cover=3000" }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: bash probe/road.sh "${{ matrix.engine }}" "${{ matrix.rate }}" "${{ matrix.way }}" "${{ matrix.rounds }}" ${{ matrix.builds }}
-        timeout-minutes: 35
-        env:
-          FAR: ${{ matrix.far }}
-          MORE: ${{ matrix.more }}
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ${{ matrix.name }}
-          path: output/probe/
   # When the cover's film shows its first frame and moves.
   cover:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 12
+      max-parallel: 13
       matrix:
         include:
-          - { name: n-c-12000-12000-40, engine: chromium, more: "--main=12000 --second=12000 --latency=40 --seconds=7 --rounds=8 --slow-start --fresh" }
-          - { name: n-c-5000-5000-60, engine: chromium, more: "--main=5000 --second=5000 --latency=60 --seconds=7 --rounds=8 --slow-start --fresh" }
-          - { name: n-c-2000-2000-80, engine: chromium, more: "--main=2000 --second=2000 --latency=80 --seconds=8 --rounds=7 --slow-start --fresh" }
-          - { name: n-c-5000-5000-100, engine: chromium, more: "--main=5000 --second=5000 --latency=100 --seconds=7 --rounds=7 --slow-start --fresh" }
-          - { name: n-c-5000-5000-150, engine: chromium, more: "--main=5000 --second=5000 --latency=150 --seconds=8 --rounds=7 --slow-start --fresh" }
-          - { name: n-c-12000-12000-200, engine: chromium, more: "--main=12000 --second=12000 --latency=200 --seconds=9 --rounds=6 --slow-start --fresh" }
-          - { name: n-c-2000-2000-200, engine: chromium, more: "--main=2000 --second=2000 --latency=200 --seconds=9 --rounds=6 --slow-start --fresh" }
-          - { name: n-c-560-5700-300, engine: chromium, more: "--main=560 --second=5700 --latency=300 --seconds=11 --rounds=7 --slow-start --fresh" }
-          - { name: n-c-300-3000-200, engine: chromium, more: "--main=300 --second=3000 --latency=200 --seconds=13 --rounds=5 --slow-start --fresh" }
-          - { name: n-f-12000-12000-40, engine: firefox, more: "--main=12000 --second=12000 --latency=40 --seconds=8 --rounds=6 --slow-start --fresh --even" }
-          - { name: n-f-560-5700-300, engine: firefox, more: "--main=560 --second=5700 --latency=300 --seconds=12 --rounds=6 --slow-start --fresh --even" }
-          - { name: n-f-2000-2000-200, engine: firefox, more: "--main=2000 --second=2000 --latency=200 --seconds=10 --rounds=6 --slow-start --fresh --even" }
+          - { name: s-c-560-5700-90, engine: chromium, more: "--main=560 --second=5700 --latency=90 --seconds=9 --rounds=7 --slow-start --fresh" }
+          - { name: s-c-1000-1000-80, engine: chromium, more: "--main=1000 --second=1000 --latency=80 --seconds=8 --rounds=7 --slow-start --fresh" }
+          - { name: s-c-2000-2000-60, engine: chromium, more: "--main=2000 --second=2000 --latency=60 --seconds=7 --rounds=8 --slow-start --fresh" }
+          - { name: s-c-2000-2000-100, engine: chromium, more: "--main=2000 --second=2000 --latency=100 --seconds=7 --rounds=7 --slow-start --fresh" }
+          - { name: s-c-5000-5000-60, engine: chromium, more: "--main=5000 --second=5000 --latency=60 --seconds=7 --rounds=8 --slow-start --fresh" }
+          - { name: s-c-5000-5000-100, engine: chromium, more: "--main=5000 --second=5000 --latency=100 --seconds=7 --rounds=7 --slow-start --fresh" }
+          - { name: s-c-12000-12000-20, engine: chromium, more: "--main=12000 --second=12000 --latency=20 --seconds=6 --rounds=8 --slow-start --fresh" }
+          - { name: s-c-12000-12000-40, engine: chromium, more: "--main=12000 --second=12000 --latency=40 --seconds=6 --rounds=8 --slow-start --fresh" }
+          - { name: s-c-12000-12000-90, engine: chromium, more: "--main=12000 --second=12000 --latency=90 --seconds=7 --rounds=7 --slow-start --fresh" }
+          - { name: s-c-560-5700-300, engine: chromium, more: "--main=560 --second=5700 --latency=300 --seconds=10 --rounds=6 --slow-start --fresh" }
+          - { name: s-c-5000-5000-200, engine: chromium, more: "--main=5000 --second=5000 --latency=200 --seconds=8 --rounds=6 --slow-start --fresh" }
+          - { name: p-c-560-5700-90, engine: chromium, more: "--main=560 --second=5700 --latency=90 --seconds=9 --rounds=7 --proxy --fresh" }
+          - { name: p-c-560-5700-300, engine: chromium, more: "--main=560 --second=5700 --latency=300 --seconds=10 --rounds=6 --proxy --fresh" }
+          - { name: p-c-2000-2000-90, engine: chromium, more: "--main=2000 --second=2000 --latency=90 --seconds=7 --rounds=7 --proxy --fresh" }
+          - { name: p-c-5700-5700-95, engine: chromium, more: "--main=5700 --second=5700 --latency=95 --seconds=7 --rounds=8 --proxy --fresh" }
+          - { name: p-c-5700-5700-190, engine: chromium, more: "--main=5700 --second=5700 --latency=190 --seconds=8 --rounds=7 --proxy --fresh" }
+          - { name: s-f-2000-2000-60, engine: firefox, more: "--main=2000 --second=2000 --latency=60 --seconds=8 --rounds=6 --slow-start --fresh --even" }
+          - { name: s-f-5000-5000-90, engine: firefox, more: "--main=5000 --second=5000 --latency=90 --seconds=8 --rounds=6 --slow-start --fresh --even" }
+          - { name: s-f-12000-12000-40, engine: firefox, more: "--main=12000 --second=12000 --latency=40 --seconds=7 --rounds=6 --slow-start --fresh --even" }
+          - { name: s-f-560-5700-90, engine: firefox, more: "--main=560 --second=5700 --latency=90 --seconds=10 --rounds=6 --slow-start --fresh --even" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/cover.sh "${{ matrix.engine }}" try18 t23b t30
+      - run: bash probe/cover.sh "${{ matrix.engine }}" try18 t30 t32
+        timeout-minutes: 27
+        env:
+          MORE: ${{ matrix.more }}
+  # Several visits in the same browser.
+  visits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 7
+      matrix:
+        include:
+          - { name: v-p-c-560-5700-90, engine: chromium, more: "--main=560 --second=5700 --latency=90 --stay=9 --visits=3 --rounds=5 --proxy" }
+          - { name: v-p-c-560-5700-300, engine: chromium, more: "--main=560 --second=5700 --latency=300 --stay=10 --visits=3 --rounds=5 --proxy" }
+          - { name: v-s-c-560-5700-300, engine: chromium, more: "--main=560 --second=5700 --latency=300 --stay=11 --visits=3 --rounds=5 --slow-start" }
+          - { name: v-s-c-300-3000-200, engine: chromium, more: "--main=300 --second=3000 --latency=200 --stay=10 --visits=3 --rounds=5 --slow-start" }
+          - { name: v-p-c-5700-5700-95, engine: chromium, more: "--main=5700 --second=5700 --latency=95 --stay=8 --visits=3 --rounds=5 --proxy" }
+          - { name: v-p-c-5700-560-90, engine: chromium, more: "--main=5700 --second=560 --latency=90 --stay=9 --visits=3 --rounds=5 --proxy" }
+          - { name: v-p-f-560-5700-90, engine: firefox, more: "--main=560 --second=5700 --latency=90 --stay=10 --visits=3 --rounds=5 --proxy --even" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: bash probe/visits.sh "${{ matrix.engine }}" try18 t30 t31
         timeout-minutes: 27
         env:
           MORE: ${{ matrix.more }}

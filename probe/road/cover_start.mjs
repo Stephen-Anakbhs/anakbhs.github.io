@@ -1,6 +1,6 @@
 // When does the cover's film show its first frame and move, how does it go on, and which version is it? Several builds in turns, each time a new, empty browser.
 //   node cover_start.mjs --dist=dist-a,dist-b --engine=chromium|firefox --main=12000 --second=12000 --latency=40 [--rounds=10] [--seconds=8] [--port=7520] [--fresh (a first visit: the site itself is asked first)]
-//        [--slow-start] [--downlink=8 (megabits: what the browser says of the line)] [--even] [--again=6 (a second visit: so many seconds after the first began)] [--pipe] [--states (what its player goes through)] [--list (every large request)] [--until=4000 (ms: up to where a build that keeps a diary tells it)]
+//        [--slow-start | --proxy (a new connection only takes its two trips to open)] [--downlink=8 (megabits: what the browser says of the line)] [--even] [--again=6 (a second visit: so many seconds after the first began)] [--pipe] [--states (what its player goes through)] [--list (every large request)] [--until=4000 (ms: up to where a build that keeps a diary tells it)]
 import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os"; import http from "node:http"; import net from "node:net"; import { createRequire } from "node:module"; import { basename } from "node:path";
 import { serve, TRUST } from "./lines.mjs";
 const pw = createRequire(import.meta.url)("playwright");
@@ -8,7 +8,7 @@ const flags = process.argv.slice(2), option = (n, or) => flags.find((f) => f.sta
 const engine = option("engine", "chromium"), port = Number(option("port", 7520)), PORTS = [8443, 2053, 2083, 2087, 2096], seconds = Number(option("seconds", 8)), dists = option("dist").split(",");
 const nets = [];
 for (const [i, dist] of dists.entries()) {
-  const p = port + 20 * i, line = await serve({ dist, main: p, backup: p + 1, latency: Number(option("latency", 40)), h2: true, inTurn: !on("even"), slowStart: on("slow-start"), pipe: on("pipe"), realBackup: true, also: PORTS.map((_, n) => p + 10 + n) });
+  const p = port + 20 * i, line = await serve({ dist, main: p, backup: p + 1, latency: Number(option("latency", 40)), h2: true, inTurn: !on("even"), slowStart: on("slow-start") || (on("proxy") && "open"), pipe: on("pipe"), realBackup: true, also: PORTS.map((_, n) => p + 10 + n) });
   line.limit(Number(option("main", 12000)), Number(option("second", 12000)));
   // Names and ports as they are in the world: this is where they lead.
   const names = new Map([["renjun.one:443", p], ["renjun-media.pages.dev:443", p + 1], ...PORTS.map((far, n) => [`renjun-media.pages.dev:${far}`, p + 10 + n])]);
