@@ -12,7 +12,7 @@ if [ "$engine" = firefox ]; then # it has no decoder of its own for these films,
   export DISPLAY=:77; sleep 2
 fi
 list=""
-for b in "$@"; do mkdir -p "dist-$b"; cp -r public/. "dist-$b/"; cp -r "probe/builds/$b/." "dist-$b/"; list="$list,dist-$b"; done
+for b in "$@"; do mkdir -p "dist-$b"; cp -r public/. "dist-$b/"; cp -r "probe/builds/${b%%cut*}/." "dist-$b/"; list="$list,dist-$b"; done
 (cd probe/road && openssl req -x509 -newkey rsa:2048 -nodes -keyout tls-key.pem -out tls-cert.pem -days 30 -subj /CN=127.0.0.1 -addext "subjectAltName=IP:127.0.0.1" 2>/dev/null)
 nproc; uptime
 timeout 1500 node probe/road/real_lab.mjs "${list:1}" --rate="$rate" --way="$way" --rounds="$rounds" --engine="$engine" --deep --far="${FAR:-150}" --why --out="$OUT" ${MORE:-} 2>&1 | tee "$OUT/road.txt"

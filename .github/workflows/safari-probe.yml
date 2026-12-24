@@ -9,27 +9,36 @@ permissions:
   contents: read
 
 jobs:
-  # Safari looks at the line before it asks for a film, against the site as it is live: two iPhones behind a proxy with deep buffers.
-  ios:
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+  # Firefox, the films given in pieces or whole, by turns, the cover left by a click, then on through the page. The second server is a stand-in on the same machine.
+  road:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 14
       matrix:
         include:
-          - { name: look-ios18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: cable, only: "deep-650,deep-live-650,deep-1000,deep-live-1000,deep-2000,deep-live-2000,deep-12000,deep-live-12000,cable-1,cable-0" }
-          - { name: look-ios26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: cable, only: "deep-650,deep-live-650,deep-1000,deep-live-1000,deep-2000,deep-live-2000,deep-12000,deep-live-12000,cable-1,cable-0" }
+          - { name: p650-straight, engine: firefox, rate: 650, way: straight, rounds: 4, builds: "t8 t8cut1000 t8cut500", far: 150, more: "--stand-in --even --click --tour --seconds=14" }
+          - { name: p1000-straight, engine: firefox, rate: 1000, way: straight, rounds: 5, builds: "t8 t8cut1000 t8cut500", far: 150, more: "--stand-in --even --click --tour --seconds=14" }
+          - { name: p2000-straight, engine: firefox, rate: 2000, way: straight, rounds: 6, builds: "t8 t8cut1000 t8cut500", far: 150, more: "--stand-in --even --click --tour --seconds=12" }
+          - { name: p3000-straight, engine: firefox, rate: 3000, way: straight, rounds: 6, builds: "t8 t8cut1000", far: 150, more: "--stand-in --even --click --tour --seconds=9" }
+          - { name: p4000-straight, engine: firefox, rate: 4000, way: straight, rounds: 8, builds: "t8 t8cut1000", far: 150, more: "--stand-in --even --click --tour --seconds=9" }
+          - { name: p12000-straight, engine: firefox, rate: 12000, way: straight, rounds: 8, builds: "t8 t8cut1000", far: 60, more: "--stand-in --even --click --tour --seconds=8" }
+          - { name: p12000-far, engine: firefox, rate: 12000, way: straight, rounds: 7, builds: "t8 t8cut1000", far: 200, more: "--stand-in --even --click --tour --seconds=8" }
+          - { name: p1000-papers, engine: firefox, rate: 1000, way: papers, rounds: 5, builds: "t8 t8cut1000", far: 150, more: "--stand-in --even --click --tour --seconds=14" }
+          - { name: p2000-papers, engine: firefox, rate: 2000, way: papers, rounds: 6, builds: "t8 t8cut1000", far: 150, more: "--stand-in --even --click --tour --seconds=12" }
+          - { name: p1000-cover6, engine: firefox, rate: 1000, way: straight, rounds: 5, builds: "t8 t8cut1000", far: 150, more: "--stand-in --even --click --tour --seconds=14 --cover=6000" }
+          - { name: p4000-cover6, engine: firefox, rate: 4000, way: straight, rounds: 7, builds: "t8 t8cut1000", far: 150, more: "--stand-in --even --click --tour --seconds=9 --cover=6000" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: cp -R probe/builds/live47 probe/builds/live
-      - run: bash probe/run-ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "${{ matrix.part }}" "${{ matrix.only }}"
-        timeout-minutes: 55
+      - run: bash probe/road.sh "${{ matrix.engine }}" "${{ matrix.rate }}" "${{ matrix.way }}" "${{ matrix.rounds }}" ${{ matrix.builds }}
+        timeout-minutes: 35
         env:
-          BUILD: t9
+          FAR: ${{ matrix.far }}
+          MORE: ${{ matrix.more }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
