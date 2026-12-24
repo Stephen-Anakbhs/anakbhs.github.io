@@ -9,28 +9,33 @@ permissions:
   contents: read
 
 jobs:
-  # Firefox behind a proxy with deep buffers: the version that is live and one that looks at the line first, by turns, with what it decides; and Chromium
-  # with the figures and the next background that wait until the page is at rest. The second server is a stand-in on the same machine.
+  # The sixth version with the patch for Firefox against the fifth, by turns, the cover left by a click. The second server is a stand-in on the same machine.
   road:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 14
+      max-parallel: 18
       matrix:
         include:
-          - { name: f1000-papers, engine: firefox, rate: 1000, way: papers, rounds: 5, builds: "live47 d78", far: 150, more: "--stand-in --even --seconds=22" }
-          - { name: f1000-straight, engine: firefox, rate: 1000, way: straight, rounds: 5, builds: "live47 d78", far: 150, more: "--stand-in --even --seconds=22" }
-          - { name: f650-papers, engine: firefox, rate: 650, way: papers, rounds: 5, builds: "live47 d78", far: 150, more: "--stand-in --even --seconds=22" }
-          - { name: f650-straight, engine: firefox, rate: 650, way: straight, rounds: 4, builds: "live47 d78", far: 150, more: "--stand-in --even --seconds=22" }
-          - { name: f2000-papers, engine: firefox, rate: 2000, way: papers, rounds: 5, builds: "live47 d78", far: 150, more: "--stand-in --even --seconds=16" }
-          - { name: f2000-straight, engine: firefox, rate: 2000, way: straight, rounds: 5, builds: "live47 d78", far: 150, more: "--stand-in --even --seconds=16" }
-          - { name: f4000-straight, engine: firefox, rate: 4000, way: straight, rounds: 6, builds: "live47 d78", far: 150, more: "--stand-in --even --seconds=12" }
-          - { name: f12000-straight, engine: firefox, rate: 12000, way: straight, rounds: 6, builds: "live47 d78", far: 60, more: "--stand-in --even --seconds=10" }
-          - { name: s1000-papers, engine: chromium, rate: 1000, way: papers, rounds: 9, builds: "live47 p78", far: 150, more: "--stand-in --seconds=12" }
-          - { name: s1000-papers-b, engine: chromium, rate: 1000, way: papers, rounds: 9, builds: "live47 p78", far: 150, more: "--stand-in --seconds=12 --stay=3200" }
-          - { name: s650-papers, engine: chromium, rate: 650, way: papers, rounds: 8, builds: "live47 p78", far: 150, more: "--stand-in --seconds=12 --stay=3200" }
-          - { name: s12000-papers, engine: chromium, rate: 12000, way: papers, rounds: 6, builds: "live47 p78", far: 60, more: "--stand-in --seconds=9" }
+          - { name: c650-straight, engine: chromium, rate: 650, way: straight, rounds: 5, builds: "live47 s6p", far: 150, more: "--stand-in --click --seconds=14" }
+          - { name: c1000-straight, engine: chromium, rate: 1000, way: straight, rounds: 6, builds: "live47 s6p", far: 150, more: "--stand-in --click --seconds=14" }
+          - { name: c2000-straight, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "live47 s6p", far: 150, more: "--stand-in --click --seconds=12" }
+          - { name: c4000-straight, engine: chromium, rate: 4000, way: straight, rounds: 7, builds: "live47 s6p", far: 150, more: "--stand-in --click --seconds=10" }
+          - { name: c12000-straight, engine: chromium, rate: 12000, way: straight, rounds: 6, builds: "live47 s6p", far: 60, more: "--stand-in --click --seconds=9" }
+          - { name: c650-papers, engine: chromium, rate: 650, way: papers, rounds: 5, builds: "live47 s6p", far: 150, more: "--stand-in --click --seconds=14" }
+          - { name: c1000-papers, engine: chromium, rate: 1000, way: papers, rounds: 6, builds: "live47 s6p", far: 150, more: "--stand-in --click --seconds=14" }
+          - { name: c1000-cover6, engine: chromium, rate: 1000, way: straight, rounds: 6, builds: "live47 s6p", far: 150, more: "--stand-in --click --seconds=12 --cover=6000" }
+          - { name: c2000-cover6, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "live47 s6p", far: 150, more: "--stand-in --click --seconds=12 --cover=6000" }
+          - { name: c4000-cover6, engine: chromium, rate: 4000, way: straight, rounds: 6, builds: "live47 s6p", far: 150, more: "--stand-in --click --seconds=10 --cover=6000" }
+          - { name: c12000-cover6, engine: chromium, rate: 12000, way: straight, rounds: 6, builds: "live47 s6p", far: 60, more: "--stand-in --click --seconds=9 --cover=6000" }
+          - { name: c-main-good, engine: chromium, rate: 3000, way: straight, rounds: 6, builds: "live47 s6p", far: 150, more: "--stand-in --click --seconds=10 --main=3000 --main-first" }
+          - { name: f650-straight, engine: firefox, rate: 650, way: straight, rounds: 4, builds: "p78 s6p", far: 150, more: "--stand-in --even --click --seconds=16" }
+          - { name: f1000-straight, engine: firefox, rate: 1000, way: straight, rounds: 5, builds: "p78 s6p", far: 150, more: "--stand-in --even --click --seconds=16" }
+          - { name: f1000-papers, engine: firefox, rate: 1000, way: papers, rounds: 5, builds: "p78 s6p", far: 150, more: "--stand-in --even --click --seconds=16" }
+          - { name: f2000-straight, engine: firefox, rate: 2000, way: straight, rounds: 5, builds: "p78 s6p", far: 150, more: "--stand-in --even --click --seconds=14" }
+          - { name: f4000-straight, engine: firefox, rate: 4000, way: straight, rounds: 6, builds: "p78 s6p", far: 150, more: "--stand-in --even --click --seconds=12" }
+          - { name: f12000-straight, engine: firefox, rate: 12000, way: straight, rounds: 6, builds: "p78 s6p", far: 60, more: "--stand-in --even --click --seconds=10" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
