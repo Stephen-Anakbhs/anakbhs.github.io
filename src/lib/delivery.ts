@@ -219,18 +219,18 @@ let weighing = false;
  * of any need, while nothing is short of the line: then the pace that this one has shown counts, and if that will do there is no change. One
  * whose connection is still busy with what has been called off is the slower one, unless the other is a good deal slower still.
  * A new connection brings little at first and twice as much with every round trip: from far away, the quickest line looks like a slow one. As long as that
- * goes on, so does this, and then it looks `again`. */
-export async function weigh(file: Wanted, from: Server, ahead = false, again = false) {
+ * goes on, so does this, and then it looks `again`, still knowing which was the better one before. */
+export async function weigh(file: Wanted, from: Server, ahead = false, again?: Server) {
   if (weighing) return;
   weighing = true;
   const other = (1 - from) as Server, address = servers[other].address(file), way = aside(), road = door(), stop = new AbortController();
   let end = window.setTimeout(() => stop.abort(), 1500); // the time it has for its first byte
-  const asked = performance.now(), had = brought(from), was = better();
+  const asked = performance.now(), had = brought(from), was = again ?? better();
   let began = 0, got = 0, before = [had, brought(other)];
   const known = before[1] > 0; // something has come from the other one by now: there is a connection to it
   const parts: [at: number, bytes: number][] = [];
   /** Whether less than that share of it has come in the first half of the time. */
-  const opens = (now: number, share: number) => !again && began - asked > FAR && parts.reduce((sum, [at, bytes]) => sum + (at - began < (now - began) / 2 ? bytes : 0), 0) < share * got;
+  const opens = (now: number, share: number) => again === undefined && began - asked > FAR && parts.reduce((sum, [at, bytes]) => sum + (at - began < (now - began) / 2 ? bytes : 0), 0) < share * got;
   const close = () => { const now = performance.now(); if (now - began < 1500 && opens(now, 0.45)) end = window.setTimeout(close, 100); else stop.abort(); };
   try {
     const { ok, headers, body } = await fetch(address, { headers: { Range: `bytes=0-${ENOUGH - 1}` }, signal: stop.signal, cache: "no-store", credentials: other && way ? "include" : "omit" });
@@ -251,12 +251,12 @@ export async function weigh(file: Wanted, from: Server, ahead = false, again = f
   weighing = false;
   if (mendable() && ((from && lost) || way !== aside() || (visit.rgTurned ?? 0) > asked)) return; // it is its connection: the next look tells, on another one
   const told = (performance.getEntriesByName(new URL(address, document.baseURI).href) as PerformanceResourceTiming[]).pop();
-  const now = performance.now(), ms = now - began, quick = ms < 300 || (again && (told?.encodedBodySize ?? 0) >= ENOUGH); // then there is little to count, but the browser has a clock of its own
+  const now = performance.now(), ms = now - began, quick = ms < 300 || (again !== undefined && (told?.encodedBodySize ?? 0) >= ENOUGH); // then there is little to count, but the browser has a clock of its own
   if (told?.responseStart) proves(other, (told.encodedBodySize / (told.responseEnd - told.requestStart)) * 1000);
   const theirs = !quick ? (brought(other) - before[1]) / ms : told?.responseStart ? told.encodedBodySize / (told.responseEnd - told.responseStart || 1) : ENOUGH / (now - asked);
   const ours = ahead ? pace(from) / 1000 : quick ? (brought(from) - had) / (now - asked) : (brought(from) - before[0] + BLOCK) / ms;
   const [, drain, first] = draining(from), wins = theirs > (first && drain > SOON_GONE ? 0.7 : 1.5) * ours;
-  if (!wins && opens(now, 0.35)) return void weigh(file, from, ahead, true);
+  if (!wins && opens(now, 0.35)) return void weigh(file, from, ahead, was);
   if (wins && !(ahead && 1000 * ours > GOOD)) visit.rgBetter = other;
   else if (better() === was) visit.rgBetter = from; // or something else has decided meanwhile
   visit.rgWorse = theirs < 0.5 * ours ? other : undefined;
