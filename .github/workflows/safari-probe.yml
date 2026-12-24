@@ -18,13 +18,16 @@ jobs:
       max-parallel: 15
       matrix:
         include:
-          - { name: c4000-cover1, engine: chromium, rate: 4000, way: straight, rounds: 5, builds: "live47 try8", far: 150, more: "--stand-in --click --tour --seconds=7 --cover=1000" }
-          - { name: c4000-cover3, engine: chromium, rate: 4000, way: straight, rounds: 5, builds: "live47 try8", far: 150, more: "--stand-in --click --tour --seconds=7 --cover=3000" }
-          - { name: c4000-cover6, engine: chromium, rate: 4000, way: straight, rounds: 5, builds: "live47 try8", far: 150, more: "--stand-in --click --tour --seconds=7 --cover=6000" }
-          - { name: c6000-cover1, engine: chromium, rate: 6000, way: straight, rounds: 5, builds: "live47 try8", far: 100, more: "--stand-in --click --tour --seconds=6 --cover=1000" }
-          - { name: c6000-cover3, engine: chromium, rate: 6000, way: straight, rounds: 5, builds: "live47 try8", far: 100, more: "--stand-in --click --tour --seconds=6 --cover=3000" }
-          - { name: c3000-cover3, engine: chromium, rate: 3000, way: straight, rounds: 5, builds: "live47 try8", far: 150, more: "--stand-in --click --tour --seconds=8 --cover=3000" }
-          - { name: c4000-papers, engine: chromium, rate: 4000, way: papers, rounds: 5, builds: "live47 try8", far: 150, more: "--stand-in --click --tour --seconds=8" }
+          - { name: f-both-good-a, engine: firefox, rate: 12000, way: straight, rounds: 7, builds: "try8 try8g", far: 40, more: "--stand-in --even --click --tour --seconds=6 --main=12000 --main-first --latency=40 --cover=1000" }
+          - { name: f-both-good-b, engine: firefox, rate: 12000, way: straight, rounds: 7, builds: "try8 try8g", far: 40, more: "--stand-in --even --click --tour --seconds=6 --main=12000 --main-first --latency=40 --cover=1000" }
+          - { name: f-both-good-c, engine: firefox, rate: 12000, way: straight, rounds: 7, builds: "try8 try8g", far: 40, more: "--stand-in --even --click --tour --seconds=6 --main=12000 --main-first --latency=40 --cover=1000" }
+          - { name: f-both-6000, engine: firefox, rate: 6000, way: straight, rounds: 6, builds: "live47 try8 try8g", far: 40, more: "--stand-in --even --click --tour --seconds=8 --main=6000 --main-first --latency=40 --cover=1000" }
+          - { name: f-both-3000, engine: firefox, rate: 3000, way: straight, rounds: 6, builds: "live47 try8 try8g", far: 60, more: "--stand-in --even --click --tour --seconds=9 --main=3000 --main-first --latency=60 --cover=1500" }
+          - { name: f6000, engine: firefox, rate: 6000, way: straight, rounds: 6, builds: "live47 try8 try8g", far: 100, more: "--stand-in --even --click --tour --seconds=8 --cover=1500" }
+          - { name: f3000, engine: firefox, rate: 3000, way: straight, rounds: 6, builds: "live47 try8 try8g", far: 150, more: "--stand-in --even --click --tour --seconds=10 --cover=1500" }
+          - { name: f2000, engine: firefox, rate: 2000, way: straight, rounds: 6, builds: "try8 try8g", far: 150, more: "--stand-in --even --click --tour --seconds=10 --cover=1500" }
+          - { name: f1000, engine: firefox, rate: 1000, way: straight, rounds: 6, builds: "try8 try8g", far: 150, more: "--stand-in --even --click --tour --seconds=14 --cover=1500" }
+          - { name: f650, engine: firefox, rate: 650, way: straight, rounds: 5, builds: "try8 try8g", far: 150, more: "--stand-in --even --click --tour --seconds=16 --cover=1500" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
