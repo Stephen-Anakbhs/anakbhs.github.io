@@ -90,7 +90,7 @@ final class Drive: XCTestCase {
 
     /// This site slow and the second server quick: everything comes from there. Do the films play?
     func second(_ page: String) {
-        let films = "'FILMS server ' + window.rgServer + ' better ' + window.rgBetter + ' ' + [...document.querySelectorAll('.showcase-card .transparent-video, dialog[open] .transparent-video')].map((e) => { const v = e.querySelector('video'); return (v.currentSrc.match(/:([0-9]+)[/]/) || [])[1] + ' ' + v.currentSrc.split('/').pop().slice(0, 10) + ' playing ' + e.dataset.playing + ' t ' + v.currentTime.toFixed(1) + ' r' + v.readyState + (e.querySelector('canvas') ? ' canvas' : ''); }).join(' | ')"
+        let films = "'FILMS server ' + window.rgServer + ' better ' + window.rgBetter + ' ' + [...document.querySelectorAll('.showcase-card .transparent-video, dialog[open] .transparent-video')].map((e) => { const v = e.querySelector('video'); return (v.currentSrc.match(/:([0-9]+)[/]/) || v.currentSrc.match(/^https:[/][/]([^.]+)/) || [])[1] + ' ' + v.currentSrc.split('/').pop().slice(0, 10) + ' playing ' + e.dataset.playing + ' t ' + v.currentTime.toFixed(1) + ' r' + v.readyState + (e.querySelector('canvas') ? ' canvas' : ''); }).join(' | ')"
         open(page); sleep(12); shot("s1-cover"); run(films, wait: 1)
         run("location.hash = '#projects'", wait: 8); run(films, wait: 1); shot("s2-projects")
         for index in 0..<3 {
@@ -143,6 +143,11 @@ final class Drive: XCTestCase {
             inApp(first.url); note("end"); return
         }
         if part == "away" { away(); note("end"); return }
+        if part == "real" {
+            guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let one = cases.first(where: { $0.name == "real" }) else { note("no cases"); return }
+            open(cases[0].url); sleep(12); safari.activate(); sleep(2)
+            second(one.url); get("/requests"); note("end"); return
+        }
         if part == "dies" {
             guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let first = cases.first else { note("no cases"); return }
             open(first.url); sleep(12); safari.activate(); sleep(2)

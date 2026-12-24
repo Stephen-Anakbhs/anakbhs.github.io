@@ -167,8 +167,8 @@
         window.rgReady = () => { if (!ready) { ready = true; if (program) start(); } };
         window.addEventListener("load", () => window.setTimeout(window.rgReady));
 
-        // The page itself can stop half way like any other file. On some lines one visit in fifty does: after the first few
-        // packets the connection is dead, and the browser waits another twenty seconds for the rest, its tab turning and
+        // The page itself can stop half way like any other file. On some lines one visit in a hundred does: after the first
+        // few packets the connection is dead, and the browser waits another twenty seconds for the rest, its tab turning and
         // nothing on the screen. All that comes after this script is therefore in a file of its own as well (site-media.ts).
         // When the page has not grown for a second, that file is asked for: from the second server, then from this one, over
         // another connection. When it and the program are here, and the page still stands, it takes the place of what has come

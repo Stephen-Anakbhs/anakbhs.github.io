@@ -16,10 +16,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: dies-ios26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: dies, only: "dies-14,dies-24,dies-33,dies-24-content" }
-          - { name: dies-ios18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: dies, only: "dies-14,dies-24,dies-33,dies-24-content" }
-          - { name: dies-ios15, runner: macos-15, ios: "15.5", device: "iPhone 8", part: dies, only: "dies-14,dies-24,dies-33,dies-24-content" }
-          - { name: dies-ios27, runner: xcode-27, ios: "27.2", device: "iPhone 18 Pro", part: dies, only: "dies-24,dies-33" }
+          - { name: real-ios26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: real, only: real }
+          - { name: real-ios18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: real, only: real }
+          - { name: real-ios15, runner: macos-15, ios: "15.5", device: "iPhone 8", part: real, only: real }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,6 +26,8 @@ jobs:
           node-version: 24
       - run: bash probe/run-ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "${{ matrix.part }}" ${{ matrix.only }}
         timeout-minutes: 75
+        env:
+          MEDIA_BACKUP: https://4952b403.renjun-media.pages.dev
       - uses: actions/upload-artifact@v4
         if: always()
         with:

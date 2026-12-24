@@ -40,6 +40,8 @@ export const cases = {
   "slow-700": { path: "/", ms: 16000, rate: 700, film: true, program: true },
   // This site as slow as it is for some, the second server quick: everything comes from there, the films too.
   "second": { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], film: true, program: true },
+  // The same with the second server itself, as the build names it (MEDIA_BACKUP).
+  "real": { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], real: true, film: true, program: true },
   // The page itself stops half way, its connection open and dead; everything else is well. So many bytes of it, packed.
   "dies-14": { path: "/?scene=glacier", ms: 12000, faults: [{ match: /^\/$/, on: "main", kind: "stall", after: 14000, times: 1 }], film: true, program: true },
   "dies-24": { path: "/?scene=glacier", ms: 12000, faults: [{ match: /^\/$/, on: "main", kind: "stall", after: 24000, times: 1 }], film: true, program: true },
@@ -52,7 +54,7 @@ const nets = {};
 let port = 4200;
 const beacon = '<script src="http://127.0.0.1:8123/beacon.js"></script>';
 for (const [name, plan] of chosen) {
-  const net = await serve({ dist, main: port, backup: port + 1, page: (html) => html.replace("<head>", `<head>${beacon}`) });
+  const net = await serve({ dist, main: port, backup: port + 1, realBackup: plan.real, page: (html) => html.replace("<head>", `<head>${beacon}`) });
   if (plan.rate) net.limit(plan.rate);
   if (plan.rates) net.limit(...plan.rates);
   if (plan.faults) net.faults.push(...plan.faults);
