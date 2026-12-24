@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  # The whole site with its real second server over narrow lines, and over good ones that are far away. f25 is what is live; s27 the fourth version;
-  # c27 the same, with the films of a row handed out a slice at a time by the server; o27 with a port of its own for each of them.
+  # The whole site with its real second server over narrow lines, and over good ones that are far away. f25 is what is live; u27 the fourth
+  # version, the films of a row sharing one HTTP/2 connection evenly by Cloudflare's own word for it (cf-priority); o27 with a port for each of them.
   line:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
@@ -19,23 +19,17 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: h2-quick, way: quick, engine: chromium, rates: "650,1000", times: 3, builds: "s27 o27 c27", h3: "no" }
-          - { name: h2-papers, way: papers, engine: chromium, rates: "650,1000", times: 3, builds: "s27 o27 c27", h3: "no" }
-          - { name: fox-quick, way: quick, engine: firefox, rates: "650,1000", times: 3, builds: "s27 o27 c27" }
-          - { name: fox-papers, way: papers, engine: firefox, rates: "650,1000", times: 3, builds: "s27 o27 c27" }
-          - { name: fox2-quick, way: quick, engine: firefox, rates: "650", times: 3, builds: "s27 o27", fox2: "1" }
-          - { name: far-h2-quick, way: quick, engine: chromium, rates: "3000", held: 300, delay: 190, times: 3, builds: "f25 s27 o27 c27", h3: "no", stay: 14 }
-          - { name: far-h2-direct, way: direct, engine: chromium, rates: "3000", held: 300, delay: 190, times: 3, builds: "f25 s27 o27", h3: "no", stay: 14 }
-          - { name: far-fox-quick, way: quick, engine: firefox, rates: "3000", held: 300, delay: 190, times: 3, builds: "f25 s27 o27 c27", stay: 14 }
-          - { name: again-h2, way: quick, engine: chromium, rates: "1000", times: 2, builds: "s27 o27 c27", h3: "no", again: "1" }
-          - { name: again-fox, way: quick, engine: firefox, rates: "1000", times: 2, builds: "s27 o27 c27", again: "1" }
-          - { name: drop-h2-direct, way: direct, engine: chromium, rates: "1000", times: 3, builds: "o27", h3: "no", closed: drop }
-          - { name: reject-h2-direct, way: direct, engine: chromium, rates: "1000", times: 2, builds: "o27", h3: "no", closed: reject }
-          - { name: drop-fox-direct, way: direct, engine: firefox, rates: "1000", times: 3, builds: "o27", closed: drop }
-          - { name: dead1-h2, way: quick, engine: chromium, rates: "1500", times: 3, builds: "s27 o27", h3: "no", cable: "1" }
-          - { name: dead3-h2, way: quick, engine: chromium, rates: "1500", times: 3, builds: "s27 o27", h3: "no", cable: "3" }
-          - { name: dead2-fox, way: quick, engine: firefox, rates: "1500", times: 3, builds: "s27 o27", cable: "2" }
-          - { name: any-quick, way: quick, engine: chromium, rates: "650,1000", times: 2, builds: "s27 o27" }
+          - { name: order-h2, way: order, engine: chromium, rates: "650,1000", times: 2, builds: "range-six range-urg", stay: 20 }
+          - { name: order-fox, way: order, engine: firefox, rates: "650", times: 2, builds: "range-six range-urg", stay: 20 }
+          - { name: h2-papers, way: papers, engine: chromium, rates: "650,1000", times: 3, builds: "u27 o27", h3: "no" }
+          - { name: h2-straight, way: straight, engine: chromium, rates: "650,1000", times: 3, builds: "f25 u27 o27", h3: "no" }
+          - { name: far-h2-straight, way: straight, engine: chromium, rates: "3000", held: 300, delay: 190, times: 3, builds: "f25 u27 o27", h3: "no", stay: 14 }
+          - { name: far-h2-direct, way: direct, engine: chromium, rates: "3000", held: 300, delay: 190, times: 3, builds: "f25 u27", h3: "no", stay: 14 }
+          - { name: fox-straight, way: straight, engine: firefox, rates: "650,1000", times: 3, builds: "u27" }
+          - { name: fox-papers, way: papers, engine: firefox, rates: "650,1000", times: 3, builds: "u27" }
+          - { name: far-fox-straight, way: straight, engine: firefox, rates: "3000", held: 300, delay: 190, times: 3, builds: "f25 u27", stay: 14 }
+          - { name: h3-papers, way: papers, engine: chromium, rates: "650", times: 2, builds: "u27", h3: "range-urg.renjun-media.pages.dev:443" }
+          - { name: again-h2, way: straight, engine: chromium, rates: "1000", times: 2, builds: "u27", h3: "no", again: "1" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
