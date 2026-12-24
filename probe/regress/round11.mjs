@@ -59,7 +59,7 @@ await test("not-found-as-text", async (page, ok, own, errors) => {
   await still.goto(`${base}/`);
   ok("the home page does not", !/Page not found\./.test(await still.locator("body").innerText()));
   await quiet.close();
-  await page.route(/assets\/index-[^/]+\.js/, (route) => route.fulfill({ contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: "let a = 1 ?!? 2;" }));
+  await page.route(/assets\/index-[^/]+\.js/, (route) => route.fulfill({ contentType: "text/javascript", headers: { "access-control-allow-origin": route.request().headers().origin ?? "*", "access-control-allow-credentials": "true" }, body: "let a = 1 ?!? 2;" }));
   await page.goto(`${base}/no-such-page`); await wait(page, 3500);
   const text = await page.evaluate(() => document.querySelector(".plain-page")?.innerText ?? "");
   ok("nor does a page whose program is broken keep it to itself", /Page not found\./.test(text), text.slice(0, 80).replace(/\s+/g, " "));

@@ -38,6 +38,8 @@ export const cases = {
   "one-in-ten": { path: content, ms: 44000, faults: [{ match: some(0.1), on: "both", kind: "hang" }, { match: some(0.1), on: "both", kind: "reset" }], pictures: true, program: true },
   "slow-250": { path: "/", ms: 20000, rate: 250, film: true, program: true },
   "slow-700": { path: "/", ms: 16000, rate: 700, film: true, program: true },
+  // This site as slow as it is for some, the second server quick: everything comes from there, the films too.
+  "second": { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], film: true, program: true },
   "slow-content": { path: content, ms: 45000, rate: 120, pictures: "still coming", program: true },
 };
 const chosen = Object.entries(cases).filter(([name]) => name === "walk" || !only || only.split(",").includes(name));
@@ -47,6 +49,7 @@ const beacon = '<script src="http://127.0.0.1:8123/beacon.js"></script>';
 for (const [name, plan] of chosen) {
   const net = await serve({ dist, main: port, backup: port + 1, page: (html) => html.replace("<head>", `<head>${beacon}`) });
   if (plan.rate) net.limit(plan.rate);
+  if (plan.rates) net.limit(...plan.rates);
   if (plan.faults) net.faults.push(...plan.faults);
   nets[name] = net;
   plan.port = port;

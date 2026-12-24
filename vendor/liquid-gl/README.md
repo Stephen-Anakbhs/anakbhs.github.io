@@ -388,6 +388,12 @@ upstream refraction and media shaders remain, except for the tint blend below.
   what the ground paints with `data-liquid-skip` so it stays out of the snapshot.
   A wallpaper fixed to the screen stays right under a lens this way at any
   scroll position, without a new snapshot.
+- `liquidGL.piecewise = true` (optional, for browsers that draw without a
+  graphics chip): of a video only the strip a lens can reach is taken, cut out
+  of its frame before it is turned into colors, instead of the whole frame.
+- `renderer.outputSpan = () => ({ left, right })` (optional, viewport CSS px):
+  the output canvas covers no more of the width than that. Without a graphics
+  chip every pixel of it is copied twice for each frame.
 - `renderer.outputBand = true` (optional): the output canvas ends a little
   below the lowest lens instead of covering the viewport.
 - A video's frame is placed as `object-fit` and `object-position` place it on

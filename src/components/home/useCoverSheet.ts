@@ -250,13 +250,14 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     // Each film on the screen as it is at this moment, or its poster. Before anything else is painted: Safari's graphics
     // process may give up over a painting, and is not to be handed a film after that.
     const takeFilms = () => {
-      const films: { box: DOMRect; picture: HTMLCanvasElement | HTMLImageElement | null }[] = [];
+      const films: { box: DOMRect; picture: HTMLCanvasElement | HTMLImageElement | HTMLVideoElement | null }[] = [];
       for (const film of document.querySelectorAll<HTMLElement>('main .transparent-video[data-playing="true"]')) {
         const box = film.getBoundingClientRect();
         if (box.bottom < 0 || box.top > window.innerHeight) continue;
         const surface = film.querySelector<FilmSurface>(".transparent-video-canvas");
-        let picture: HTMLCanvasElement | HTMLImageElement | null = film.querySelector("img");
-        try { if (surface?.repaint?.()) picture = surface; } catch { /* the poster, then */ }
+        const player = "itself" in film.dataset ? film.querySelector("video") : null; // it shows a transparent film by itself
+        let picture: (typeof films)[number]["picture"] = film.querySelector("img");
+        try { if (player ? player.readyState > 1 : surface?.repaint?.()) picture = player ?? surface; } catch { /* the poster, then */ }
         films.push({ box, picture });
       }
       return films;
@@ -264,7 +265,8 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     const drawFilms = (films: ReturnType<typeof takeFilms>, page: HTMLCanvasElement, scale: number) => {
       const context = page.getContext("2d");
       for (const { box, picture } of films) {
-        const [width, height] = picture instanceof HTMLImageElement ? [picture.naturalWidth, picture.naturalHeight] : [picture?.width ?? 0, picture?.height ?? 0];
+        const [width, height] = picture instanceof HTMLImageElement ? [picture.naturalWidth, picture.naturalHeight]
+          : picture instanceof HTMLVideoElement ? [picture.videoWidth, picture.videoHeight] : [picture?.width ?? 0, picture?.height ?? 0];
         if (!context || !picture || !width) continue;
         const fit = (getComputedStyle(picture).objectFit === "cover" ? Math.max : Math.min)(box.width / width, box.height / height);
         context.save();

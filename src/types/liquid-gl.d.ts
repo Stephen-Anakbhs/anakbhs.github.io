@@ -20,6 +20,8 @@ declare module "liquid-gl" {
       underDialog?: boolean;
       /** The output canvas ends a little below the lowest lens instead of covering the viewport. */
       outputBand?: boolean;
+      /** The part of the width the lenses can ever reach, in viewport CSS px: the output canvas covers no more. */
+      outputSpan?: () => { left: number; right: number } | undefined;
       invalidate(duration?: number): void;
       setSuspended(value: boolean): void;
       render(): void;
@@ -67,6 +69,8 @@ declare module "liquid-gl" {
     prepare(): Promise<void>;
     /** The frame a video is at, where the browser is not to be asked to tell of each (lib/film.ts). */
     frameOf?: (video: HTMLVideoElement) => number;
+    /** Whether a film goes to the graphics side only in the piece a lens can reach: where there is no graphics chip. */
+    piecewise?: boolean;
     /** Paints an element into a canvas in CSS-pixel document space, in main-thread slices. */
     rasterise(element: Element, options?: RasteriseOptions): Promise<HTMLCanvasElement>;
     /** The two halves of rasterise: a synchronous measure of the element, then chunked painting. */

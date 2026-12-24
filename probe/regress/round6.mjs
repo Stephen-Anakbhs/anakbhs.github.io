@@ -22,7 +22,7 @@ function serve(at, fate = () => undefined) {
     let path = decodeURIComponent(second ? url.pathname.slice(9) : url.pathname);
     if (second) path = path.replace(/^\/[\w]+(?=\/)/, "");
     log.push([Date.now(), second ? "backup" : "site", path + url.search]);
-    const send = (status, body, type, more = {}) => { response.writeHead(status, { "content-type": type ?? "text/plain", "access-control-allow-origin": "*", "access-control-expose-headers": "Content-Range", "accept-ranges": "bytes", ...more }); response.end(body); };
+    const send = (status, body, type, more = {}) => { response.writeHead(status, { "content-type": type ?? "text/plain", "access-control-allow-origin": request.headers.origin ?? "*", "access-control-allow-credentials": "true", "access-control-expose-headers": "Content-Range", "accept-ranges": "bytes", ...more }); response.end(body); };
     if (request.method === "OPTIONS") return send(204, "", "text/plain", { "access-control-allow-headers": "Range" });
     let file = join(dist, path); if (existsSync(file) && statSync(file).isDirectory()) file = join(file, "index.html");
     const body = existsSync(file) ? readFileSync(file) : null;
@@ -80,10 +80,10 @@ await test("gone-here-silent-there", (() => { let pages = 0; return (path, secon
   if (/OLD12345/.test(path)) return second ? "hang" : { status: 404, body: "gone" };
   return undefined; }; })(), async (page, site, ok) => {
   const from = Date.now(); await page.goto(site.base); await started(page);
-  ok("a page older than the site is loaded anew", !(await page.evaluate(() => document.querySelector("script[data-app]").src)).includes("OLD12345"), `${Date.now() - from} ms`);
+  ok("a page older than the site is loaded anew", !(await page.evaluate(() => { const tag = document.querySelector("script[data-app]"); return tag.dataset.path ?? tag.src; })).includes("OLD12345"), `${Date.now() - from} ms`);
 });
 await test("fails-before-anyone-listens", (path, second, _, body) => {
-  if (path === "/" && !second) return { body: body.toString().replace('<div id="root"></div>', '<div id="root"></div><script>document.querySelector("script[data-app]").onerror(new Event("error"));</script>') };
+  if (path === "/" && !second) return { body: body.toString().replace('<div id="root"></div>', '<div id="root"></div><script>document.querySelector("script[data-app]").onerror?.(new Event("error"));</script>') };
   return programOf(path) && !second ? { status: 404, body: "gone" } : undefined;
 }, async (page, site, ok) => {
   const from = Date.now(); await page.goto(site.base); await started(page);

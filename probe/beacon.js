@@ -24,13 +24,16 @@
     }
   };
   // How often each film reaches a WebGL canvas: painted since the last report.
-  let painted = {}, asked = 0;
+  let painted = {}, asked = 0; const told = new Set();
   for (const kind of ["WebGLRenderingContext", "WebGL2RenderingContext"]) {
-    const proto = window[kind]?.prototype, was = proto?.texImage2D;
+    const proto = window[kind]?.prototype, was = proto?.texImage2D, part = proto?.texSubImage2D;
+    // A film the browser will not hand to WebGL (from another host, say): told once each.
+    const refused = (error, source) => { const text = `${error.name} ${file(source?.currentSrc)}`; if (!told.has(text)) { told.add(text); send(`REFUSED ${text}`); } };
+    if (part) proto.texSubImage2D = function (...args) { try { return part.apply(this, args); } catch (error) { refused(error, args[args.length - 1]); throw error; } };
     if (was) proto.texImage2D = function (...args) {
       const source = args[args.length - 1];
       if (source instanceof HTMLVideoElement || (window.VideoFrame && source instanceof VideoFrame)) { const name = `${source instanceof HTMLVideoElement ? file(source.currentSrc).split("-")[0] : "by-hand"}${this.canvas?.classList?.contains("transparent-video-canvas") ? "" : ">glass"}`; painted[name] = (painted[name] ?? 0) + 1; }
-      return was.apply(this, args);
+      try { return was.apply(this, args); } catch (error) { refused(error, source); throw error; }
     };
   }
   { const was = HTMLVideoElement.prototype.requestVideoFrameCallback; if (was) HTMLVideoElement.prototype.requestVideoFrameCallback = function (...args) { asked += 1; return was.apply(this, args); }; }
@@ -97,7 +100,7 @@
       done = cmd.id;
       try { sessionStorage.setItem("probe-cmd", String(done)); } catch { /* see above */ }
       if (cmd.url) location.href = cmd.url;
-      else { try { const value = (0, eval)(cmd.js); send(`RAN ${String(value).slice(0, 200)}`); } catch (error) { send(`RAN AND FAILED ${error.message}`); } }
+      else { try { const value = (0, eval)(cmd.js); send(`RAN ${String(value).slice(0, 700)}`); } catch (error) { send(`RAN AND FAILED ${error.message}`); } }
     }).catch(() => {});
   }, 250);
 })();

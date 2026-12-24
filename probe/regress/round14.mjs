@@ -187,8 +187,8 @@ await test("refused-in-the-middle-of-a-project-film", async (page, ok) => {
 // A film that is damaged wherever it comes from, in a browser that cannot draw it by hand: a touch does not have it fetched again.
 await test("a-damaged-film-is-not-asked-for-at-every-touch", async (page, ok) => {
   await page.addInitScript(() => { delete window.VideoDecoder; window.VideoDecoder = undefined; });
-  await start(page, "/?scene=glacier#about");
-  net.faults.push({ match: /bus-film/, kind: "wrong all" }); await page.evaluate(() => { location.hash = "#projects"; }); await wait(page, 1500); await toProjects(page);
+  net.faults.push({ match: /bus-film/, kind: "wrong all" }); await start(page, "/?scene=glacier#about"); // it may come before anybody is near
+  await page.evaluate(() => { location.hash = "#projects"; }); await wait(page, 1500); await toProjects(page);
   await wait(page, 26_000); const count = () => net.log.filter((e) => /bus-film-card\.mp4/.test(e.path)).length;
   const before = count(); ok("the picture stands for it", (await film(page)).playing === "false", JSON.stringify(await film(page)));
   for (let i = 0; i < 6; i += 1) { await page.mouse.click(12, 400); await wait(page, 700); }

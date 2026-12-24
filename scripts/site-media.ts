@@ -4,11 +4,12 @@
 //     of it has to be there by which second.
 //   - The small icons travel inside the page's script.
 //   - index.html carries the page's styles, the cover's player (src/cover/start.ts) and the whole page as plain
-//     text (plain-page.ts) itself, and knows where the second server is.
+//     text (plain-page.ts) itself, and knows where the second server is and what of the program there has to be.
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { join } from "node:path";
-import { BlobSource, EncodedPacketSink, Input, MP4 } from "mediabunny";
+import { BlobSource, EncodedPacketSink, Input, MP4, WEBM } from "mediabunny";
 import { build, type Plugin } from "vite";
 import { site } from "../src/content/site";
 // @ts-expect-error -- a plain script, also run by hand
@@ -29,11 +30,13 @@ const avifOf = (path: string) => path.replace(/\.(webp|png|jpe?g)$/, ".avif");
 
 /** The kilobytes of the file that must have arrived for the picture of each second (0, 1, 2 …) to be there. */
 async function needs(bytes: Buffer) {
-  const input = new Input({ formats: [MP4], source: new BlobSource(new Blob([new Uint8Array(bytes)])) });
+  const input = new Input({ formats: [MP4, WEBM], source: new BlobSource(new Blob([new Uint8Array(bytes)])) });
   const track = await input.getPrimaryVideoTrack();
   if (!track) throw new Error("no picture in this film");
   const packets: { time: number; size: number }[] = [];
-  for await (const { timestamp, byteLength } of new EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true })) packets.push({ time: timestamp, size: byteLength });
+  for await (const { timestamp, byteLength, sideData } of new EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true })) {
+    packets.push({ time: timestamp, size: byteLength + (sideData.alphaByteLength ?? 0) });
+  }
   const length = await track.computeDuration();
   input.dispose();
   const head = bytes.length - packets.reduce((sum, { size }) => sum + size, 0);
@@ -44,6 +47,11 @@ async function needs(bytes: Buffer) {
   });
   return { s: Math.round(length * 1000) / 1000, kb };
 }
+
+/** index.html without its comments and indentation: they are for whoever reads the source. */
+const bare = (html: string) => html.replace(/[ \t]*<!--[\s\S]*?-->\n?/g, "")
+  .replace(/(<script(?: data-app[^>]*)?>)([\s\S]*?)(<\/script>)/g, (_, open: string, code: string, close: string) =>
+    open + code.replace(/(^|\s)\/\/ .*$/gm, "").replace(/\s*\/\*\*? [\s\S]*?\*\//g, "").replace(/\s*\n\s*/g, "\n") + close);
 
 export function siteMedia(): Plugin[] {
   let root = process.cwd();
@@ -71,10 +79,10 @@ export function siteMedia(): Plugin[] {
         const [av, ab] = avif ? stamp(avifOf(path)) : [];
         return [path, { w, h, v, b, av, ab, mini, still, animated }];
       }));
-      const films = Object.fromEntries(await Promise.all(filesIn("media", /\.mp4$/).map(async (path) => {
+      const films = Object.fromEntries(await Promise.all(filesIn("media", /\.(mp4|webm)$/).map(async (path) => {
         const [v, b] = stamp(path);
         try {
-          if (coarse(read(path))) this.warn(`${path} starts late on iPhones and in Safari: node scripts/film-chunks.mjs public${path}`);
+          if (path.endsWith(".mp4") && coarse(read(path))) this.warn(`${path} starts late on iPhones and in Safari: node scripts/film-chunks.mjs public${path}`);
         } catch (error) { this.warn(`${path}: ${(error as Error).message}`); }
         return [path, { v, b, ...await needs(read(path)) }] as const;
       })));
@@ -85,10 +93,12 @@ export function siteMedia(): Plugin[] {
     },
   };
 
-  /** The cover's player as a plain script for the page itself. */
+  /** The cover's player as a plain script for the page itself. Of the films it is told of its own only. */
   const coverScript = async () => {
+    const own: Plugin = { name: "cover-films", enforce: "post", transform: (code, id) => (id !== `\0${MODULE}` ? undefined : code.replace(/^export const films = (.*);$/m, (_, all: string) =>
+      `export const films = ${JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(all)).filter(([path]) => path.startsWith("/media/hero-"))))};`)) };
     const result = await build({
-      root, configFile: false, logLevel: "warn", publicDir: false, plugins: [lists],
+      root, configFile: false, logLevel: "warn", publicDir: false, plugins: [lists, own],
       build: { write: false, rollupOptions: { input: join(root, COVER), output: { format: "iife" } } },
     });
     const output = (Array.isArray(result) ? result[0] : result) as { output: { type: string; code?: string }[] };
@@ -97,20 +107,31 @@ export function siteMedia(): Plugin[] {
     return code.trim().replaceAll("</script", "<\\/script");
   };
 
+  let program = { name: "", bytes: 0 };
   const page: Plugin = {
     name: "site-page",
+    // A wrong size would have every visitor's copy taken for a cut-off one.
+    writeBundle({ dir }) {
+      if (program.name && statSync(join(dir!, program.name)).size !== program.bytes) this.error(`${program.name} is not the ${program.bytes} bytes index.html expects`);
+    },
     transformIndexHtml: {
       order: "post",
       async handler(html, { bundle }) {
         // The words come from the program's own content, so that the two cannot disagree.
         const { title, prefix, words: [word] } = site.hero;
-        const whole = html
+        const inPlace = serving || !bundle; // the program is a plain script tag then
+        const whole = (inPlace ? html.replace(/<script data-app[\s\S]*?<\/script>/, "") : bare(html))
           .replace("%PLAIN_PAGE%", plainPage)
-          .replaceAll("%MEDIA_BACKUP%", () => BACKUP)
+          .replaceAll("%MEDIA_BACKUP%", () => BACKUP).replaceAll("%FONT_VERSION%", () => stamp("/fonts/inter-latin.woff2")[0])
           .replaceAll("%COVER_STAND_IN%", () => listed()[POSTER]?.mini ?? "").replaceAll("%COVER_POSTER_VERSION%", () => stamp(POSTER)[0])
           .replaceAll("%COVER_TITLE%", () => title).replaceAll("%COVER_PREFIX%", () => prefix).replaceAll("%COVER_WORD%", () => word);
-        if (serving || !bundle) return whole.replace("<script data-cover></script>", () => `<script type="module" src="${COVER}"></script>`);
+        if (inPlace) return whole.replace("<script data-cover></script>", () => `<script type="module" src="${COVER}"></script>`);
         const player = await coverScript();
+        const [tag = "", path = ""] = /<script type="module" crossorigin src="(\/assets\/[^"]+)"><\/script>\s*/.exec(whole) ?? [];
+        const chunk = bundle[path.slice(1)];
+        if (chunk?.type !== "chunk") throw new Error("the program's script tag is not where it was");
+        const code = Buffer.from(chunk.code);
+        program = { name: chunk.fileName, bytes: code.length };
         return whole
           .replace("<script data-cover></script>", () => `<script>${player}</script>`)
           // The styles come with the page: one request less before anything can be drawn, and one less that can fail.
@@ -118,8 +139,12 @@ export function siteMedia(): Plugin[] {
             const sheet = bundle[name];
             return sheet?.type === "asset" ? `<style>${String(sheet.source)}</style>` : link;
           })
-          // Should the program itself not arrive, index.html asks the second server for it.
-          .replace(/<script type="module" crossorigin src="(\/assets\/[^"]+)">/, `<script type="module" crossorigin src="$1" data-app onerror="window.rgBoot?rgBoot():rgFailed=1">`);
+          // The page fetches the program itself (data-app in index.html). Where scripts inside the page are forbidden, by an
+          // extension or a company's network, a frame at its end does (lib/boot.ts); it is put away where they are not. A
+          // script tag in its place would be looked ahead for: Firefox fetches those, put away or not, and waits for them.
+          .replace(tag, "")
+          .replaceAll("%PROGRAM%", path).replace("%PROGRAM_BYTES%", String(code.length)).replace("%PROGRAM_PACKED%", String(gzipSync(code).length))
+          .replace("</body>", () => `<script>window.rgProgram&&document.write("<template>")</script><iframe hidden srcdoc="<script type=module src=${path}></script>"></iframe></template>\n</body>`);
       },
     },
   };

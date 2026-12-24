@@ -5,6 +5,9 @@
 // was cut off; and a file nobody could deliver is asked for again after a while and whenever the connection or the
 // tab comes back, for as long as the page is open.
 //
+// To some visitors one of the two is a hundred times as slow as the other, without ever falling silent. index.html finds
+// that out with the program; where it could not, a film that comes too slowly does (weigh).
+//
 // A connection can die without anyone being told: whatever is asked for on it from then on is never answered.
 // Browsers keep requests with and without credentials on connections of their own, so a second try goes the other
 // way (there are no cookies on either server).
@@ -15,6 +18,8 @@ import { report } from "./trouble";
  * copies of it have turned out to be no good; the next one is asked of the other server. */
 export type Wanted = { path: string; version: string; bytes: number; spoiled?: number };
 export type Delivered = { blob: Blob; /** The file this page was built with, to the byte. */ exact: boolean };
+/** This site, or the second one. */
+export type Server = 0 | 1;
 
 export const here = ({ path, version }: Wanted) => (version ? `${path}?v=${version}` : path);
 export const there = ({ path, version }: Wanted) => `${backup}/${version || "a"}${path}`;
@@ -27,7 +32,7 @@ const GIVE_UP = 20_000; // ms of silence after which a request is dropped
 export const WAITS = [0, 1500, 4000, 10_000, 20_000, 30_000, 60_000]; // ms before each new round; the last one repeats
 const RESUME_FROM = 200_000; // bytes worth going on from
 
-const types: Record<string, string> = { avif: "image/avif", webp: "image/webp", png: "image/png", jpg: "image/jpeg", svg: "image/svg+xml", woff2: "font/woff2", js: "text/javascript", mp4: "video/mp4" };
+const types: Record<string, string> = { avif: "image/avif", webp: "image/webp", png: "image/png", jpg: "image/jpeg", svg: "image/svg+xml", woff2: "font/woff2", js: "text/javascript", mp4: "video/mp4", webm: "video/webm" };
 const typeOf = (path: string) => types[path.slice(path.lastIndexOf(".") + 1)] ?? "";
 
 let lastByte = -Infinity; // when anything at all last arrived
@@ -35,13 +40,52 @@ const servers = [
   { address: here, credentials: ["same-origin", "omit"], answers: [] as number[] },
   { address: there, credentials: ["omit", "include"], answers: [] as number[] },
 ] as const; // answers: when the last requests it has answered were made
-let first = 0; // the server to begin with
-let misses = 0; // files in a row that it left to the other one
+let misses = 0; // files in a row that the one to begin with has left to the other one
 
-/** The server to begin with: 0 is this site, 1 the second one. */
-export const better = () => first;
-/** The page's program came from the second server: so shall the rest. */
-export const beginWithSecond = () => { first = 1; };
+/** What this visit knows of the two. On the window: the cover's script and the program each have a copy of this file.
+ * index.html tells which has brought the program, or will have it here sooner, and the pace of those it has asked, in KB a
+ * second; nothing where scripts inside the page are forbidden. */
+const visit = window as Window & { rgServer?: Server; rgPace?: (number | undefined)[]; rgBetter?: Server; rgWeighed?: number; rgBytes?: [number, number] };
+/** How many bytes have been fetched by hand from each, the program's (index.html) among them. */
+export const fetched = (visit.rgBytes ??= [0, 0]);
+const HOLDS = 30_000; // ms for which it holds which of them is the quicker
+
+/** The server to begin with. */
+export const better = (): Server => visit.rgBetter ?? visit.rgServer ?? 0;
+
+/** The quicker one, if both have lately been asked for the same file side by side. */
+export function quicker(): Server | undefined {
+  const raced = visit.rgServer !== undefined && visit.rgPace?.[1 - visit.rgServer] !== undefined;
+  return performance.now() - (visit.rgWeighed ?? (raced ? 0 : -Infinity)) < HOLDS ? better() : undefined;
+}
+
+const BLOCK = 32_000; // bytes: a browser may tell of what has come of a film in pieces of this size
+let weighing = false;
+/** Finds out which is the quicker, with a piece of a file that comes too slowly from this one; `come` tells how many bytes
+ * have come from there by now, whatever they belong to: on a line that is slow by itself the two share it. */
+export async function weigh(file: Wanted, from: Server, come: () => number) {
+  if (weighing) return;
+  weighing = true;
+  const server = servers[1 - from], stop = new AbortController();
+  let end = window.setTimeout(() => stop.abort(), 1500); // the time it has for its first byte
+  let began = false, got = 0, before = 0;
+  try {
+    const { ok, headers, body } = await fetch(server.address(file), { signal: stop.signal, cache: "no-store", credentials: server.credentials[0] });
+    const reader = ok && !headers.get("content-type")?.startsWith("text/html") ? body?.getReader() : undefined;
+    for (let part = await reader?.read(); part?.value && got < 400_000; part = await reader!.read()) {
+      if (began) { got += part.value.byteLength; continue; }
+      began = true;
+      before = come();
+      window.clearTimeout(end);
+      end = window.setTimeout(() => stop.abort(), 800);
+    }
+  } catch { /* it does not answer, or its time is up */ }
+  window.clearTimeout(end);
+  stop.abort();
+  visit.rgBetter = began && got > 1.5 * (come() - before + BLOCK) ? (1 - from) as Server : from;
+  visit.rgWeighed = performance.now();
+  weighing = false;
+}
 
 const sleepers = new Set<() => void>(); // those who wait for the line
 
@@ -71,7 +115,7 @@ const nothing: Held = { parts: [], size: 0 };
 
 /** The whole of the file from one address, going on from `held`. What had arrived before a failure goes to
  * `rest`; null says that what was held belongs to no file this server knows. */
-async function take(url: string, file: Wanted, held: Held, how: RequestInit, heard: () => void, rest: Rest): Promise<Held> {
+async function take(url: string, file: Wanted, held: Held, how: RequestInit, heard: (bytes?: number) => void, rest: Rest): Promise<Held> {
   const from = held.size >= RESUME_FROM && held.size < file.bytes ? held.size : 0;
   const response = await fetch(url, { ...how, ...(from ? { headers: { Range: `bytes=${from}-` } } : {}) });
   heard();
@@ -94,7 +138,7 @@ async function take(url: string, file: Wanted, held: Held, how: RequestInit, hea
     for (;;) {
       const { done, value } = await reader.read();
       if (done) return { parts, size };
-      heard();
+      heard(value.byteLength);
       parts.push(value);
       size += value.byteLength;
     }
@@ -138,20 +182,26 @@ async function whole(file: Blob) {
 
 let altered = false; // some file came more than once, whole, and was never the expected one
 
-/** One round: one server, the other once that one fails or falls silent, and each once more should both have fallen
- * silent. The first to finish wins. It fails with whatever whole file there was, if it was only not the right one: once
+const running = new Set<() => void>(); // the rounds under way
+// A page that is being left asks for nothing more. (Firefox has called its requests off by then, each of them has gone to the
+// other server instead, and those would go on when the page is gone.)
+window.addEventListener("pagehide", ({ persisted }) => { if (!persisted) running.forEach((end) => end()); });
+
+/** One round: one server, the other once that one fails, falls silent or is found to be much the slower, and each once more
+ * should both have fallen silent. The first to finish wins. It fails with whatever whole file there was, if it was only not the right one: once
  * it has come a second time, or at once where that has happened before. */
 function round(file: Wanted, holding: () => Held, tries: number, rest: Rest, waiting?: () => void) {
   return new Promise<Held>((resolve, reject) => {
-    const order = (file.spoiled ?? 0) % 2 ? [1 - first, first] : [first, 1 - first];
+    const first = better(), order = (file.spoiled ?? 0) % 2 ? [1 - first, first] : [first, 1 - first];
     const requests: { stop: () => void }[] = [];
     let open = 0, over = false;
     let odd: Held | undefined;
-    const end = () => { over = true; requests.forEach(({ stop }) => stop()); };
+    const end = () => { over = true; running.delete(end); requests.forEach(({ stop }) => stop()); };
+    running.add(end);
     const ask = (turn: number, most: number) => {
       if (over || turn !== requests.length || turn > most) return;
       open += 1;
-      const which = order[turn % 2], server = servers[which], held = holding();
+      const which = order[turn % 2] as Server, server = servers[which], held = holding();
       const controller = new AbortController();
       const asked = performance.now();
       let last = asked, answered = false;
@@ -159,10 +209,12 @@ function round(file: Wanted, holding: () => Held, tries: number, rest: Rest, wai
         const now = performance.now(), silent = now - last;
         const lost = !answered && silent > OVERTAKEN && server.answers.filter((at) => at > asked).length > 1;
         if (lost || silent > (answered ? SILENCE : now - lastByte < 1000 ? ANSWER_BUSY : ANSWER)) { waiting?.(); ask(turn + 1, 3); }
+        else if (!turn && now - asked > 1000 && quicker() === 1 - which) ask(1, 1);
         if (silent > GIVE_UP) controller.abort();
       }, 250);
       requests.push({ stop: () => { window.clearInterval(watch); controller.abort(); } });
-      const heard = () => {
+      const heard = (bytes = 0) => {
+        fetched[which] += bytes;
         if (!answered) { answered = true; server.answers.push(asked); if (server.answers.length > 20) server.answers.shift(); }
         last = lastByte = performance.now();
       };
@@ -180,7 +232,7 @@ function round(file: Wanted, holding: () => Held, tries: number, rest: Rest, wai
         }
         if (over) return;
         end();
-        if (which === first) misses = 0; else if (order[0] === first && ++misses > 1) { first = which; misses = 0; }
+        if (which === first) misses = 0; else if (order[0] === first && ++misses > 1) { visit.rgBetter = which; misses = 0; }
         resolve(got);
       }).catch((reason: unknown) => {
         window.clearInterval(watch);

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { canPlay, drawingGone, frameAt, playsInPage, runFilm, tellsFrames } from "../../lib/film";
-import { giveWay } from "../../lib/pictures";
+import { canPlay, clearFilm, drawingGone, frameAt, mayComeEarly, playsInPage, runFilm, tellsFrames } from "../../lib/film";
+import { giveWay, picturesComing } from "../../lib/pictures";
 import { useReducedMotion } from "../../lib/reducedMotion";
 import { getView, onViewChange } from "../../lib/siteView";
-import { inTurn } from "../../lib/turns";
+import { withoutChip } from "../../lib/withoutChip";
 import { playDecodedFrames } from "../home/canvasHeroPlayback";
 import { apart } from "./Boundary";
 import { Picture } from "./Picture";
@@ -12,9 +12,14 @@ import "../../styles/transparent-video.css";
 // A film with a real alpha channel that plays the same everywhere. No video format carries alpha in
 // every browser, so the file is plain H.264 with the color (premultiplied) in its top half and the alpha
 // in its bottom half, joined again here on a canvas. It plays only while it can be seen, and begins to arrive
-// (lib/film.ts) up to a screen and a half before that. Where the browser will not start a video without a tap (iOS Low
+// (lib/film.ts) up to a screen and a half before that, or as soon as the line is free. Where the browser will not start a video without a tap (iOS Low
 // Power Mode), the frames are decoded by hand; failing that, the poster stays until the visitor touches the page,
-// and under reduced motion for good. Computers that have to copy every frame play one film at a time (lib/turns.ts).
+// and under reduced motion for good. All films on the screen play at the same time, on every computer.
+//
+// Without a graphics chip (lib/withoutChip.ts) the page itself would have to copy each frame of each film to its canvas
+// and back, 5 to 10 ms a time: three films then keep it busy all the time. Browsers of that kind (Chromium) can play a
+// transparent film by themselves, off the page's thread: there it is the same film as VP9 with an alpha channel (.webm),
+// shown by the player itself. Should that not work out, the canvas takes over.
 
 const VERTEX = `
 attribute vec2 a_position;
@@ -110,21 +115,38 @@ type FilmProps = {
   className?: string;
   /** False while something else (an open detail sheet) has taken over. */
   active?: boolean;
+  /** Whether it may arrive before the visitor comes near it. */
+  ahead?: boolean;
 };
 
-function Film({ src, light = src, poster, alt, className = "", active = true }: FilmProps) {
+/** Whether the player's picture can be seen through: a browser that does not know of the alpha channel fills it with black. */
+function isClear(video: HTMLVideoElement) {
+  const probe = document.createElement("canvas");
+  probe.width = 16;
+  probe.height = 12;
+  const context = probe.getContext("2d", { willReadFrequently: true });
+  if (!context) return false;
+  context.drawImage(video, 0, 0, 16, 12);
+  return context.getImageData(0, 0, 16, 12).data.some((value, index) => index % 4 === 3 && value < 128);
+}
+
+let opaque = false; // the browser has filled a clear film with black
+const canShowItself = (paths: string[]) => !opaque && withoutChip() && paths.every((path) => clearFilm(path));
+
+function Film({ src, light = src, poster, alt, className = "", active = true, ahead = false }: FilmProps) {
   const host = useRef<HTMLSpanElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const activeNow = useRef(active);
   activeNow.current = active;
   const syncRef = useRef<() => void>(() => {});
   const [playing, setPlaying] = useState(false);
+  const [itself, setItself] = useState(() => canShowItself([src, light])); // the browser's own player shows it, not a canvas
   const still = useReducedMotion();
 
   useEffect(() => {
     const element = video.current;
     const box = host.current;
-    if (!element || !box || still || !canPlay()) return;
+    if (!element || !box || still || !(itself || canPlay())) return;
     // The muted state has to be on the element before its first load, or a phone refuses to play it.
     element.muted = true;
     element.defaultMuted = true;
@@ -132,11 +154,10 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
 
     let disposed = false;
     let inView = false;
-    let half = false; // at least half of it on the screen
     let close = false; // near enough to begin fetching
     let surface: HTMLCanvasElement | null = null;
     let painter: ReturnType<typeof createPainter> = null;
-    let frame = 0;
+    let frame = 0; // the loop that draws it, or only looks after it where the player shows it itself
     let frameCallback = 0;
     let freshFrame = false;
     let lastCallback = 0;
@@ -151,6 +172,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     let bare = false; // the browser gives nothing to draw on, for now
     let tries = 0; // to get a surface, since the last one
     let announced = false;
+    let seenThrough = false;
     let lastSeen = -1;
     let lastProgress = 0;
     let lastTick = 0;
@@ -174,26 +196,18 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     // A context that is not given back after a while is gone for good: the film gets another canvas.
     const onLost = () => {
       giveUp();
-      window.setTimeout(() => { if (!disposed && (decoding || (wanted() && turn.mine()))) prepareSurface(); }, 3000);
+      window.setTimeout(() => { if (!disposed && (decoding || wanted())) prepareSurface(); }, 3000);
     };
-    const inSight = () => inView && activeNow.current && !document.hidden && getView() === "content";
-    const turn = inTurn({
-      seen: inSight,
-      able: () => half && inSight() && !unreadable && !bare && (!refused || typeof VideoDecoder !== "undefined"),
-      ready: () => refused || film.ready(),
-      patience: () => (refused ? 9000 : 3000), // decoding by hand begins anew each time, and may have to change servers first
-      look: () => sync(),
-    });
-    const onScreen = () => inSight() && turn.mine();
-    /** To be fetched, and played as soon as it is its turn. */
-    const wanted = () => inSight() && !refused && !unreadable && !bare;
+    const onScreen = () => inView && activeNow.current && !document.hidden && getView() === "content";
+    const wanted = () => onScreen() && !refused && !unreadable && !bare;
     const near = () => (close || inView) && activeNow.current && getView() === "content" && !refused && !unreadable && !bare;
+    const comesEarly = () => ahead && activeNow.current && !document.hidden && !refused && !unreadable && !bare && mayComeEarly() && !picturesComing();
     const away = () => { const { top, bottom } = box.getBoundingClientRect(); return Math.abs(top + bottom - window.innerHeight) / 2; };
 
     // A canvas keeps its WebGL context for life and the page may only hold a few at once, so each film gets its
     // own canvas when it is about to play and gives the context back when it goes.
     const prepareSurface = () => {
-      if (painter && !painter.lost()) return true;
+      if (itself || (painter && !painter.lost())) return true;
       if (painter) giveUp(); // nobody may have told of it yet
       painter?.release();
       surface?.remove();
@@ -222,22 +236,17 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       if (decoding || disposed || unreadable || bare || typeof VideoDecoder === "undefined" || !prepareSurface()) return;
       const controller = decoding = new AbortController();
       void playDecodedFrames([src, light], controller.signal, resumeAt, (decoded, end) => {
-        if (end < resumeAt - 1) turn.round();
         resumeAt = end;
-        const from = performance.now();
-        if (!painter?.draw(decoded, decoded.displayWidth, decoded.displayHeight)) return;
-        const cost = performance.now() - from;
-        announce(end);
-        turn.spent(cost);
+        if (painter?.draw(decoded, decoded.displayWidth, decoded.displayHeight)) announce(end);
       }).catch(() => {
         if (controller.signal.aborted) return;
         unreadable = true;
         giveUp();
         clear();
-        turn.check();
       });
     };
     const refuse = () => {
+      if (itself) { setItself(false); return; } // the canvas has its own ways out
       refused = true;
       stopLoop();
       element.pause();
@@ -245,7 +254,6 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       if (onScreen()) fallBack();
       if (decoding) { byHand = true; element.removeAttribute("src"); element.load(); } // the film is fetched by hand from here on
       else { giveUp(); clear(); }
-      turn.check();
     };
     // WeChat plays a film only from inside its own callback.
     let bridgeAsked = false;
@@ -259,30 +267,54 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
 
     const paint = () => {
       if (element.readyState < 2 || !element.videoWidth || !painter) return;
-      const from = performance.now();
       try {
         if (!painter.draw(element, element.videoWidth, element.videoHeight)) return;
       } catch {
         refuse();
         return;
       }
-      const cost = performance.now() - from;
       announce(element.currentTime);
-      turn.spent(cost);
+    };
+    /** The player shows it itself, and has a new picture on the screen. */
+    const appear = () => {
+      if (element.readyState < 2 || !element.videoWidth) return;
+      try {
+        if (!seenThrough && !isClear(element)) { opaque = true; refuse(); return; }
+      } catch { refuse(); return; }
+      seenThrough = true;
+      surface?.remove();
+      surface = null;
+      announce(element.currentTime);
+    };
+    /** Its source is about to change, and the player's picture goes with it: the last one stays until there is another. */
+    const leave = () => {
+      if (!itself || !announced || surface) return;
+      surface = document.createElement("canvas");
+      surface.className = "transparent-video-canvas";
+      surface.setAttribute("aria-hidden", "true");
+      surface.dataset.liquidIgnore = "";
+      surface.width = element.videoWidth;
+      surface.height = element.videoHeight;
+      try { surface.getContext("2d")!.drawImage(element, 0, 0); } catch { giveUp(); }
+      box.insertBefore(surface, element);
     };
     const callbackFrame = () => {
       frameCallback = 0;
       if (disposed || !frame) return;
+      if (itself) {
+        appear();
+        if (frame && (!announced || surface)) frameCallback = element.requestVideoFrameCallback(callbackFrame);
+        return;
+      }
       freshFrame = true;
       lastCallback = performance.now();
       frameCallback = element.requestVideoFrameCallback(callbackFrame);
     };
     const tick = () => {
-      frame = requestAnimationFrame(tick);
-      const time = element.currentTime;
+      const now = performance.now(), time = element.currentTime;
+      if (!itself) frame = requestAnimationFrame(tick);
       // Some in-app browsers neither play nor refuse: go by progress, not by the promise. A film still arriving
       // is not a refusal.
-      const now = performance.now(), again = time < lastSeen - 1;
       if (time !== lastSeen || film.waiting() || now - lastTick > 1500) { // or the whole page stood still
         lastSeen = time;
         lastProgress = now;
@@ -291,8 +323,10 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
         return;
       }
       lastTick = now;
-      if (again) turn.round();
-      if (!frame) return; // the next film's turn
+      if (itself) {
+        if (!tellsFrames && (!announced || surface)) appear();
+        return;
+      }
       // A browser that does not tell of its frames, or stops for a video it thinks nobody sees, still advances the clock.
       const quiet = now - lastCallback > 400, at = frameAt(time);
       if (freshFrame || (quiet && at !== lastFrame)) {
@@ -302,7 +336,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       }
     };
     const stopLoop = () => {
-      cancelAnimationFrame(frame);
+      if (itself) window.clearInterval(frame); else cancelAnimationFrame(frame);
       frame = 0;
       if (frameCallback) element.cancelVideoFrameCallback(frameCallback);
       frameCallback = 0;
@@ -310,35 +344,34 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     const startLoop = () => {
       if (!frame) {
         lastProgress = performance.now();
-        frame = requestAnimationFrame(tick);
+        frame = itself ? window.setInterval(tick, 200) : requestAnimationFrame(tick);
       }
       if (!frameCallback && tellsFrames) frameCallback = element.requestVideoFrameCallback(callbackFrame);
     };
 
     const start = (fromBridge = false) => {
-      if (!turn.mine() || !prepareSurface()) return; // Apple's player is asked whatever `hold` says
+      if (!prepareSurface()) return;
       startLoop();
       if (!fromBridge && (pending || !element.paused)) return;
       pending = true;
       void Promise.resolve(element.play()).then(() => {
-        if (!wanted() || !turn.mine()) element.pause();
+        if (!wanted()) element.pause();
       }).catch((error: DOMException) => {
         if (!disposed && error.name === "NotAllowedError" && wanted() && !askBridge()) refuse();
       }).finally(() => { pending = false; });
     };
     const broken = () => { refuse(); if (typeof VideoDecoder === "undefined") unreadable = true; }; // no touch will change that
-    const film = runFilm(element, [src, light], { wanted, near, away, hold: () => !turn.mine(), play: () => start(), broken });
+    const paths = itself ? [clearFilm(src)!, clearFilm(light)!] : [src, light];
+    const film = runFilm(element, paths, { wanted, near, ahead: comesEarly, away, play: () => start(), leave, broken, replaceable: itself });
     const stopGivingWay = giveWay(film.hungry);
 
     const sync = () => {
       if (disposed) return;
-      turn.check();
       if (!onScreen()) {
         stopLoop();
         element.pause();
         decoding?.abort();
         decoding = null;
-        if (surface && inSight()) { giveUp(); clear(); } // another film's turn: its poster meanwhile
       }
       film.sync();
       if (refused && onScreen()) fallBack();
@@ -346,17 +379,15 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
     syncRef.current = sync;
     // A touch may be all the browser was waiting for. A film drawn by hand stays so.
     const onTouch = () => {
-      if (!refused || fills || decoding || byHand || unreadable || bare || !inSight()) return;
+      if (!refused || fills || decoding || byHand || unreadable || bare || !onScreen()) return;
       refused = false;
       sync();
     };
 
     // On a busy page one call can bring several looks at the film: the last one counts.
     const screen = new IntersectionObserver((looks) => { inView = looks[looks.length - 1].isIntersecting; sync(); }, { rootMargin: "120px 0px" });
-    const most = new IntersectionObserver((looks) => { half = looks[looks.length - 1].intersectionRatio >= 0.5; sync(); }, { threshold: 0.5 });
     const vicinity = new IntersectionObserver((looks) => { close = looks[looks.length - 1].isIntersecting; sync(); }, { rootMargin: "150% 0px" });
     screen.observe(box);
-    most.observe(box);
     vicinity.observe(box);
     const stopView = onViewChange(sync);
     const gestures = ["touchend", "click", "keydown"]; // what counts as the visitor's own doing
@@ -370,7 +401,6 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       disposed = true;
       syncRef.current = () => {};
       screen.disconnect();
-      most.disconnect();
       vicinity.disconnect();
       stopView();
       stopGivingWay();
@@ -380,18 +410,17 @@ function Film({ src, light = src, poster, alt, className = "", active = true }: 
       element.removeEventListener("pause", onPause);
       stopLoop();
       decoding?.abort();
-      turn.leave();
       film.close();
       painter?.release();
       surface?.remove();
       setPlaying(false);
     };
-  }, [src, light, still]);
+  }, [src, light, still, itself, ahead]);
 
   useEffect(() => { syncRef.current(); }, [active]);
 
   return (
-    <span ref={host} className={`transparent-video ${className}`} data-playing={playing}>
+    <span ref={host} className={`transparent-video ${className}`} data-playing={playing} data-itself={itself ? "" : undefined}>
       <Picture className="transparent-video-poster" files={[poster]} alt={alt} draggable={false} data-shown={!playing} />
       <video ref={video} className="transparent-video-source" muted playsInline loop preload="none" crossOrigin="anonymous" disablePictureInPicture
         disableRemotePlayback tabIndex={-1} aria-hidden="true" data-liquid-ignore="" />

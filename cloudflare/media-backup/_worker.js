@@ -78,7 +78,10 @@ export default {
     const file = known ? await own(env, url) ?? await fetched(version, path, url, context).catch(() => null) : null;
     if (!file) return new Response("Not here.\n", { status: 404, headers: { ...common, "Cache-Control": NOT_AT_ALL } });
 
-    const headers = new Headers({ ...common, "Content-Type": file.headers.get("Content-Type") ?? "application/octet-stream", "Cache-Control": file.headers.get("Cache-Control") === NOT_AT_ALL ? NOT_AT_ALL : FOR_GOOD, "Accept-Ranges": "bytes" });
+    const lasting = file.headers.get("Cache-Control") !== NOT_AT_ALL;
+    const headers = new Headers({ ...common, "Content-Type": file.headers.get("Content-Type") ?? "application/octet-stream", "Cache-Control": lasting ? FOR_GOOD : NOT_AT_ALL, "Accept-Ranges": "bytes" });
+    // Parts of a film are kept for the next visit only if the server says of which state of the file they are.
+    if (lasting && version !== "a") headers.set("ETag", `"${version}"`);
     const size = sizes[url.pathname] ?? Number(file.headers.get("Content-Length"));
     // Films are read in parts, and an iPhone plays none from a server that does not hand out parts.
     const asked = size ? /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("Range") ?? "") : null;

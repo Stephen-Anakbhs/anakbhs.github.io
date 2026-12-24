@@ -6,9 +6,11 @@
 // one row) and repeats it until an answer says it arrived.
 // Only on the live domain (or a local endpoint given by VITE_VISITS_ENDPOINT), so ordinary dev runs are not logged.
 // Open https://renjun.one/?me once in a browser to mark it as the owner's (hidden in the log by default).
+import { better } from "./delivery";
 import { inLookEditor } from "./lookEditor";
 import { pageTail } from "./siteView";
 import { takeReports } from "./trouble";
+import { withoutChip } from "./withoutChip";
 
 const LOCAL_ENDPOINT = import.meta.env.VITE_VISITS_ENDPOINT as string | undefined;
 const ENDPOINT = LOCAL_ENDPOINT || "https://stats.renjun.one/v";
@@ -293,9 +295,11 @@ function reportPerformance() {
   const report = () => {
     const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
     if (!nav) return;
-    push({ type: "perf", value: Math.round(nav.loadEventEnd || nav.domContentLoadedEventEnd), extra: JSON.stringify({
-      ttfb: Math.round(nav.responseStart), dcl: Math.round(nav.domContentLoadedEventEnd), load: Math.round(nav.loadEventEnd),
-      lcp, transfer: nav.transferSize, protocol: nav.nextHopProtocol }) });
+    // The page can be used once its program runs (boot.ts), and neither of the browser's two events waits for that.
+    const app = performance.getEntriesByName("rg-program")[0]?.startTime ?? 0, after = (ms: number) => Math.round(Math.max(ms, app));
+    push({ type: "perf", value: after(nav.loadEventEnd || nav.domContentLoadedEventEnd), extra: JSON.stringify({
+      ttfb: Math.round(nav.responseStart), dcl: after(nav.domContentLoadedEventEnd), load: after(nav.loadEventEnd),
+      lcp, transfer: nav.transferSize, protocol: nav.nextHopProtocol, server: better(), chip: !withoutChip() }) });
   };
   if (document.readyState === "complete") setTimeout(report, 3_000);
   else addEventListener("load", () => setTimeout(report, 3_000), { once: true });

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { watchFonts } from "../lib/fonts";
+import { bringFont } from "../lib/fonts";
 import { inLookEditor } from "../lib/lookEditor";
 import { fetchNow, pictureAt, seek, standIn } from "../lib/pictures";
 
@@ -86,7 +86,7 @@ export function applyScene(scene: Scene = current) {
   if (scene.headingFont === "system") root.style.removeProperty("--scene-heading-font");
   else {
     root.style.setProperty("--scene-heading-font", `"${scene.headingFont}", var(--font-heading)`);
-    watchFonts();
+    bringFont(scene.headingFont);
   }
   root.style.colorScheme = scene.mode;
   // "Only": browsers that darken every light page by themselves shall leave this one be. The wallpaper would stay light,

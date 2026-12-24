@@ -4,8 +4,8 @@
 // h2: true serves HTTP/2 over TLS as the real hosts do (own certificate: ignoreHTTPSErrors), all requests of a page on one line
 // kinds: drop (h2: the whole connection is cut, all that travels on it with it) · freeze (h2: this connection falls silent for good) · hang (accepts, never answers) · mute (headers, then nothing) · reset (connection dropped) ·
 //        cut (stops after `after` bytes and drops the line) · stall (stops after `after` bytes, line stays open) ·
-//        short (six tenths of it, ending as if it were whole) · updated (a whole file, but another one than the page expects) · status (answers `status`) · html (200 with a web page) · wrong (right length, other bytes)
-// net.limit(kilobytes a second, main and backup share it), net.log: every request
+//        wall (drops the line wherever `at` bytes of the file are reached: nobody ever gets past them) · late (answers after `ms`) · short (six tenths of it, ending as if it were whole) · updated (a whole file, but another one than the page expects) · status (answers `status`) · html (200 with a web page) · wrong (right length, other bytes) · headers (all well, with these `headers` as well)
+// net.limit(kilobytes a second, main and backup share it) or net.limit(main's, backup's); net.log: every request
 import { createServer } from "node:http";
 import { createSecureServer } from "node:http2";
 import { createHash } from "node:crypto";
@@ -20,8 +20,9 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
   const scheme = h2 ? "https" : "http";
   const faults = [];
   const log = [];
-  let budget = Infinity, perSecond = Infinity;
-  const queue = [];
+  const shared = { budget: Infinity, perSecond: Infinity, queue: [] };
+  const own = { main: { budget: 0, perSecond: Infinity, queue: [] }, backup: { budget: 0, perSecond: Infinity, queue: [] } };
+  let lines = { main: shared, backup: shared }; // one line for both, or one each
   const zipped = new Map(), tags = new Map();
   const started = Date.now();
   let ticked = performance.now();
@@ -29,14 +30,16 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
     // by the clock: a timer of 20 ms comes every 31 on Windows
     const now = performance.now(), passed = (now - ticked) / 1000;
     ticked = now;
-    if (perSecond === Infinity) { budget = Infinity; } else budget = Math.min(perSecond * 0.15, budget + perSecond * passed);
-    // one packet to each waiting response in turn, as a line shared by several connections
-    let turns = queue.length * 400;
-    while (budget > 0 && queue.length && turns-- > 0) { const next = queue.shift(); const used = next(); if (used) { budget -= used; } }
+    for (const line of [shared, own.main, own.backup]) {
+      line.budget = line.perSecond === Infinity ? Infinity : Math.min(line.perSecond * 0.15, line.budget + line.perSecond * passed);
+      // one packet to each waiting response in turn, as a line shared by several connections
+      let turns = line.queue.length * 400;
+      while (line.budget > 0 && line.queue.length && turns-- > 0) { const next = line.queue.shift(); const used = next(); if (used) { line.budget -= used; } }
+    }
   }, 20);
 
-  const find = (server, path) => {
-    const index = faults.findIndex((f) => (f.on ?? "both") !== "none" && ((f.on ?? "both") === "both" || f.on === server) && f.match.test(path) && (f.times ?? Infinity) > 0);
+  const find = (server, path, entry) => {
+    const index = faults.findIndex((f) => (f.on ?? "both") !== "none" && ((f.on ?? "both") === "both" || f.on === server) && f.match.test(path) && (f.times ?? Infinity) > 0 && (!f.when || f.when(entry)));
     if (index < 0) return null;
     const fault = faults[index];
     if (fault.times !== undefined) fault.times -= 1;
@@ -49,11 +52,12 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
     const entry = { at: Date.now() - started, server, path: path + url.search, range: request.headers.range ?? "", method: request.method, sent: 0, fault: "" };
     log.push(entry);
     const base = { "access-control-allow-origin": "*", "accept-ranges": "bytes" };
+    const line = lines[server];
     if (server === "backup") Object.assign(base, { "access-control-allow-origin": request.headers.origin ?? "*", "access-control-allow-credentials": "true", vary: "Origin", "timing-allow-origin": "*", "access-control-expose-headers": "content-range, content-length", "access-control-allow-headers": "range" });
     if (request.method === "OPTIONS") { response.writeHead(204, base); response.end(); return; }
     // the backup keeps pictures under their version: /<version>/media/x.png, and the program under /a/assets/…
     if (server === "backup") path = path.replace(/^\/[^/]+/, "");
-    const fault = find(server, path);
+    const fault = find(server, path, entry);
     entry.fault = fault?.kind ?? "";
     const answer = () => {
       if (request.stream?.session?.frozen) return;
@@ -70,23 +74,32 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
       let body = readFileSync(file);
       // the build names the real backup host; here it is the second port
       if (!realBackup && /\.(html|js)$/.test(file)) body = Buffer.from(body.toString("utf8").replaceAll("https://renjun-media.pages.dev", `${scheme}://127.0.0.1:${backup}`));
-      if (/\.html$/.test(file)) body = Buffer.from(page(body.toString("utf8")));
+      if (/\.html$/.test(file)) {
+        // the page says how long its program is: as long as it is here, with the other port in it
+        const text = body.toString("utf8"), name = /data-path="(\/assets\/[^"]+)"/.exec(text)?.[1];
+        const long = name && !realBackup && existsSync(join(dist, name)) ? Buffer.byteLength(readFileSync(join(dist, name), "utf8").replaceAll("https://renjun-media.pages.dev", `${scheme}://127.0.0.1:${backup}`)) : 0;
+        body = Buffer.from(page(long ? text.replace(/data-bytes="\d+"/, `data-bytes="${long}"`) : text));
+      }
       const made = `${file} ${/\.html$/.test(file) ? body.length + createHash("sha1").update(body).digest("hex") : statSync(file).mtimeMs}`;
       if (!tags.has(made)) tags.set(made, `"${createHash("sha1").update(body).digest("hex").slice(0, 16)}"`);
       if (fault?.kind === "wrong") { body = Buffer.from(body); for (let i = Math.floor(body.length * 0.3); i < body.length; i += 1) body[i] = (body[i] + 91) & 255; }
       if (fault?.kind === "wrong all") body = Buffer.alloc(body.length, 7);
+      if (fault?.spoil) { body = Buffer.from(body); for (let i = Math.floor(body.length * 0.05); i < Math.min(body.length, 200_000); i += 1) body[i] = (body[i] + 91) & 255; } // with any other kind: its first part is not what it should be
       if (fault?.kind === "updated") body = Buffer.concat([body, Buffer.alloc(16)]);
-      const headers = { ...base, "content-type": TYPES[extname(file).toLowerCase()] ?? "application/octet-stream", "cache-control": server === "main" ? "max-age=600" : "public, max-age=31536000, immutable", etag: tags.get(made) };
+      if (fault?.kind === "altered") body = Buffer.concat([body, Buffer.from("\n/* seen by the proxy */")]); // whole and working, but longer than the page expects
+      const headers = { ...base, "content-type": TYPES[extname(file).toLowerCase()] ?? "application/octet-stream", "cache-control": server === "main" ? "max-age=600" : "public, max-age=31536000, immutable", etag: tags.get(made), ...fault?.headers };
       if (status === 200 && request.headers["if-none-match"] === tags.get(made)) { response.writeHead(304, headers); response.end(); entry.status = 304; return; }
       const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? "");
+      let offset = 0;
       if (status === 200 && range) {
         const from = Number(range[1]), to = range[2] ? Math.min(Number(range[2]), body.length - 1) : body.length - 1;
         if (from >= body.length) { response.writeHead(416, { ...headers, "content-range": `bytes */${body.length}` }); response.end(); return; }
         headers["content-range"] = `bytes ${from}-${to}/${body.length}`;
         body = body.subarray(from, to + 1);
+        offset = from;
         status = 206;
       } else if (text.test(file) && /gzip/.test(request.headers["accept-encoding"] ?? "")) {
-        const key = `${made}${fault ? "!" : ""}`;
+        const key = `${made}${fault?.kind ?? ""}`;
         if (!zipped.has(key)) zipped.set(key, gzipSync(body));
         body = zipped.get(key);
         headers["content-encoding"] = "gzip";
@@ -98,27 +111,28 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
       response.writeHead(status, headers);
       if (request.method === "HEAD") { response.end(); return; }
       if (fault?.kind === "mute") { response.flushHeaders(); return; }
-      const end = fault && (fault.kind === "cut" || fault.kind === "stall") ? Math.min(fault.after ?? 0, body.length) : body.length;
+      const end = fault?.kind === "wall" ? Math.max(0, Math.min(body.length, fault.at - offset)) : fault && (fault.kind === "cut" || fault.kind === "stall") ? Math.min(fault.after ?? 0, body.length) : body.length;
       let at = 0;
       let open = true;
       response.on("close", () => { open = false; });
       const send = () => {
         if (!open || request.stream?.session?.frozen) return 0;
         if (at >= end) {
-          if (end < body.length) { if (fault.kind === "cut") { if (request.stream) request.stream.close(2); else request.socket.destroy(); } } else response.end();
+          if (end < body.length) { if (fault.kind !== "stall") { if (request.stream) request.stream.close(2); else request.socket.destroy(); } } else response.end();
           return 0;
         }
-        if ((response.stream?.writableLength ?? response.writableLength) > 262144) { queue.push(send); return 0; }
-        const piece = body.subarray(at, Math.min(end, at + (perSecond === Infinity ? 262144 : 1440)));
+        if ((response.stream?.writableLength ?? response.writableLength) > 262144) { line.queue.push(send); return 0; }
+        const piece = body.subarray(at, Math.min(end, at + (line.perSecond === Infinity ? 262144 : 1440)));
         at += piece.length;
         entry.sent = at;
         response.write(piece);
-        queue.push(send);
+        line.queue.push(send);
         return piece.length;
       };
-      if (perSecond === Infinity && end === body.length) { entry.sent = body.length; response.end(body); } else queue.push(send);
+      if (line.perSecond === Infinity && end === body.length) { entry.sent = body.length; response.end(body); } else line.queue.push(send);
     };
-    if (latency) setTimeout(answer, latency); else answer();
+    const wait = latency + (fault?.ms ?? 0);
+    if (wait) setTimeout(answer, wait); else answer();
   };
   const sessions = new Set();
   const open = (server, port) => new Promise((done, fail) => {
@@ -133,7 +147,12 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
   const servers = [await open("main", main), await open("backup", backup)];
   return {
     faults, log, base: `${scheme}://127.0.0.1:${main}/`,
-    limit(kilobytes) { perSecond = kilobytes ? kilobytes * 1000 : Infinity; budget = kilobytes ? 0 : Infinity; },
+    limit(kilobytes, second) {
+      const set = (line, rate) => { line.perSecond = rate ? rate * 1000 : Infinity; line.budget = rate ? 0 : Infinity; };
+      if (second === undefined) { lines = { main: shared, backup: shared }; set(shared, kilobytes); return; }
+      lines = own;
+      set(own.main, kilobytes); set(own.backup, second);
+    },
     clear() { faults.length = 0; log.length = 0; },
     async close() { clearInterval(refill); for (const session of sessions) session.destroy(); for (const s of servers) { s.closeAllConnections?.(); await Promise.race([new Promise((r) => s.close(r)), new Promise((r) => setTimeout(r, 1500))]); } },
   };

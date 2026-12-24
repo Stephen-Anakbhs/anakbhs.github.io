@@ -6,7 +6,7 @@
 // The poster covers the player until a frame of the film is on the screen. Should the browser refuse to play a
 // silent film by itself (an iPhone saving power, some in-app browsers), the player is taken away and the program
 // draws the film frame by frame (AnimatedHeroFallback.tsx).
-import { deliver, here } from "../lib/delivery";
+import { deliver } from "../lib/delivery";
 import { canPlay, COVER_FILM, playsInPage, runFilm } from "../lib/film";
 import { getView, isCoverHash, onViewChange, pageTop } from "../lib/siteView";
 import { fault } from "../lib/trouble";
@@ -40,7 +40,10 @@ export function startCover() {
   const wechat = /MicroMessenger/i.test(navigator.userAgent);
   const wanted = () => getView() === "cover" && !document.hidden;
   let expected = -Infinity; // when the visitor last set out for the cover
-  const near = () => getView() === "cover" || performance.now() - expected < 5000;
+  // The browser's tab turns for as long as a film that was begun before the page had "loaded" owes its first picture
+  // (index.html): this one sets off after that, or after a moment. Not in WeChat, which may ask for it any time (askBridge).
+  let loaded = wechat || document.readyState === "complete";
+  const near = () => loaded && (getView() === "cover" || performance.now() - expected < 5000);
 
   // The cover is in its final place from the first paint on. Its lettering and chevron go by what is visible now: in
   // iPhone landscape 100dvh leaves out Safari's tab bar (measured on iOS 26.2). And on an iPhone the page rests a little
@@ -61,19 +64,10 @@ export function startCover() {
   function fetchPoster() {
     if (posterAsked) return;
     posterAsked = true;
-    const file = { path: photo.dataset.file!, version: photo.dataset.version!, bytes: 0 };
-    // The browser fetches it fastest by itself. Should that fail, or nothing come of it, it is fetched by hand; until it
-    // is here its stand-in shows (the element's background), never the browser's broken-picture mark.
-    let byHand = false;
-    const rescue = () => {
-      if (byHand) return;
-      byHand = true;
-      void deliver(file).then(({ blob }) => { photo.src = URL.createObjectURL(blob); });
-    };
-    photo.addEventListener("error", () => { photo.removeAttribute("src"); rescue(); });
-    window.setTimeout(() => { if (!photo.naturalWidth && !cover.showing) rescue(); }, 4000);
-    window.setTimeout(() => { if (!photo.complete && !cover.showing) rescue(); }, 10_000);
-    photo.src = here(file);
+    // By hand: while the browser waits for a picture of its own, its tab goes on turning, for minutes should the server
+    // hang. Until it is here its stand-in shows (the element's background), never the browser's broken-picture mark.
+    photo.addEventListener("error", () => photo.removeAttribute("src"));
+    void deliver({ path: photo.dataset.file!, version: photo.dataset.version!, bytes: 0 }).then(({ blob }) => { photo.src = URL.createObjectURL(blob); });
   }
 
   function createPlayer(refuse: (reason: string) => void) {
@@ -286,6 +280,10 @@ export function startCover() {
   hero.hidden = location.pathname !== "/";
   Object.assign(window, { rgCover: cover }); // before anything of it begins: should it break half way, it is not begun a second time
   open();
-  // Whoever came in elsewhere gets the poster once the rest is here.
-  window.addEventListener("load", () => { window.setTimeout(fetchPoster, 4000); });
+  const setOff = () => { if (!loaded) { loaded = true; player?.refresh(); } };
+  window.setTimeout(setOff, 300);
+  window.addEventListener("load", () => {
+    window.setTimeout(setOff);
+    window.setTimeout(fetchPoster, 4000); // for whoever came in elsewhere, once the rest is here
+  });
 }

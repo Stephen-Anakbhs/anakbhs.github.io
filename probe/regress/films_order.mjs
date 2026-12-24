@@ -1,5 +1,5 @@
 // Who gets a slow line on the way to the projects, and when each project film moves:
-//   node films_order.mjs <dist[,dist]> <KB/s[,KB/s]> <direct|cover|scroll> [--phone] [--engine firefox] [--times 1] [--latency 40] [--soft] [--port 4720]
+//   node films_order.mjs <dist[,dist]> <KB/s[,KB/s]> <direct|cover|scroll> [--phone] [--engine firefox] [--times 1] [--latency 40] [--soft] [--stay 5000] [--port 4720]
 // direct: the page is opened at #projects. cover: opened at the cover, Projects chosen 5 s later. scroll: opened at #about, scrolled down at a reader's pace.
 import { createRequire } from "node:module";
 import { serve } from "./faults.mjs";
@@ -34,7 +34,7 @@ async function once(dist, rate) {
   await page.goto(`${net.base.replace(/\/$/, "")}/?scene=glacier${how === "cover" ? "" : how === "direct" ? "#projects" : "#about"}`, { waitUntil: "commit" });
   let from = 0;
   if (how === "cover") {
-    await wait(5000); from = await page.evaluate(() => performance.now());
+    await wait(Number(option("stay", 5000))); from = await page.evaluate(() => performance.now());
     await page.evaluate(() => { const link = [...document.querySelectorAll("nav a, .nav-links a, .mobile-menu a")].find((a) => a.textContent.trim() === "Projects"); if (link) link.click(); else location.hash = "#projects"; });
   } else if (how === "scroll") {
     await page.waitForFunction(() => window.rgApp && document.querySelector(".transparent-video"), null, { timeout: 60_000 }); await wait(1500);

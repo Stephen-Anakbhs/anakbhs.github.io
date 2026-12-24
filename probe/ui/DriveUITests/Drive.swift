@@ -88,6 +88,19 @@ final class Drive: XCTestCase {
         }
     }
 
+    /// This site slow and the second server quick: everything comes from there. Do the films play?
+    func second(_ page: String) {
+        let films = "'FILMS server ' + window.rgServer + ' better ' + window.rgBetter + ' ' + [...document.querySelectorAll('.showcase-card .transparent-video, dialog[open] .transparent-video')].map((e) => { const v = e.querySelector('video'); return (v.currentSrc.match(/:([0-9]+)[/]/) || [])[1] + ' ' + v.currentSrc.split('/').pop().slice(0, 10) + ' playing ' + e.dataset.playing + ' t ' + v.currentTime.toFixed(1) + ' r' + v.readyState + (e.querySelector('canvas') ? ' canvas' : ''); }).join(' | ')"
+        open(page); sleep(12); shot("s1-cover"); run(films, wait: 1)
+        run("location.hash = '#projects'", wait: 8); run(films, wait: 1); shot("s2-projects")
+        for index in 0..<3 {
+            run("document.querySelectorAll('.showcase-card .transparent-video')[\(index)].scrollIntoView({ block: 'center', behavior: 'instant' })", wait: 7)
+            run(films, wait: 1); shot("s3-film-\(index)-a"); sleep(1); shot("s3-film-\(index)-b")
+        }
+        if tap("Open project", wait: 7) { run(films, wait: 1); shot("s4-project"); run("document.querySelector('dialog[open] button[aria-label^=Close]')?.click()") }
+        run("location.hash = '#home'", wait: 8); shot("s5-cover-again"); run(films, wait: 1)
+    }
+
     /// Out of Safari for twenty seconds and back to the cover: the site as it is live and as it will be, by turns.
     func away() {
         guard let data = get("/stalls"), let list = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { note("no cases"); return }
@@ -120,7 +133,9 @@ final class Drive: XCTestCase {
         guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data) else { note("no cases"); return }
         // Past Safari's first-run screens: the walk's page once, unphotographed.
         if let first = cases.first { open(first.url); sleep(12); safari.activate(); sleep(2) }
-        if part != "faults" { walk(cases[0]) }
+        if part.hasSuffix("second"), let item = cases.first(where: { $0.name == "second" }) { second(item.url) }
+        if part != "faults" && part != "second" { walk(cases[0]) }
+        if part.hasSuffix("second") { get("/requests"); note("end"); return }
         if part == "start" { cold(); note("end"); return }
         if part != "walk" {
             for item in cases where item.name != "walk" {
