@@ -18,14 +18,12 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - { name: c2000-cover1-d10, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "live47 try13", far: 200, more: "--stand-in --click --tour --seconds=9 --cover=1000 --downlink=10" }
-          - { name: c650-d5, engine: chromium, rate: 650, way: straight, rounds: 5, builds: "live47 try13", far: 150, more: "--stand-in --click --tour --seconds=14 --downlink=5.2" }
-          - { name: c-both-5000-cover3, engine: chromium, rate: 5000, way: straight, rounds: 7, builds: "live47 try13", far: 60, more: "--stand-in --click --tour --seconds=6 --main=5000 --main-first --latency=60 --cover=3000" }
-          - { name: c2000-cover3-d10, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "live47 try13", far: 200, more: "--stand-in --click --tour --seconds=9 --cover=3000 --downlink=10" }
-          - { name: c2000-cover1, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "live47 try13", far: 200, more: "--stand-in --click --tour --seconds=9 --cover=1000" }
-          - { name: c650, engine: chromium, rate: 650, way: straight, rounds: 5, builds: "live47 try13", far: 150, more: "--stand-in --click --tour --seconds=14" }
-          - { name: c1000-cover3-d8, engine: chromium, rate: 1000, way: straight, rounds: 6, builds: "live47 try13", far: 150, more: "--stand-in --click --tour --seconds=12 --cover=3000 --downlink=8" }
-          - { name: c1000-cover3, engine: chromium, rate: 1000, way: straight, rounds: 6, builds: "live47 try13", far: 150, more: "--stand-in --click --tour --seconds=12 --cover=3000" }
+          - { name: c2000-cover1, engine: chromium, rate: 2000, way: straight, rounds: 7, builds: "live47 try15", far: 200, more: "--stand-in --click --tour --seconds=9 --cover=1000" }
+          - { name: c2000-cover1-d10, engine: chromium, rate: 2000, way: straight, rounds: 7, builds: "live47 try15", far: 200, more: "--stand-in --click --tour --seconds=9 --cover=1000 --downlink=10" }
+          - { name: c650-cover3-d5, engine: chromium, rate: 650, way: straight, rounds: 6, builds: "live47 try15", far: 150, more: "--stand-in --click --tour --seconds=14 --cover=3000 --downlink=5.2" }
+          - { name: c650-cover3, engine: chromium, rate: 650, way: straight, rounds: 6, builds: "live47 try15", far: 150, more: "--stand-in --click --tour --seconds=14 --cover=3000" }
+          - { name: c2000-cover3-d10, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "live47 try15", far: 200, more: "--stand-in --click --tour --seconds=9 --cover=3000 --downlink=10" }
+          - { name: c2000-cover3, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "live47 try15", far: 200, more: "--stand-in --click --tour --seconds=9 --cover=3000" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -50,31 +48,16 @@ jobs:
       max-parallel: 12
       matrix:
         include:
-          - { name: v-c-12000-40, engine: chromium, more: "--main=12000 --second=12000 --latency=40 --seconds=8 --rounds=10" }
-          - { name: v-c-5000-60, engine: chromium, more: "--main=5000 --second=5000 --latency=60 --seconds=9 --rounds=10" }
-          - { name: v-c-5000-400, engine: chromium, more: "--main=5000 --second=5000 --latency=400 --seconds=13 --rounds=8" }
-          - { name: v-c-25-12000-200, engine: chromium, more: "--main=25 --second=12000 --latency=200 --seconds=12 --rounds=8" }
-          - { name: v-c-25-2000-200, engine: chromium, more: "--main=25 --second=2000 --latency=200 --seconds=15 --rounds=8" }
-          - { name: v-c-1000-150-d8, engine: chromium, more: "--main=1000 --second=1000 --latency=150 --seconds=18 --rounds=6 --downlink=8" }
           - { name: v-c-160-100-d1, engine: chromium, more: "--main=160 --second=160 --latency=100 --seconds=40 --rounds=4 --downlink=1.3" }
-          - { name: v-c-5000-400-real, engine: chromium, more: "--main=5000 --second=5000 --latency=400 --seconds=13 --rounds=8 --slow-start --fresh" }
-          - { name: v-c-12000-40-real, engine: chromium, more: "--main=12000 --second=12000 --latency=40 --seconds=8 --rounds=10 --slow-start --fresh" }
-          - { name: v-c-1000-150, engine: chromium, more: "--main=1000 --second=1000 --latency=150 --seconds=18 --rounds=6" }
           - { name: v-c-160-100, engine: chromium, more: "--main=160 --second=160 --latency=100 --seconds=40 --rounds=4" }
-          - { name: v-f-12000-40, engine: firefox, more: "--main=12000 --second=12000 --latency=40 --seconds=8 --rounds=10 --even" }
-          - { name: v-f-5000-400, engine: firefox, more: "--main=5000 --second=5000 --latency=400 --seconds=13 --rounds=8 --even" }
-          - { name: v-f-25-2000-200, engine: firefox, more: "--main=25 --second=2000 --latency=200 --seconds=15 --rounds=8 --even" }
-          - { name: v-f-1000-150, engine: firefox, more: "--main=1000 --second=1000 --latency=150 --seconds=18 --rounds=6 --even" }
-          - { name: v-c-5000-400-d10, engine: chromium, more: "--main=5000 --second=5000 --latency=400 --seconds=13 --rounds=8 --downlink=10" }
-          - { name: v-c-5000-60-real, engine: chromium, more: "--main=5000 --second=5000 --latency=60 --seconds=9 --rounds=10 --slow-start --fresh" }
-          - { name: v-c-25-12000-200-real, engine: chromium, more: "--main=25 --second=12000 --latency=200 --seconds=12 --rounds=8 --slow-start" }
-          - { name: v-c-25-2000-200-d10, engine: chromium, more: "--main=25 --second=2000 --latency=200 --seconds=15 --rounds=8 --downlink=10" }
+          - { name: v-c-5000-300, engine: chromium, more: "--main=5000 --second=5000 --latency=300 --seconds=12 --rounds=8" }
+          - { name: v-c-5000-300-real, engine: chromium, more: "--main=5000 --second=5000 --latency=300 --seconds=12 --rounds=8 --slow-start --fresh" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/cover.sh "${{ matrix.engine }}" live47 try13
+      - run: bash probe/cover.sh "${{ matrix.engine }}" live47 try15
         timeout-minutes: 27
         env:
           MORE: ${{ matrix.more }}
