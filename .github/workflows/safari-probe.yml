@@ -9,26 +9,32 @@ permissions:
   contents: read
 
 jobs:
-  # The next version on iPhones: behind a proxy with deep buffers, when a connection dies, and from one end of the site to the other.
-  ios:
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+  # The next version against the ones before, by turns, the cover left by a click, then on through the page. The second server is a stand-in on the same machine.
+  road:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 15
       matrix:
         include:
-          - { name: walk26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: fourth, only: "walk,second,second-650" }
-          - { name: walk18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: fourth, only: "walk,second,second-650" }
+          - { name: c4000-cover1, engine: chromium, rate: 4000, way: straight, rounds: 5, builds: "live47 try8", far: 150, more: "--stand-in --click --tour --seconds=7 --cover=1000" }
+          - { name: c4000-cover3, engine: chromium, rate: 4000, way: straight, rounds: 5, builds: "live47 try8", far: 150, more: "--stand-in --click --tour --seconds=7 --cover=3000" }
+          - { name: c4000-cover6, engine: chromium, rate: 4000, way: straight, rounds: 5, builds: "live47 try8", far: 150, more: "--stand-in --click --tour --seconds=7 --cover=6000" }
+          - { name: c6000-cover1, engine: chromium, rate: 6000, way: straight, rounds: 5, builds: "live47 try8", far: 100, more: "--stand-in --click --tour --seconds=6 --cover=1000" }
+          - { name: c6000-cover3, engine: chromium, rate: 6000, way: straight, rounds: 5, builds: "live47 try8", far: 100, more: "--stand-in --click --tour --seconds=6 --cover=3000" }
+          - { name: c3000-cover3, engine: chromium, rate: 3000, way: straight, rounds: 5, builds: "live47 try8", far: 150, more: "--stand-in --click --tour --seconds=8 --cover=3000" }
+          - { name: c4000-papers, engine: chromium, rate: 4000, way: papers, rounds: 5, builds: "live47 try8", far: 150, more: "--stand-in --click --tour --seconds=8" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/run-ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "${{ matrix.part }}" "${{ matrix.only }}"
-        timeout-minutes: 55
+      - run: bash probe/road.sh "${{ matrix.engine }}" "${{ matrix.rate }}" "${{ matrix.way }}" "${{ matrix.rounds }}" ${{ matrix.builds }}
+        timeout-minutes: 35
         env:
-          BUILD: try8
+          FAR: ${{ matrix.far }}
+          MORE: ${{ matrix.more }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
