@@ -1,6 +1,6 @@
 // The project films from the real second server, over a line of a given pace behind a proxy that has long fetched whatever has been asked for: HTTP/2, one queue for
 // each connection, all of them sharing the line. The site itself is a stand-in on this machine at 25 KB a second. The versions take turns, each round with a new, empty browser.
-//   node real_lab.mjs <dist>[,<dist>…] [--rate=650] [--way=straight|papers] [--rounds=3] [--engine=chromium|firefox] [--seconds=30] [--cover=1500] [--stay=2500] [--port=9800] [--out=logs/real] [--again] [--main-first] [--gpu]
+//   node real_lab.mjs <dist>[,<dist>…] [--rate=650] [--way=straight|papers] [--rounds=3] [--engine=chromium|firefox] [--seconds=30] [--cover=1500] [--stay=2500] [--port=9800] [--out=logs/real] [--again] [--main-first] [--gpu] [--hiccup=2000,5000 (the line gives nothing for so many ms, every so many)]
 import http from "node:http"; import net from "node:net"; import { createRequire } from "node:module"; import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from "node:fs"; import { tmpdir } from "node:os"; import { basename, join } from "node:path";
 import { serve, TRUST } from "./lines.mjs";
 const pw = createRequire(import.meta.url)("playwright");
@@ -12,9 +12,11 @@ const html = readFileSync(join(dists[0], "index.html"), "utf8"), second = /https
 
 // The line. DEEP: the proxy takes what the second server sends as fast as it comes, and it all goes through, wanted or not. FAR: ms there and back.
 let budget = 0, last = performance.now(), came = 0, turn = 0; const flows = new Set(), ways = new Map(); let number = 0, turned = [];
+const [PAUSE, EVERY] = option("hiccup", "0,5000").split(",").map(Number); let visitBegan = 0;
 const DEEP = on("deep"), FAR = Number(option("far", 0)), STANDIN = on("stand-in"); // stand-in: the second server is one on this machine too, one file after the other on each connection, as the real one
 setInterval(() => {
   const now = performance.now(); budget = Math.min(rate * 60, budget + rate * (now - last)); last = now;
+  if (PAUSE && (now - visitBegan) % EVERY > EVERY - PAUSE) { budget = 0; return; }
   let ready = [...flows].filter(({ parts }) => parts[0]?.at <= now);
   while (budget > 0 && ready.length) {
     const flow = ready[turn = (turn + 1) % ready.length], part = flow.parts[0], piece = part.data.subarray(0, 1440);
@@ -67,8 +69,9 @@ for (let round = 1; round <= rounds; round += 1) for (const dist of round % 2 ? 
       try { new PerformanceObserver((list) => { for (const e of list.getEntries()) if (/^(pointerup|mouseup|click)$/.test(e.name)) window.labEvents.push([e.startTime, e.duration]); }).observe({ type: "event", durationThreshold: 16, buffered: true }); } catch { /* not in this one */ }
       try { new PerformanceObserver((list) => { for (const e of list.getEntries()) window.labTasks.push([e.startTime, e.duration]); }).observe({ type: "longtask", buffered: true }); } catch { /* not in this one */ }
     });
+    if (Number(option("downlink", 0)) && engine === "chromium") await page.addInitScript((downlink) => { Object.defineProperty(Navigator.prototype, "connection", { configurable: true, get: () => ({ downlink, saveData: false, effectiveType: "4g", rtt: 100, addEventListener() {}, removeEventListener() {} }) }); }, Number(option("downlink", 0))); // megabits: what a browser that knows the line says of it
     if (!on("main-first")) await page.addInitScript(() => { try { localStorage.setItem("rg-second-first", Date.now()); } catch { /* */ } });
-    const pace = []; let told = 0; const meter = setInterval(() => { pace.push([Date.now(), came - told]); told = came; }, 500);
+    visitBegan = performance.now(); const pace = []; let told = 0; const meter = setInterval(() => { pace.push([Date.now(), came - told]); told = came; }, 500);
     await page.goto(site.base, { waitUntil: "commit" }).catch((e) => wrong.push(e.message.slice(0, 90)));
     await page.waitForFunction(() => window.rgApp, null, { timeout: 90000 }).catch(() => wrong.push("no program in 90 s")); const up = (Date.now() - began) / 1000;
     await page.waitForTimeout(Number(option("cover", 1500)));
