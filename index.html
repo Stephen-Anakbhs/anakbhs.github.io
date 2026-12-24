@@ -44,7 +44,7 @@
     <script>
       // The first look at the cover's film (lib/film.ts takes it from here) goes out before everything else. The rest of this page alone takes the way to
       // the server and back twice, and what is asked for after the program also comes after it. What is fetched beside it is of low priority: on a line with a
-      // long way Chromium keeps a player's request back as long as three others of a higher one are under way.
+      // long way Chromium keeps a player's request back for as long as one of a higher one is under way.
       (() => { try {
         const { userAgent, connection: line } = navigator, stop = new AbortController(), address = "%COVER_LIGHT%", bytes = 207872;
         if (document.hidden || document.documentElement.dataset.view !== "cover" || !/Chrom(e|ium)\/|Firefox\//.test(userAgent) || /MicroMessenger/i.test(userAgent) || line?.saveData || line?.downlink > 9 || line?.downlink < 1.4
