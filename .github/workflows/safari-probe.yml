@@ -9,24 +9,28 @@ permissions:
   contents: read
 
 jobs:
-  # Firefox behind a proxy with deep buffers: the version that is live and one that looks at the line first, by turns. The second server is a
-  # stand-in on the same machine that sends its files side by side, as the real one does to Firefox.
+  # Firefox behind a proxy with deep buffers: the version that is live and one that looks at the line first, by turns, with what it decides; and Chromium
+  # with the figures and the next background that wait until the page is at rest. The second server is a stand-in on the same machine.
   road:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 12
+      max-parallel: 14
       matrix:
         include:
-          - { name: f1000-papers, engine: firefox, rate: 1000, way: papers, rounds: 4, builds: "live47 p78", far: 150, more: "--stand-in --even --seconds=25" }
-          - { name: f1000-turn, engine: firefox, rate: 1000, way: papers, rounds: 4, builds: "live47 p78", far: 150, more: "--stand-in --seconds=25" }
-          - { name: f650-papers, engine: firefox, rate: 650, way: papers, rounds: 4, builds: "live47 p78", far: 150, more: "--stand-in --even --seconds=25" }
-          - { name: f1000-straight, engine: firefox, rate: 1000, way: straight, rounds: 4, builds: "live47 p78", far: 150, more: "--stand-in --even --seconds=25" }
-          - { name: f2000-papers, engine: firefox, rate: 2000, way: papers, rounds: 4, builds: "live47 p78", far: 150, more: "--stand-in --even --seconds=20" }
-          - { name: f4000-straight, engine: firefox, rate: 4000, way: straight, rounds: 4, builds: "live47 p78", far: 150, more: "--stand-in --even --seconds=15" }
-          - { name: f12000-straight, engine: firefox, rate: 12000, way: straight, rounds: 5, builds: "live47 p78", far: 60, more: "--stand-in --even --seconds=12" }
-          - { name: f12000-stay, engine: firefox, rate: 12000, way: papers, rounds: 4, builds: "live47 p78", far: 60, more: "--stand-in --even --seconds=12 --stay=6000" }
+          - { name: f1000-papers, engine: firefox, rate: 1000, way: papers, rounds: 5, builds: "live47 d78", far: 150, more: "--stand-in --even --seconds=22" }
+          - { name: f1000-straight, engine: firefox, rate: 1000, way: straight, rounds: 5, builds: "live47 d78", far: 150, more: "--stand-in --even --seconds=22" }
+          - { name: f650-papers, engine: firefox, rate: 650, way: papers, rounds: 5, builds: "live47 d78", far: 150, more: "--stand-in --even --seconds=22" }
+          - { name: f650-straight, engine: firefox, rate: 650, way: straight, rounds: 4, builds: "live47 d78", far: 150, more: "--stand-in --even --seconds=22" }
+          - { name: f2000-papers, engine: firefox, rate: 2000, way: papers, rounds: 5, builds: "live47 d78", far: 150, more: "--stand-in --even --seconds=16" }
+          - { name: f2000-straight, engine: firefox, rate: 2000, way: straight, rounds: 5, builds: "live47 d78", far: 150, more: "--stand-in --even --seconds=16" }
+          - { name: f4000-straight, engine: firefox, rate: 4000, way: straight, rounds: 6, builds: "live47 d78", far: 150, more: "--stand-in --even --seconds=12" }
+          - { name: f12000-straight, engine: firefox, rate: 12000, way: straight, rounds: 6, builds: "live47 d78", far: 60, more: "--stand-in --even --seconds=10" }
+          - { name: s1000-papers, engine: chromium, rate: 1000, way: papers, rounds: 9, builds: "live47 p78", far: 150, more: "--stand-in --seconds=12" }
+          - { name: s1000-papers-b, engine: chromium, rate: 1000, way: papers, rounds: 9, builds: "live47 p78", far: 150, more: "--stand-in --seconds=12 --stay=3200" }
+          - { name: s650-papers, engine: chromium, rate: 650, way: papers, rounds: 8, builds: "live47 p78", far: 150, more: "--stand-in --seconds=12 --stay=3200" }
+          - { name: s12000-papers, engine: chromium, rate: 12000, way: papers, rounds: 6, builds: "live47 p78", far: 60, more: "--stand-in --seconds=9" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
