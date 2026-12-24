@@ -219,7 +219,8 @@ let weighing = false;
  * of any need, while nothing is short of the line: then the pace that this one has shown counts, and if that will do there is no change. One
  * whose connection is still busy with what has been called off is the slower one, unless the other is a good deal slower still.
  * A new connection brings little at first and twice as much with every round trip: from far away, the quickest line looks like a slow one. As long as that
- * goes on, so does this, and then it looks `again`, still knowing which was the better one before. */
+ * goes on, so does this, and then it looks `again`, still knowing which was the better one before. If nothing has shown of this one either, `ahead` of any need,
+ * because all that has been played was here from an earlier visit, then it is looked at next; unless the second server was the better one before, and will do. */
 export async function weigh(file: Wanted, from: Server, ahead = false, again?: Server) {
   if (weighing) return;
   weighing = true;
@@ -254,13 +255,22 @@ export async function weigh(file: Wanted, from: Server, ahead = false, again?: S
   const now = performance.now(), ms = now - began, quick = ms < 300 || (again !== undefined && (told?.encodedBodySize ?? 0) >= ENOUGH); // then there is little to count, but the browser has a clock of its own
   if (told?.responseStart) proves(other, (told.encodedBodySize / (told.responseEnd - told.requestStart)) * 1000);
   const theirs = !quick ? (brought(other) - before[1]) / ms : told?.responseStart ? told.encodedBodySize / (told.responseEnd - told.responseStart || 1) : ENOUGH / (now - asked);
-  const ours = ahead ? pace(from) / 1000 : quick ? (brought(from) - had) / (now - asked) : (brought(from) - before[0] + BLOCK) / ms;
+  const ours = ahead ? (pace(from) || shown(from)) / 1000 : quick ? (brought(from) - had) / (now - asked) : (brought(from) - before[0] + BLOCK) / ms;
   const [, drain, first] = draining(from), wins = theirs > (first && drain > SOON_GONE ? 0.7 : 1.5) * ours;
-  if (!wins && opens(now, 0.35)) return void weigh(file, from, ahead, was);
+  const blind = ahead && !ours;
+  if ((!wins || blind) && opens(now, 0.35)) return void weigh(file, from, ahead, was);
+  if (blind && theirs && !(was && 1000 * theirs > GOOD)) { show(other, Math.min(MOST, 1000 * theirs)); return void weigh(file, other, true, was); }
   if (wins && !(ahead && 1000 * ours > GOOD)) visit.rgBetter = other;
   else if (better() === was) visit.rgBetter = from; // or something else has decided meanwhile
+  // For the next visit: index.html asks the second server first then, for three days. Only if that one is three times as quick as this site has been on this visit at its
+  // best: just now there may be nothing to come from here, and so small a piece may have come in one rush. (Of two that were alike the second one was remembered on
+  // each first visit, 12-25.) And not if both are slow: what the browser has kept from this site would have to come again from there, for next to nothing (.4 to 1 s
+  // became 2.5 with 560 KB a second from either). This site is asked first again once it has shown to be clearly the quicker one. After a look that brought nothing
+  // it stays as it is.
+  const [here, there] = other ? [ours, theirs] : [theirs, ours], best = Math.max(pace(0), shown(0)) / 1000;
+  try { if (better()) { if ((best || !other) && Math.min(MOST / 1000, there) > Math.max(SLOW / 1000, 3 * best, 3 * here)) localStorage.setItem("rg-second-first", `${Date.now()}`); } else if (began && here > 1.5 * there) localStorage.removeItem("rg-second-first"); } catch { /* no memory */ }
   visit.rgWorse = theirs < 0.5 * ours ? other : undefined;
-  if (visit.rgBetter === other && 1000 * theirs > SLOW) visit.rgSlowLine = false;
+  if (1000 * (visit.rgBetter === other ? theirs : from ? ours : 0) > SLOW) visit.rgSlowLine = false;
   visit.rgWeighed = now;
   if (theirs) show(other, Math.min(MOST, 1000 * theirs));
 }

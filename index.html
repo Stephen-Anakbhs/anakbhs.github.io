@@ -48,11 +48,12 @@
       // begun looks slower than it is, and the film would come in its light version.
       //   rgFar       whether it is a long way: a new connection takes it three times before anything comes
       (() => { try {
-        const { userAgent, connection: line } = navigator, stop = new AbortController(), address = "%COVER_LIGHT%", bytes = 207872;
+        const { userAgent, connection: line } = navigator, stop = new AbortController(), bytes = 207872;
+        const address = Date.now() - localStorage.getItem("rg-second-first") < 3 * 864e5 ? "%COVER_LIGHT_THERE%" : "%COVER_LIGHT%"; // from whichever will be asked first
         const [page] = performance.getEntriesByType("navigation");
         window.rgFar = (page.connectEnd > page.connectStart ? (page.responseStart - page.connectStart) / 3 : page.responseStart - page.requestStart) > 140;
         if (!rgFar || document.hidden || document.documentElement.dataset.view !== "cover" || !/Chrom(e|ium)\/|Firefox\//.test(userAgent) || /MicroMessenger/i.test(userAgent) || line?.saveData || line?.downlink > 9 || line?.downlink < 1.4
-          || matchMedia("(prefers-reduced-motion: reduce)").matches || localStorage.getItem("rg-cover") || localStorage.getItem("rg-second-first")) return;
+          || matchMedia("(prefers-reduced-motion: reduce)").matches || localStorage.getItem("rg-cover")) return;
         const answer = fetch(address, { headers: { Range: `bytes=0-${bytes - 1}` }, signal: stop.signal });
         answer.catch(() => {});
         window.rgLook = { address, bytes, answer, stop };
