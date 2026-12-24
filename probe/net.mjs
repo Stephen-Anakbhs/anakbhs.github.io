@@ -57,7 +57,7 @@ export const cases = {
   "cable-twice-1": { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], h2: true, relay: true, film: true, program: true },
   "cable-twice-b-1": { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], h2: true, relay: true, film: true, program: true },
   // Behind a proxy with deep buffers, as an iPhone with Shadowrocket is: what has been asked for comes, wanted or not, one file after the other.
-  ...Object.fromEntries([650, 1000, 2000].map((deep) => [`deep-${deep}`, { path: "/?scene=glacier", ms: 12000, rates: [25, 20000], turn: true, h2: true, relay: true, deep, film: true, program: true }])),
+  ...Object.fromEntries([650, 1000, 2000, 12000].flatMap((deep) => ["", "live-"].map((what) => [`deep-${what}${deep}`, { path: "/?scene=glacier", ms: 12000, rates: [25, 20000], turn: true, h2: true, relay: true, deep, dist: what ? "dist-live" : undefined, film: true, program: true }]))),
   // The first connection to the second server dies with the request for the program.
   ...Object.fromEntries([1, 2, 3].map((round) => [`program-dies-${round}`, { path: "/?scene=glacier", ms: 16000, rates: [25, 2000], h2: true, relay: true, dies: true, film: true, program: true }])),
   // The page itself stops half way, its connection open and dead; everything else is well. So many bytes of it, packed.
