@@ -48,7 +48,7 @@ for (let i = 0; i < times; i++) {
   await wait(stay);
   const { films, told, files } = await page.evaluate((from) => ({ films: window.__films, told: window.__told, files: performance.getEntriesByType("resource").filter((e) => /derived|film/.test(e.name) && e.responseEnd > from - 4000).map((e) => `${/127\.0\.0\.1/.test(e.name) ? "0:" : "1:"}${e.name.split("/").pop().split("?")[0].replace("pub-", "").slice(0, 20)} ${((e.startTime - from) / 1000).toFixed(1)}…${e.responseStart ? ((e.responseStart - from) / 1000).toFixed(1) : "never"}…${((e.responseEnd - from) / 1000).toFixed(1)}`) }), from);
   const parts = ["bus", "wheel", "hand"].map((name) => {
-    const runs = films[name]?.runs ?? [], after = runs.filter(([, end]) => end > from), stops = after.slice(1).map((r, k) => Math.round(r[0] - after[k][1]));
+    const runs = films[name]?.runs ?? [], after = runs.filter(([begin, end]) => end > from && end - begin > 100), stops = after.slice(1).map((r, k) => Math.round(r[0] - after[k][1]));
     return { name, first: after.length ? Math.max(after[0][0], from) - from : Infinity, stops: stops.length, still: stops.reduce((a, b) => a + b, 0) };
   });
   console.log(`${folder} ${engine} ${way} ${label}: program ${(app / 1000).toFixed(1)} s | ${parts.map((p) => `${p.name} ${p.first === Infinity ? "NEVER" : (p.first / 1000).toFixed(1)}${p.stops ? ` stops ${p.stops} (${(p.still / 1000).toFixed(1)} s)` : ""}`).join(" | ")}`);

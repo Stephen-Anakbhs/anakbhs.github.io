@@ -15,14 +15,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        way: [down, back, straight]
-        held: [100, 3000]
+        include:
+          - { way: down, engine: chromium, rates: "500,1000,2000,4000" }
+          - { way: back, engine: chromium, rates: "500,1000,2000,4000" }
+          - { way: straight, engine: chromium, rates: "500,1000,2000,4000" }
+          - { way: down, engine: firefox, rates: "1000,2000" }
+          - { way: back, engine: firefox, rates: "1000,2000" }
+          - { way: straight, engine: firefox, rates: "1000,2000" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/real_net.sh ${{ matrix.way }} 1000,2000 ${{ matrix.held }} chromium 2 f22 c6 c7
+      - run: bash probe/real_net.sh ${{ matrix.way }} ${{ matrix.rates }} 100 ${{ matrix.engine }} 3 f22 c8
         timeout-minutes: 50
         env:
           MEDIA_BACKUP: https://range-new.renjun-media.pages.dev
@@ -30,5 +35,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: line-${{ matrix.way }}-${{ matrix.held }}
+          name: line-${{ matrix.way }}-${{ matrix.engine }}
           path: output/probe/
