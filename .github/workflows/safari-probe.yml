@@ -9,38 +9,28 @@ permissions:
   contents: read
 
 jobs:
-  # A connection dies while the project films come.
-  dies:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+  # The next version on iPhones: behind a proxy with deep buffers, when a connection dies, and from one end of the site to the other.
+  ios:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 17
+      max-parallel: 2
       matrix:
         include:
-          - { name: d-c-2000-0, engine: chromium, more: "--die=second --after=0 --second=2000 --rounds=8 --in-turn --latency=150 --seconds=25" }
-          - { name: d-c-2000-1, engine: chromium, more: "--die=second --after=1000 --second=2000 --rounds=6 --in-turn --latency=150 --seconds=25" }
-          - { name: d-c-2000-3, engine: chromium, more: "--die=second --after=3000 --second=2000 --rounds=6 --in-turn --latency=150 --seconds=25" }
-          - { name: d-c-2000-6, engine: chromium, more: "--die=second --after=6000 --second=2000 --rounds=6 --in-turn --latency=150 --seconds=25" }
-          - { name: d-c-800-0, engine: chromium, more: "--die=second --after=0 --second=800 --rounds=8 --in-turn --latency=150 --seconds=25" }
-          - { name: d-c-800-1, engine: chromium, more: "--die=second --after=1000 --second=800 --rounds=6 --in-turn --latency=150 --seconds=25" }
-          - { name: d-c-800-3, engine: chromium, more: "--die=second --after=3000 --second=800 --rounds=6 --in-turn --latency=150 --seconds=25" }
-          - { name: d-c-800-6, engine: chromium, more: "--die=second --after=6000 --second=800 --rounds=6 --in-turn --latency=150 --seconds=25" }
-          - { name: d-c-443-0, engine: chromium, more: "--die=second --ports=443 --after=0 --second=2000 --rounds=8 --in-turn --latency=150 --seconds=25" }
-          - { name: d-c-443-1, engine: chromium, more: "--die=second --ports=443 --after=1000 --second=2000 --rounds=6 --in-turn --latency=150 --seconds=25" }
-          - { name: d-c-both-0, engine: chromium, more: "--die=both --after=500 --second=2000 --site=1000 --rounds=6 --in-turn --latency=150 --seconds=25" }
-          - { name: d-c-both-2, engine: chromium, more: "--die=both --after=2000 --second=2000 --site=1000 --rounds=6 --in-turn --latency=150 --seconds=25" }
-          - { name: d-c-none, engine: chromium, more: "--die=none --after=0 --second=2000 --rounds=6 --in-turn --latency=150 --seconds=25" }
-          - { name: d-c-first-0, engine: chromium, more: "--first --die=second --after=0 --second=2000 --rounds=6 --in-turn --latency=150 --seconds=25" }
-          - { name: d-f-0, engine: firefox, more: "--die=second --after=0 --second=2000 --rounds=6 --in-turn --latency=150 --seconds=25" }
-          - { name: d-f-1, engine: firefox, more: "--die=second --after=1000 --second=2000 --rounds=6 --in-turn --latency=150 --seconds=25" }
-          - { name: d-f-3, engine: firefox, more: "--die=second --after=3000 --second=2000 --rounds=6 --in-turn --latency=150 --seconds=25" }
+          - { name: walk26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: fourth, only: "walk,second,second-650" }
+          - { name: walk18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: fourth, only: "walk,second,second-650" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/dies.sh "${{ matrix.engine }}" live47 try8 try8f
-        timeout-minutes: 35
+      - run: bash probe/run-ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "${{ matrix.part }}" "${{ matrix.only }}"
+        timeout-minutes: 55
         env:
-          MORE: ${{ matrix.more }}
+          BUILD: try8
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.name }}
+          path: output/probe/
