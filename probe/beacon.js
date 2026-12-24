@@ -82,7 +82,7 @@
       wall: wall ? (wall.dataset.arrived !== undefined && wall.naturalWidth > 1000 ? "here" : `stand-in ${wall.naturalWidth}`) : "none", scene: root.dataset.scene,
       lens: (() => { const r = window.__liquidGLRenderer__; return r ? `${r.backend?.kind ?? "gl"}${r._backendFailed ? " failed" : ""}` : "none"; })(),
       glass: document.querySelector(".hero h1")?.dataset.glass, note: document.getElementById("boot-note")?.hidden === false, plain: Boolean(document.querySelector("body > .plain-page, .plain-page")?.offsetHeight),
-      dialog: dialog?.className, hidden: document.hidden, frames, painted, asked,
+      dialog: dialog?.className, hidden: document.hidden, frames, painted, asked, state: document.readyState, whole: Boolean(window.rgWhole),
     };
     frames = 0; painted = {}; asked = 0;
     send(`STATE ${JSON.stringify(state)}`);

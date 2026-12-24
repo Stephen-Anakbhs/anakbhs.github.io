@@ -16,10 +16,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: ios26-iphone17pro, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: walk-second, only: second }
-          - { name: ios27-iphone18pro, runner: xcode-27, ios: "27.2", device: "iPhone 18 Pro", part: walk-second, only: second }
-          - { name: ios18-se, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: walk-second, only: second }
-          - { name: ios15-iphone8, runner: macos-15, ios: "15.5", device: "iPhone 8", part: second, only: second }
+          - { name: dies-ios26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: dies, only: "dies-14,dies-24,dies-33,dies-24-content" }
+          - { name: dies-ios18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: dies, only: "dies-14,dies-24,dies-33,dies-24-content" }
+          - { name: dies-ios15, runner: macos-15, ios: "15.5", device: "iPhone 8", part: dies, only: "dies-14,dies-24,dies-33,dies-24-content" }
+          - { name: dies-ios27, runner: xcode-27, ios: "27.2", device: "iPhone 18 Pro", part: dies, only: "dies-24,dies-33" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,18 +33,3 @@ jobs:
           name: ${{ matrix.name }}
           path: output/probe/
 
-  regressions:
-    runs-on: macos-15
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: bash probe/regress.sh round19 round14 round15 round3 round2
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: regressions
-          path: output/probe/

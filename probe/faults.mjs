@@ -73,12 +73,15 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
       if (!existsSync(file)) { status = 404; file = join(dist, "404.html"); if (!existsSync(file)) { response.writeHead(404, base); response.end(); return; } }
       let body = readFileSync(file);
       // the build names the real backup host; here it is the second port
-      if (!realBackup && /\.(html|js)$/.test(file)) body = Buffer.from(body.toString("utf8").replaceAll("https://renjun-media.pages.dev", `${scheme}://127.0.0.1:${backup}`));
+      const local = (what) => what.replaceAll("https://renjun-media.pages.dev", `${scheme}://127.0.0.1:${backup}`);
+      if (!realBackup && /\.(html|js)$|[\\/]rest-\w+\.txt$/.test(file)) body = Buffer.from(local(body.toString("utf8")));
       if (/\.html$/.test(file)) {
         // the page says how long its program is: as long as it is here, with the other port in it
         const text = body.toString("utf8"), name = /data-path="(\/assets\/[^"]+)"/.exec(text)?.[1];
-        const long = name && !realBackup && existsSync(join(dist, name)) ? Buffer.byteLength(readFileSync(join(dist, name), "utf8").replaceAll("https://renjun-media.pages.dev", `${scheme}://127.0.0.1:${backup}`)) : 0;
-        body = Buffer.from(page(long ? text.replace(/data-bytes="\d+"/, `data-bytes="${long}"`) : text));
+        const long = name && !realBackup && existsSync(join(dist, name)) ? Buffer.byteLength(local(readFileSync(join(dist, name), "utf8"))) : 0;
+        // and how long the second half of the page is, which is a file of its own as well (since 12-24)
+        const rest = /data-rest="(\/assets\/rest-\w+\.txt)"/.exec(text)?.[1], far = rest && !realBackup && existsSync(join(dist, rest)) ? local(readFileSync(join(dist, rest), "utf8")).length : 0;
+        body = Buffer.from(page((long ? text.replace(/data-bytes="\d+"/, `data-bytes="${long}"`) : text).replace(/data-length="(\d+)"/, (all) => (far ? `data-length="${far}"` : all))));
       }
       const made = `${file} ${/\.html$/.test(file) ? body.length + createHash("sha1").update(body).digest("hex") : statSync(file).mtimeMs}`;
       if (!tags.has(made)) tags.set(made, `"${createHash("sha1").update(body).digest("hex").slice(0, 16)}"`);

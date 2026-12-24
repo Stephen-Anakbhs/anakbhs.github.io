@@ -101,6 +101,19 @@ final class Drive: XCTestCase {
         run("location.hash = '#home'", wait: 8); shot("s5-cover-again"); run(films, wait: 1)
     }
 
+    /// The page's own connection dies half way (net.mjs, dies-…): does it come to life by itself, and is it whole then?
+    func dies(_ cases: [Case]) {
+        let look = "'PAGE ' + document.readyState + ' completed ' + Boolean(window.rgWhole) + ' view ' + document.documentElement.dataset.view + ' scenes ' + document.documentElement.dataset.scene + ' text ' + document.getElementById('root').innerText.length + ' plain ' + (document.getElementById('plain')?.textContent.length ?? 'none') + ' cover ' + (document.querySelector('.hero-video')?.currentTime ?? -1).toFixed(1) + ' playing ' + [...document.querySelectorAll('.showcase-card .transparent-video')].map((e) => e.dataset.playing + ' ' + e.querySelector('video').currentTime.toFixed(1)).join(', ')"
+        for item in cases where item.name.hasPrefix("dies") {
+            open(item.url); sleep(5); shot("d-\(item.name)-1-after-5-s"); sleep(7); shot("d-\(item.name)-2-after-12-s"); run(look, wait: 1)
+            if item.url.contains("#about") { sleep(3); shot("d-\(item.name)-3-later"); run(look, wait: 1); continue }
+            drag(0.78, 0.3); sleep(4); shot("d-\(item.name)-3-lifted")
+            run("location.hash = '#projects'", wait: 9); shot("d-\(item.name)-4-projects"); run(look, wait: 2)
+            run("location.hash = '#publications'", wait: 4); shot("d-\(item.name)-5-publications")
+            run("location.hash = '#home'", wait: 5); shot("d-\(item.name)-6-cover-again"); run(look, wait: 1)
+        }
+    }
+
     /// Out of Safari for twenty seconds and back to the cover: the site as it is live and as it will be, by turns.
     func away() {
         guard let data = get("/stalls"), let list = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { note("no cases"); return }
@@ -130,6 +143,11 @@ final class Drive: XCTestCase {
             inApp(first.url); note("end"); return
         }
         if part == "away" { away(); note("end"); return }
+        if part == "dies" {
+            guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let first = cases.first else { note("no cases"); return }
+            open(first.url); sleep(12); safari.activate(); sleep(2)
+            dies(cases); get("/requests"); note("end"); return
+        }
         guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data) else { note("no cases"); return }
         // Past Safari's first-run screens: the walk's page once, unphotographed.
         if let first = cases.first { open(first.url); sleep(12); safari.activate(); sleep(2) }

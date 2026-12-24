@@ -40,6 +40,11 @@ export const cases = {
   "slow-700": { path: "/", ms: 16000, rate: 700, film: true, program: true },
   // This site as slow as it is for some, the second server quick: everything comes from there, the films too.
   "second": { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], film: true, program: true },
+  // The page itself stops half way, its connection open and dead; everything else is well. So many bytes of it, packed.
+  "dies-14": { path: "/?scene=glacier", ms: 12000, faults: [{ match: /^\/$/, on: "main", kind: "stall", after: 14000, times: 1 }], film: true, program: true },
+  "dies-24": { path: "/?scene=glacier", ms: 12000, faults: [{ match: /^\/$/, on: "main", kind: "stall", after: 24000, times: 1 }], film: true, program: true },
+  "dies-33": { path: "/?scene=glacier", ms: 12000, faults: [{ match: /^\/$/, on: "main", kind: "stall", after: 33000, times: 1 }], film: true, program: true },
+  "dies-24-content": { path: content, ms: 12000, faults: [{ match: /^\/$/, on: "main", kind: "stall", after: 24000, times: 1 }], pictures: true, program: true },
   "slow-content": { path: content, ms: 45000, rate: 120, pictures: "still coming", program: true },
 };
 const chosen = Object.entries(cases).filter(([name]) => name === "walk" || !only || only.split(",").includes(name));
