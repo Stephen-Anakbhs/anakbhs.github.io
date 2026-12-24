@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  # The three project films on iPhones over a narrow line and a good one: the released version and the final candidate by turns.
+  # The first project film on iPhones over a narrow line and a good one, many times over: the released version and the final candidate by turns.
   ios:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -18,9 +18,10 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { name: cards26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: cards, only: "walk,cards-warm,cards-650-a,cards-live-650-a,cards-2000-a,cards-live-2000-a,cards-live-650-b,cards-650-b,cards-live-2000-b,cards-2000-b,cards-650-c,cards-live-650-c,cards-live-650-d,cards-650-d" }
-          - { name: cards18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: cards, only: "walk,cards-warm,cards-650-a,cards-live-650-a,cards-2000-a,cards-live-2000-a,cards-live-650-b,cards-650-b,cards-live-2000-b,cards-2000-b,cards-650-c,cards-live-650-c,cards-live-650-d,cards-650-d" }
-          - { name: cards26-again, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: cards, only: "walk,cards-warm,cards-650-a,cards-live-650-a,cards-2000-a,cards-live-2000-a,cards-live-650-b,cards-650-b,cards-live-2000-b,cards-2000-b,cards-650-c,cards-live-650-c,cards-live-650-d,cards-650-d" }
+          - { name: first26-1, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: first, only: "walk,cards-warm,first-*" }
+          - { name: first26-2, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: first, only: "walk,cards-warm,first-*" }
+          - { name: first26-3, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: first, only: "walk,cards-warm,first-*" }
+          - { name: first18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: first, only: "walk,cards-warm,first-*" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -310,6 +310,21 @@ final class Drive: XCTestCase {
             for one in cases where one.name.hasPrefix("cards") { cards(one); settle("the next") }
             get("/requests"); note("end"); return
         }
+        if part == "first" { // the first card alone, many times over, two builds by turns
+            guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let first = cases.first else { note("no cases"); return }
+            open(first.url); sleep(12); safari.activate(); sleep(2)
+            open(first.url + "?scene=glacier#projects"); sleep(45); run("location.hash = '#publications'", wait: 8) // the first picture through WebGL
+            settle("the first case")
+            for one in cases where one.name.hasPrefix("cards-warm") { cards(one); settle("the next") }
+            for one in cases where one.name.hasPrefix("first") {
+                note("CASE \(one.name)")
+                open(one.url); sleep(12)
+                run("location.hash = '#projects'", wait: 11)
+                if one.name.hasSuffix("-1") || one.name.hasSuffix("-2") { shot(one.name) }
+                settle("the next")
+            }
+            get("/requests"); note("end"); return
+        }
         if part == "fourth" { // the films with their lighter versions, over a narrow line and a good one; then the walk, and two fingers
             guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let first = cases.first else { note("no cases"); return }
             open(first.url); sleep(12); safari.activate(); sleep(2)

@@ -49,6 +49,8 @@ export const cases = {
   // Projects opened over a narrow line and a good one, as the site is live and as it will be, by turns and in changing order; the first only warms the phone up.
   "cards-warm": { path: "/?scene=glacier", ms: 12000, rates: [25, 650], film: true, program: true },
   ...Object.fromEntries([["a", ["", "live-"]], ["b", ["live-", ""]], ["c", ["", "live-"]], ["d", ["live-", ""]]].flatMap(([turn, order]) => [["650", [25, 650]], ...(turn < "c" ? [["2000", [25, 2000]]] : [])].flatMap(([what, rates]) => order.map((which) => [`cards-${which}${what}-${turn}`, { path: "/?scene=glacier", ms: 12000, rates, dist: which ? "dist-live" : undefined, film: true, program: true }])))),
+  // The first card alone, many times over: how long a simulator takes differs by seconds from one time to the next.
+  ...Object.fromEntries(Array.from({ length: 12 }, (_, n) => [["650", [25, 650]], ["2000", [25, 2000]]].flatMap(([what, rates]) => (n % 2 ? ["live-", ""] : ["", "live-"]).map((which) => [`first-${which}${what}-${n + 1}`, { path: "/?scene=glacier", ms: 12000, rates, dist: which ? "dist-live" : undefined, film: true, program: true }]))).flat()),
   // The same with the second server itself, as the build names it (MEDIA_BACKUP).
   "real": { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], real: true, film: true, program: true },
   // The second server sends one file after the other, and figures are on their way when Projects is opened: as it is live, and as it will be.
@@ -73,7 +75,7 @@ export const cases = {
   "dies-24-content": { path: content, ms: 12000, faults: [{ match: /^\/$/, on: "main", kind: "stall", after: 24000, times: 1 }], pictures: true, program: true },
   "slow-content": { path: content, ms: 45000, rate: 120, pictures: "still coming", program: true },
 };
-const chosen = Object.entries(cases).filter(([name]) => name === "walk" || !only || only.split(",").includes(name));
+const wanted = only.split(","), chosen = Object.entries(cases).filter(([name]) => name === "walk" || !only || wanted.some((one) => (one.endsWith("*") ? name.startsWith(one.slice(0, -1)) : one === name)));
 const nets = {};
 let port = 4200;
 const beacon = '<script src="http://127.0.0.1:8123/beacon.js"></script>', safely = (text) => text.replaceAll("http://127.0.0.1:8123", "https://127.0.0.1:8124"); // a safe page may not talk to an unsafe server
