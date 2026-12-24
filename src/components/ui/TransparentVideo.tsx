@@ -107,9 +107,8 @@ function createPainter(canvas: HTMLCanvasElement, onLost: () => void) {
 }
 
 type FilmProps = {
-  src: string;
-  /** The same film for slow lines. */
-  light?: string;
+  /** The film, and lighter and lighter versions of it for slow lines. */
+  files: string[];
   poster: string;
   alt: string;
   className?: string;
@@ -133,14 +132,15 @@ function isClear(video: HTMLVideoElement) {
 let opaque = false; // the browser has filled a clear film with black
 const canShowItself = (paths: string[]) => !opaque && withoutChip() && paths.every((path) => clearFilm(path));
 
-function Film({ src, light = src, poster, alt, className = "", active = true, ahead = false }: FilmProps) {
+function Film({ files, poster, alt, className = "", active = true, ahead = false }: FilmProps) {
+  const list = files.join(" ");
   const host = useRef<HTMLSpanElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const activeNow = useRef(active);
   activeNow.current = active;
   const syncRef = useRef<() => void>(() => {});
   const [playing, setPlaying] = useState(false);
-  const [itself, setItself] = useState(() => canShowItself([src, light])); // the browser's own player shows it, not a canvas
+  const [itself, setItself] = useState(() => canShowItself(files)); // the browser's own player shows it, not a canvas
   const still = useReducedMotion();
 
   useEffect(() => {
@@ -152,6 +152,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true, ah
     element.defaultMuted = true;
     element.setAttribute("muted", "");
 
+    const versions = list.split(" ");
     let disposed = false;
     let inView = false;
     let close = false; // near enough to begin fetching
@@ -235,7 +236,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true, ah
     const fallBack = () => {
       if (decoding || disposed || unreadable || bare || typeof VideoDecoder === "undefined" || !prepareSurface()) return;
       const controller = decoding = new AbortController();
-      void playDecodedFrames([src, light], controller.signal, resumeAt, (decoded, end) => {
+      void playDecodedFrames(versions, controller.signal, resumeAt, (decoded, end) => {
         resumeAt = end;
         if (painter?.draw(decoded, decoded.displayWidth, decoded.displayHeight)) announce(end);
       }).catch(() => {
@@ -361,7 +362,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true, ah
       }).finally(() => { pending = false; });
     };
     const broken = () => { refuse(); if (typeof VideoDecoder === "undefined") unreadable = true; }; // no touch will change that
-    const paths = itself ? [clearFilm(src)!, clearFilm(light)!] : [src, light];
+    const paths = itself ? versions.map((path) => clearFilm(path)!) : versions;
     const film = runFilm(element, paths, { wanted, near, ahead: comesEarly, away, play: () => start(), leave, broken, replaceable: itself });
     const stopGivingWay = giveWay(film.hungry);
 
@@ -415,7 +416,7 @@ function Film({ src, light = src, poster, alt, className = "", active = true, ah
       surface?.remove();
       setPlaying(false);
     };
-  }, [src, light, still, itself, ahead]);
+  }, [list, still, itself, ahead]);
 
   useEffect(() => { syncRef.current(); }, [active]);
 

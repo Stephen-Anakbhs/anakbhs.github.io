@@ -2,13 +2,13 @@
 // line is slower than the film for a while; it reckons with an even film, and these need a third of their bytes in
 // the first few seconds. So a film waits, its picture showing, until what is here and what is still arriving will
 // carry it to its end, and when it runs dry after all it rests once instead of stammering. A server that fails, falls
-// silent or is much the slower one is exchanged for the other, and a line too slow for it gets the light version; either
-// way the film goes on from where it was. What the visitor is looking at gets the line: of several films the nearest comes
-// first, and one that is left behind stops arriving while something else is short of it. While nothing is, films that the
-// visitor may come to arrive ahead of that, one after the other. Used by the cover (cover/start.ts) and the project films
-// (TransparentVideo.tsx).
+// silent or is much the slower one is exchanged for the other, and a line too slow for it gets a lighter version, at once if
+// that has shown before; either way the film goes on from where it was. What the visitor is looking at gets the line: of several
+// films the nearest comes first, those of one row share it, and one that is left behind stops arriving while something else is
+// short of it. While nothing is, films that the visitor may come to arrive ahead of that, one after the other. Used by the cover
+// (cover/start.ts) and the project films (TransparentVideo.tsx).
 import { films as listed } from "virtual:site-media";
-import { aside, better, count, heardFrom, here, inVain, pause, quicker, there, WAITS, weigh, type Server, type Wanted } from "./delivery";
+import { aside, better, count, heardFrom, here, inVain, note, pace, pause, quicker, there, WAITS, weigh, type Server, type Wanted } from "./delivery";
 
 /** The cover's film: as it is, and for slow lines. */
 export const COVER_FILM = ["/media/hero-background-1080p.mp4", "/media/hero-background-light.mp4"];
@@ -17,8 +17,8 @@ type Film = Wanted & { /** Seconds. */ length: number; /** Kilobytes that must b
 
 const LEAD = 0.7; // seconds of film to hold ahead of the picture at all times
 const CAUTION = 0.8; // the part of the measured rate to count on
-const TOO_LONG = 3.5; // seconds of waiting that call for the other server or the light version
-const JUDGE = 2000; // ms after which a line can be judged: a distant server takes a while to get going
+const TOO_LONG = 3.5; // seconds of waiting that call for the other server or a lighter version
+const JUDGE = 2000; // ms after which a line can be judged: a distant server takes a while to get going, unless it already has
 const DOUBT = 1000; // ms after which the other server is looked at, whether or not anything has come from this one
 const PATIENCE = 10_000; // ms of waiting after which a good part of the film will do, and three times that for any
 const PART = 8; // seconds of film in a row that make a good part
@@ -27,6 +27,8 @@ const UNANSWERED = 3000; // ms without the first byte on an idle line
 const GIVEN_UP = 1500; // ms without a byte on a connection that something else has been waiting on in vain
 const UNANSWERED_BUSY = 9000; // the same while its server is sending other files: they may be before it
 const PLENTY = 3_000_000; // bytes ahead of the picture with which the line is free for others
+const NO_HURRY = 3; // seconds of film ahead of the picture with which a player may begin to take its time
+const AT_ONCE = 2_000_000; // bytes, or all there is, that are there within a second of a file the browser has kept
 const LOOK = 120; // ms
 const NEARER = 50; // px that make a film the nearer one: those of one row arrive together
 
@@ -108,11 +110,11 @@ function needed({ needs, bytes }: Film, second: number) {
   return Math.min(bytes, (needs[low] + ((needs[low + 1] ?? needs[low]) - needs[low]) * (at - low)) * 1000);
 }
 
-/** Whether films may arrive ahead of the visitor: not on a phone, where that may be paid for, nor on a line that is slow
- * for what is needed at once; nor with Apple's player, which fetches a film when it is asked to play. */
+/** Whether films may arrive ahead of the visitor: not on a phone, where that may be paid for, nor with Apple's player, which
+ * fetches a film when it is asked to play. */
 export function mayComeEarly() {
   const line = (navigator as Navigator & { connection?: { saveData?: boolean; type?: string } }).connection;
-  return !apple && matchMedia("(hover: hover) and (pointer: fine)").matches && !line?.saveData && line?.type !== "cellular" && !visit.rgSlowLine;
+  return !apple && matchMedia("(hover: hover) and (pointer: fine)").matches && !line?.saveData && line?.type !== "cellular";
 }
 
 type Options = {
@@ -141,7 +143,22 @@ type Options = {
  * the line. */
 const came = new Map<string, [from: number, bytes: number]>();
 
-/** `paths`: the film and, last, the version for slow lines (it may be the same file). */
+/** The addresses of the films that have come whole, on this visit or an earlier one: Chromium has kept them. (WebKit keeps no
+ * films, and Firefox has none left once it has been closed.) */
+const KEPT = "rg-films";
+function whole(): string[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(KEPT) ?? "[]");
+    return Array.isArray(list) && keepsWhatCame ? list : [];
+  } catch { return []; }
+}
+function remember(address: string, is: boolean) {
+  const known = whole();
+  if (!keepsWhatCame || known.includes(address) === is) return;
+  try { localStorage.setItem(KEPT, JSON.stringify([...known.filter((one) => one !== address), ...(is ? [address] : [])].slice(-20))); } catch { /* no memory */ }
+}
+
+/** `paths`: the film and lighter and lighter versions of it, for slow lines (the last may be the film itself). */
 export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near, ahead, away, hold, play, leave, broken, replaceable }: Options) {
   let film = filmAt(firstFilm(paths));
   let which = better(); // the server it comes from
@@ -157,6 +174,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
   let anew = false; // it has been asked for once more, and nothing has come yet
   let way = false; // on which of the browser's connections to the second server it is asked for
   let most = 0; // the most there has been of it, this time round
+  let chosen = false; // which version suits this server's pace
   let place = 0; // seconds
   let samples: [at: number, got: number][] = [];
   let timer = 0, grace = 0;
@@ -164,6 +182,8 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
   let soon = 0; // it is about to see whether it can set off
   let calm = 0; // looks in a row at which nothing needed the line
   let stuck = false, seen = -1, seenAt = 0; // playing, but its picture does not move; where it was, and since when
+  let short = false; // it had little to spare when last looked at: it took whatever the line gave
+  let told = false; // that all of it has come
 
   let looked = performance.now();
   /** A page that stood still (a phone put away, a tab asleep, a long piece of work) has not seen what came: that time does not count. */
@@ -187,10 +207,17 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
         else if (buffered.end(i) > duration - 0.5) goal = bytes(buffered.start(i));
       }
     }
+    const first = have > got && !began;
     if (have > got) { grewAt = now; began ||= now; anew = false; }
     got = have;
     // What it has kept is there at once. If not, it has not, and all of this comes over the line.
-    if (have < kept && began && now - began > 1000 && video.networkState === video.NETWORK_LOADING) { kept = 0; counted = base; samples = []; }
+    if (have < Math.min(kept, base + AT_ONCE) && began && now - began > 1000 && video.networkState === video.NETWORK_LOADING) {
+      kept = 0;
+      counted = base;
+      samples = [];
+      remember(plain(film), false);
+    }
+    if (!told && !from && have > film.bytes * 0.999) { told = true; remember(plain(film), true); }
     const known = Math.max(have, kept);
     if (known > counted) count(known - counted, which, way);
     counted = known;
@@ -198,6 +225,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     samples.push([now, known]);
     while (now - samples[0][0] > 3000) samples.shift();
     if (have - base > 400_000 && have > most) { most = have; moves = unread = 0; } // what was here before is no progress
+    if (first) note(which, now);
     return now;
   };
   /** Bytes a second on this line in the last `span` ms, the page's other files counted in: they are soon done, or give
@@ -214,16 +242,16 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     return (bytes / (to - from)) * 1000;
   };
   /** With so many bytes arriving a second: the seconds the film has to wait to play through, and how many it plays
-   * in a row if it does not wait. */
-  const outlook = (speed: number) => {
+   * in a row if it does not wait. The same for another version, with what there is of that. */
+  const outlook = (speed: number, one = film, have = got, end = goal) => {
     let wait = 0, lasts = Infinity;
-    for (let second = place; ; second = Math.min(film.length, Math.floor(second) + 1)) {
-      const short = Math.min(needed(film, second + LEAD), goal) - got - speed * (second - place);
+    for (let second = place; ; second = Math.min(one.length, Math.floor(second) + 1)) {
+      const short = Math.min(needed(one, second + LEAD), end) - have - speed * (second - place);
       if (short > 0) {
         wait = Math.max(wait, speed ? short / speed : Infinity);
         lasts = Math.min(lasts, second - place);
       }
-      if (!(second < film.length)) return { wait, lasts };
+      if (!(second < one.length)) return { wait, lasts };
     }
   };
   const enough = (now: number) => {
@@ -250,6 +278,24 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
   line.add(me);
   /** When something last came on the connection it is asked for on, whatever it was. */
   const heardAt = () => heardFrom(which, way);
+  const plain = (one: Film) => (which ? there : here)(one);
+  const addressOf = (one: Film) => `${which && way ? "use-credentials" : "anonymous"} ${plain(one)}`;
+  /** What the browser has of a version from an earlier time, in bytes. */
+  const heldOf = (one: Film) => {
+    if (whole().includes(plain(one))) return one.bytes;
+    const past = keepsWhatCame ? came.get(addressOf(one)) : undefined;
+    return past && past[0] <= place ? past[1] : 0;
+  };
+  /** The seconds that a version asked for now would have to wait, with so many bytes a second. */
+  const waitFor = (one: Film, speed: number) => outlook(speed, one, Math.max(place > 0.1 ? needed(one, place) : 0, heldOf(one)), one.bytes).wait;
+  /** The best of these versions that will soon play through; if none will, the one that waits the least. */
+  const fitting = (versions: string[], speed: number) => {
+    const films = versions.map(filmAt), waits = films.map((one) => waitFor(one, speed)), first = waits.findIndex((wait) => wait < TOO_LONG);
+    return films[first < 0 ? waits.lastIndexOf(Math.min(...waits)) : first];
+  };
+  /** Bytes a second to count on from this server, as far as its pace has shown: films that need the line as much get as much of it. */
+  const share = (server: Server) => (pace(server) * CAUTION)
+    / (1 + Array.from(line).filter((one) => one !== me && one.count && one.away() < away() + NEARER && one.needy()).length);
   /** Whether that connection has been given up for the other one. */
   const givenUp = () => which > 0 && way !== aside();
   /** Whether anything else needs the line; anything nearer to the visitor than `than`, if that is given. */
@@ -259,19 +305,24 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
   const halt = () => { window.clearInterval(timer); window.clearTimeout(grace); timer = grace = 0; };
   const load = () => {
     if (open) measure(); // before the source is another one
+    const choose = !chosen && place < 0.1, server = driven ?? better(), speed = choose ? share(server) : 0;
     leave?.();
-    open = true;
-    asked = false;
+    open = chosen = true;
+    asked = told = short = false;
     openedAt = grewAt = performance.now();
     heldAt ||= openedAt;
+    which = server;
+    way = aside();
+    if (choose) {
+      const itself = filmAt(paths[0]), best = speed ? fitting(paths, speed) : heldOf(itself) === itself.bytes ? itself : film;
+      if (best.path !== film.path) most = 0;
+      film = best;
+    }
     from = place;
     got = base = place > 0.1 ? needed(film, place) : 0;
-    which = driven ?? better();
-    way = aside();
     video.crossOrigin = which && way ? "use-credentials" : "anonymous";
-    address = `${video.crossOrigin} ${(which ? there : here)(film)}`;
-    const past = keepsWhatCame ? came.get(address) : undefined;
-    kept = past && past[0] <= place ? past[1] : 0;
+    address = addressOf(film);
+    kept = heldOf(film);
     counted = Math.max(base, kept);
     began = 0;
     samples = [[openedAt, counted]];
@@ -292,7 +343,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
   const drop = () => {
     leave?.();
     halt();
-    open = asked = false;
+    open = asked = chosen = false;
     video.removeAttribute("src");
     video.load();
   };
@@ -300,6 +351,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
   const part = () => {
     if (closed || moving || !open || video.networkState !== video.NETWORK_LOADING || !rivals()) return;
     measure();
+    if (short && began) note(which, began);
     if (got > goal * (keepsWhatCame ? 0.95 : 0.5)) return;
     // Come back to, it is the light version, if the visitor would have to wait for this one.
     const speed = rate();
@@ -365,18 +417,23 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
       if (anew || (now - heardAt() > UNANSWERED && !givenUp())) move(); else { anew = true; driven = undefined; load(); }
       return;
     }
-    if (outlook(Math.max(rate(), rate(700)) * CAUTION).wait < TOO_LONG) return;
+    const speed = Math.max(rate(), rate(700)) * CAUTION, { wait } = outlook(speed);
+    if (wait < TOO_LONG) return;
     // Driven here by the other one, but too slow here, it takes another look at the two.
-    const light = paths[paths.length - 1], known = driven === undefined ? quicker() : moves > 2 ? driven : quicker(openedAt), judged = (ms: number) => now - openedAt > ms && now - samples[0][0] > ms / 2;
+    const lighter = paths.slice(paths.indexOf(film.path) + 1).filter((path) => path !== film.path), known = driven === undefined ? quicker() : moves > 2 ? driven : quicker(openedAt), judged = (ms: number) => now - openedAt > ms && now - samples[0][0] > ms / 2;
     if (known === undefined) {
       if (judged(DOUBT)) void weigh(film, which);
     } else if (known !== which) {
       driven = undefined;
+      chosen = false;
       if (place < 0.1) film = filmAt(firstFilm(paths)); // what the browser said of the line was said of the other server
       most = 0;
       load();
-    } else if (film.path !== light && grewAt > openedAt && judged(JUDGE)) {
-      film = filmAt(light);
+    } else if (lighter.length && grewAt > openedAt && now - grewAt < DOUBT && judged(pace(which) ? DOUBT : JUDGE)) { // slow, not silent
+      const next = fitting(lighter, speed);
+      if (waitFor(next, speed) >= wait) return; // most of what this one needs is here
+      remember(plain(film), false); // it would be here
+      film = next;
       most = 0;
       lineIsSlow();
       load();
@@ -386,7 +443,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
   const takeRest = () => {
     if (closed || moving || !open || !wanted() || video.paused || timer) return;
     heldAt = performance.now();
-    samples = samples.filter(([at]) => heldAt - at < 1000); // the line as it is now
+    samples = []; // the line as it is now
     if (!byItself) { asked = false; video.pause(); }
     look();
   };
@@ -399,7 +456,15 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     awake();
     const now = performance.now();
     if (near()) begin(); else { part(); early(); }
-    if (grewAt > openedAt && video.networkState !== video.NETWORK_LOADING) grewAt = now; // it asks for nothing: that is no silence
+    if (grewAt > openedAt) {
+      if (video.networkState !== video.NETWORK_LOADING) grewAt = now; // it asks for nothing: that is no silence
+      else if (open && !moving) {
+        measure();
+        const before = short;
+        short = got < Math.min(needed(film, place + NO_HURRY), goal * 0.999);
+        if (short || before) note(which, began);
+      }
+    }
     if (video.paused || video.currentTime !== seen) { stuck = false; seen = video.currentTime; seenAt = now; }
     else if (now - seenAt > 1000 && !stuck) {
       stuck = true;

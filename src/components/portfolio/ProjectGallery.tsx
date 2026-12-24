@@ -64,7 +64,7 @@ const ProjectCard = memo(function ProjectCard({ item, variant, paused, onOpen }:
           data-fit={item.imageFit || "cover"}
         >
           {item.film
-            ? <TransparentVideo className="showcase-film" src={item.film.card} poster={item.film.poster} alt={item.title} active={!paused} ahead />
+            ? <TransparentVideo className="showcase-film" files={[item.film.card, item.film.light]} poster={item.film.poster} alt={item.title} active={!paused} ahead />
             : <Picture files={item.imageFiles ?? [item.image]} alt={item.title} />}
         </button>
       </GlassSurface>
@@ -167,8 +167,8 @@ export function ProjectGallery({ items, kind = "projects" }: { items: ShowcaseIt
               {project.film
                 ? <div className="project-detail-media" data-kind="film">
                     {/* Phones already hold the card's file, sharp enough at their width. */}
-                    <TransparentVideo className="project-film" src={matchMedia("(max-width: 640px)").matches ? project.film.card : project.film.detail}
-                      light={project.film.card} poster={project.film.poster} alt={project.title} />
+                    <TransparentVideo className="project-film" files={[...(matchMedia("(max-width: 640px)").matches ? [] : [project.film.detail]), project.film.card, project.film.light]}
+                      poster={project.film.poster} alt={project.title} />
                   </div>
                 : <div className="project-detail-media" data-kind="image">
                     <Picture className="project-detail-image" files={[detailOf(project)]} later={-2} width={pictureOf(detailOf(project))?.w}

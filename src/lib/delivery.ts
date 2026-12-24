@@ -11,8 +11,8 @@
 // A connection can die without anyone being told: whatever is asked for on it from then on is never answered, and it
 // takes a browser half a minute or more to see that. Browsers keep requests with and without credentials on connections
 // of their own, so a second try goes the other way (there are no cookies on either server); and once the second server
-// has been asked in vain, everything goes that way from then on. (Firefox puts both kinds on the connection it has, dead or
-// not: there, the other way is another port of that server.)
+// has been asked in vain, everything goes that way from then on. (Firefox and Safari, seen on iOS 15 and 18, put both kinds
+// on the connection they have, dead or not: there, the other way is another port of that server.)
 import { backup } from "virtual:site-media";
 import { report } from "./trouble";
 
@@ -25,7 +25,7 @@ export type Delivered = { blob: Blob; /** The file this page was built with, to 
 export type Server = 0 | 1;
 
 export const here = ({ path, version }: Wanted) => (version ? `${path}?v=${version}` : path);
-const byPort = /Firefox\//.test(navigator.userAgent);
+const byPort = !/Chrome\//.test(navigator.userAgent);
 export const there = ({ path, version }: Wanted) => `${backup}${byPort && aside() ? ":8443" : ""}/${version || "a"}${path}`;
 
 const ANSWER = 2500; // ms without a first byte before the other server is asked as well, on an idle line
@@ -36,6 +36,7 @@ const GIVE_UP = 20_000; // ms of silence after which a request is dropped
 export const WAITS = [0, 1500, 4000, 10_000, 20_000, 30_000, 60_000]; // ms before each new round; the last one repeats
 const RESUME_FROM = 200_000; // bytes worth going on from
 const NEARLY_ALL = 300_000; // bytes: a file that is short of no more does not stop for another one
+const LARGE = 100_000; // bytes still to come of a file that takes whatever the line gives
 const CALM = 1200; // ms for which nothing else has needed the line, before a file that stopped for it goes on
 
 const types: Record<string, string> = { avif: "image/avif", webp: "image/webp", png: "image/png", jpg: "image/jpeg", svg: "image/svg+xml", woff2: "font/woff2", js: "text/javascript", mp4: "video/mp4", webm: "video/webm" };
@@ -51,7 +52,7 @@ let misses = 0; // files in a row that the one to begin with has left to the oth
 /** What this visit knows of the two. On the window: the cover's script and the program each have a copy of this file.
  * index.html tells which has brought the program, or will have it here sooner, and the pace of those it has asked, in KB a
  * second; nothing where scripts inside the page are forbidden. */
-const visit = window as Window & { rgServer?: Server; rgPace?: (number | undefined)[]; rgBetter?: Server; rgWeighed?: number; rgBytes?: [number, number]; rgHeard?: number[]; rgLine?: Set<{ count?: () => void }>; rgAside?: boolean };
+const visit = window as Window & { rgServer?: Server; rgPace?: (number | undefined)[]; rgBetter?: Server; rgWeighed?: number; rgBytes?: [number, number]; rgHeard?: number[]; rgLine?: Set<{ count?: () => void }>; rgAside?: boolean; rgNotes?: [Note[], Note[]] };
 /** How many bytes have come from each, and when the last of them came: from this site, from the second server, and from there on the
  * browser's other connection to it. The program's (index.html) are among them; of a film (film.ts) as many as were there when it last counted. */
 const fetched = (visit.rgBytes ??= [0, 0]), last = (visit.rgHeard ??= [0, 0, 0]);
@@ -64,6 +65,35 @@ const countFilms = () => visit.rgLine?.forEach(({ count }) => count?.());
 const brought = (server: Server) => { countFilms(); return fetched[server]; };
 /** When the last byte of anything came from this one, on this connection. */
 export const heardFrom = (server: Server, way: boolean) => { countFilms(); return last[server && way ? 2 : server]; };
+
+type Note = [at: number, bytes: number, since: number];
+const notes = (visit.rgNotes ??= [[], []]);
+const SPELL = 1400; // ms in a row that tell the pace of a line
+const BREAK = 600; // ms without anything large, after which it may have been idle
+/** Something large is taking all that the line gives, from this one, and has been `since` then: what has come of everything by
+ * now. To be called every half a second at least. */
+export function note(server: Server, since: number) {
+  const now = performance.now(), [last] = notes[server];
+  if (last && now - last[0] < 400) return;
+  notes[server].unshift([now, brought(server), since]);
+  notes[server].length = Math.min(notes[server].length, 20);
+}
+/** Bytes a second that this one can send, as far as that has shown (note): in the best spell of the last ten seconds or so.
+ * 0: not known. */
+export function pace(server: Server) {
+  const seen = notes[server];
+  return Math.max(0, ...seen.map(([to, after], i) => {
+    let first = i;
+    while (to - seen[first][0] < SPELL && seen[first + 1]) first += 1;
+    const [from, before] = seen[first], speed = (after - before) / (to - from);
+    // The line was busy all that time: with something large, or, between two of them, with as much as otherwise.
+    const busy = seen.slice(i, first).every(([at, bytes, since], n) => {
+      const [then, had] = seen[i + n + 1];
+      return at - then < SPELL && (since - then < BREAK || bytes - had > 0.8 * speed * (at - then));
+    });
+    return busy && to - from >= SPELL ? speed * 1000 : 0;
+  }));
+}
 
 /** Whether the second server is asked with credentials for the time being: on the browser's other connection to it. */
 export const aside = () => Boolean(visit.rgAside);
@@ -232,7 +262,7 @@ function round(file: Wanted, holding: () => Held, tries: number, rest: Rest, wai
       const which = order[turn % 2] as Server, server = servers[which], way = aside(), held = holding();
       const controller = new AbortController();
       const asked = performance.now();
-      let last = asked, looked = asked, answered = false, got = held.size >= RESUME_FROM ? held.size : 0;
+      let last = asked, looked = asked, answered = 0, got = held.size >= RESUME_FROM ? held.size : 0;
       const watch = window.setInterval(() => {
         if (file.bytes - got > NEARLY_ALL && file.yields?.()) { end(); reject(gaveWay); return; }
         const now = performance.now();
@@ -254,8 +284,9 @@ function round(file: Wanted, holding: () => Held, tries: number, rest: Rest, wai
       const heard = (bytes = 0) => {
         got += bytes;
         count(bytes, which, way);
-        if (!answered) { answered = true; server.answers.push(asked); if (server.answers.length > 20) server.answers.shift(); }
         last = lastByte = performance.now();
+        if (!answered) { answered = last; server.answers.push(asked); if (server.answers.length > 20) server.answers.shift(); }
+        if (file.bytes - got > LARGE) note(which, answered);
       };
       const again = tries + (turn >> 1);
       take(server.address(file), file, held, { signal: controller.signal, cache: again || file.spoiled || held.size ? "reload" : "default", credentials: which ? (way ? "include" : "omit") : again % 2 ? "omit" : "same-origin" }, heard, rest).then(async (got) => {

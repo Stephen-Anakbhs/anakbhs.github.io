@@ -87,8 +87,8 @@ export type ShowcaseItem = {
   body?: string;
   /** Bullet points set like the CV; used instead of a body paragraph. */
   points?: InlineContent[];
-  /** Stacked-alpha film: color above, alpha below (TransparentVideo). */
-  film?: { card: string; detail: string; poster: string };
+  /** Stacked-alpha film: color above, alpha below (TransparentVideo). `light` is the card's for slow lines. */
+  film?: { card: string; light: string; detail: string; poster: string };
   /** The originals, and the page's own versions of them. */
   image: string;
   imageFiles?: string[];
@@ -532,7 +532,7 @@ export const site = {
       summary: "A motorized 1:20 Macau city bus with three working doors.",
       body:
         "I designed this 1:20 model of the bus I rode to school in Macau. It uses more than 4,000 LEGO parts, and seven phone-controlled motors let it drive, steer, kneel at the curb, and open all three doors inward.",
-      film: { card: "/media/bus-film-card.mp4", detail: "/media/bus-film-detail.mp4", poster: "/media/bus-film-poster.webp" },
+      film: { card: "/media/bus-film-card.mp4", light: "/media/bus-film-card-light.mp4", detail: "/media/bus-film-detail.mp4", poster: "/media/bus-film-poster.webp" },
       image: "/media/hero-bus.jpg",
       imageFiles: ["/media/derived/hero-bus.thumb-640.webp", "/media/derived/hero-bus.thumb-960.webp"],
       detailImage: "/media/lego-bus-collage.png",
@@ -550,7 +550,7 @@ export const site = {
         ["Programmed an ", { strong: "ESP32 microcontroller" }, " in C++ and designed a custom ", { strong: "PCB" }, " for closed-loop motor control and sensor feedback, implementing core locomotion functions (standing balance, leg articulation, forward/backward motion) with ", { strong: "PID-based" }, " posture stabilization."],
         ["Resolved ", { strong: "CAD/PCB integration" }, " issues when adapting non-LEGO® motors to LEGO® frames and achieved stable self-balancing during leg-height changes, bidirectional locomotion, agile turning, and roll-axis stabilization on a functional tabletop prototype."]
       ],
-      film: { card: "/media/wheel-film-card.mp4", detail: "/media/wheel-film-detail.mp4", poster: "/media/wheel-film-poster.webp" },
+      film: { card: "/media/wheel-film-card.mp4", light: "/media/wheel-film-card-light.mp4", detail: "/media/wheel-film-detail.mp4", poster: "/media/wheel-film-poster.webp" },
       image: "/media/wheel-film-poster.webp",
       detailImage: "/media/wheel-film-poster.webp"
     },
@@ -560,7 +560,7 @@ export const site = {
       summary: "The world's first human-scale LEGO dexterous hand.",
       body: "I independently designed and developed Brick But Agile, including its motor control, camera teleoperation, and tendon simulation. Eight motors drive 18 joint axes. The hand reproduces all 33 grasps in the GRASP taxonomy and can pinch a single 1 × 2 brick.",
       portfolio: "https://portfolio.renjun.one/projects/brick-but-agile/",
-      film: { card: "/media/hand-film-card.mp4", detail: "/media/hand-film-detail.mp4", poster: "/media/hand-film-poster.webp" },
+      film: { card: "/media/hand-film-card.mp4", light: "/media/hand-film-card-light.mp4", detail: "/media/hand-film-detail.mp4", poster: "/media/hand-film-poster.webp" },
       image: "/media/project-hand.png",
       imageFiles: ["/media/derived/project-hand.thumb-640.webp", "/media/derived/project-hand.thumb-960.webp"],
       imageFit: "contain",
