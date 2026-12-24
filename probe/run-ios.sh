@@ -10,10 +10,14 @@ say() { echo "[$(date +%H:%M:%S)] $*"; }
 xcodebuild -version; sw_vers | head -3
 if [ -d probe/builds/next ]; then mkdir -p dist; cp -R public/. dist/; cp -R probe/builds/next/. dist/; else npm ci >/dev/null 2>&1; npm run build 2>&1 | tail -2; fi
 if [ "$PART" = cable ]; then # a certificate of our own, which the simulator is told to trust
-  ( cd probe && openssl req -x509 -newkey rsa:2048 -nodes -keyout tls-ca-key.pem -out tls-ca.pem -days 90 -subj "/CN=Probe CA" -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+  ( cd probe
+    # Every extension once: with -addext an older openssl keeps those of its own settings as well, and Safari refuses such a certificate.
+    printf '[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=Probe CA\n[ext]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n' > tls-ca.cnf
+    openssl req -x509 -newkey rsa:2048 -nodes -keyout tls-ca-key.pem -out tls-ca.pem -days 90 -sha256 -config tls-ca.cnf
     openssl req -newkey rsa:2048 -nodes -keyout tls-key.pem -out tls.csr -subj "/CN=127.0.0.1"
     printf 'subjectAltName=IP:127.0.0.1,DNS:localhost\nbasicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\n' > tls.ext
-    openssl x509 -req -in tls.csr -CA tls-ca.pem -CAkey tls-ca-key.pem -set_serial 7 -days 90 -sha256 -extfile tls.ext -out tls-leaf.pem; cat tls-leaf.pem tls-ca.pem > tls-cert.pem ) 2>&1 | tail -3
+    openssl x509 -req -in tls.csr -CA tls-ca.pem -CAkey tls-ca-key.pem -set_serial 7 -days 90 -sha256 -extfile tls.ext -out tls-leaf.pem; cat tls-leaf.pem tls-ca.pem > tls-cert.pem
+    openssl x509 -in tls-ca.pem -noout -text | grep -A1 "X509v3"; security verify-cert -c tls-leaf.pem -r tls-ca.pem -p ssl -n 127.0.0.1 ) 2>&1 | grep -v "^[.+*-]*$" | tail -12
 fi
 if [ -d probe/builds/live ]; then mkdir -p dist-live; cp -R public/. dist-live/; cp -R probe/builds/live/. dist-live/; fi
 say "built"

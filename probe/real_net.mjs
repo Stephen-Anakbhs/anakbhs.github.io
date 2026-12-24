@@ -17,10 +17,12 @@ const net = await serve({ dist, main: port, backup: port + 1, latency: 40, realB
 net.limit(main, main);
 const browser = await playwright[engine].launch(engine === "chromium" ? { args: ["--disable-gpu", "--host-resolver-rules=MAP stats.renjun.one 127.0.0.1:9, MAP renjun-stats.pages.dev 127.0.0.1:9"] } : { headless: !process.env.DISPLAY, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: "1" }, firefoxUserPrefs: { "network.dns.localDomains": "stats.renjun.one,renjun-stats.pages.dev", "webgl.force-enabled": true, "webgl.disabled": false } });
 const cable = process.env.CABLE ? Number(process.env.CABLE) * 1000 : -1;
-/** Drops both directions of what is open to anyone's port 443 or 8443 by now. */
+/** Drops both directions of what is open to anyone's port 443 or 8443 by now. Firefox leaves its HTTP/3 sockets unconnected, so of those the
+ *  system knows only the port on this side: every one that has nothing to do with looking up names. */
 const cut = () => {
-  const ports = (what) => execSync(`ss -Hn${what} '( dport = :443 or dport = :8443 )' || true`).toString().split("\n").filter(Boolean).map((row) => /:(\d+)\s+\S+:(?:443|8443)\b/.exec(row)?.[1]).filter(Boolean);
-  const list = [...ports("t state established").map((port) => ["tcp", port]), ...ports("u").map((port) => ["udp", port])];
+  const rows = (what) => execSync(`ss -Hn${what} || true`).toString().split("\n").filter(Boolean).map((row) => row.trim().split(/\s+/)), portOf = (address) => address.split(":").at(-1);
+  const list = rows("ta").filter((row) => /:(443|8443)$/.test(row[4] ?? "")).map((row) => ["tcp", portOf(row[3])]);
+  for (const row of rows("ua")) if (!/:(53|5353)$/.test(row[3]) && !/:(53|5353)$/.test(row[4] ?? "")) list.push(["udp", portOf(row[3])]);
   for (const [kind, port] of list) execSync(`sudo iptables -I INPUT -p ${kind} --dport ${port} -j DROP; sudo iptables -I OUTPUT -p ${kind} --sport ${port} -j DROP`);
   return list.map((one) => one.join(" ")).join(", ");
 };
