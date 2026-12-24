@@ -83,6 +83,8 @@
       lens: (() => { const r = window.__liquidGLRenderer__; return r ? `${r.backend?.kind ?? "gl"}${r._backendFailed ? " failed" : ""}` : "none"; })(),
       glass: document.querySelector(".hero h1")?.dataset.glass, note: document.getElementById("boot-note")?.hidden === false, plain: Boolean(document.querySelector("body > .plain-page, .plain-page")?.offsetHeight),
       dialog: dialog?.className, hidden: document.hidden, frames, painted, asked, state: document.readyState, whole: Boolean(window.rgWhole),
+      // What the page knows of its line: whether it is a slow one, the better server, and the second one's pace: as a piece has shown it (when, KB a second), and as it is noted (when, KB, since when).
+      line: { slow: window.rgSlowLine, better: window.rgBetter, first: window.rgServer, shown: window.rgShown?.[1]?.map((one, i) => Math.round(i ? one / 1000 : one)), notes: (window.rgNotes?.[1] ?? []).slice(0, 5).map(([at, bytes, since]) => [Math.round(at), Math.round(bytes / 1000), Math.round(since)]) },
     };
     frames = 0; painted = {}; asked = 0;
     send(`STATE ${JSON.stringify(state)}`);

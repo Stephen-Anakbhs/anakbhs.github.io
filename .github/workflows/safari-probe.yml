@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  # The first project film on iPhones over a narrow line and a good one, many times over: the released version and the final candidate by turns.
+  # The first project film on iPhones over a narrow line, twelve times over: the released version, the final candidate, and the same with a change for Safari.
   ios:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
@@ -18,20 +18,20 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { name: first26-1, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: first, only: "walk,cards-warm,first-*" }
-          - { name: first26-2, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: first, only: "walk,cards-warm,first-*" }
-          - { name: first26-3, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: first, only: "walk,cards-warm,first-*" }
-          - { name: first18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: first, only: "walk,cards-warm,first-*" }
+          - { name: three18-1, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: first, only: "walk,cards-warm,first3-*" }
+          - { name: three18-2, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: first, only: "walk,cards-warm,first3-*" }
+          - { name: three26-1, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: first, only: "walk,cards-warm,first3-*" }
+          - { name: three26-2, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: first, only: "walk,cards-warm,first3-*" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: cp -R probe/builds/try18 probe/builds/live
+      - run: cp -R probe/builds/try18 probe/builds/live && cp -R probe/builds/t40 probe/builds/prev
       - run: bash probe/run-ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "${{ matrix.part }}" "${{ matrix.only }}"
         timeout-minutes: 55
         env:
-          BUILD: t40
+          BUILD: t41
       - uses: actions/upload-artifact@v4
         if: always()
         with:

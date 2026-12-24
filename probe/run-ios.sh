@@ -19,7 +19,7 @@ if [ "$PART" = cable ]; then # a certificate of our own, which the simulator is 
     openssl x509 -req -in tls.csr -CA tls-ca.pem -CAkey tls-ca-key.pem -set_serial 7 -days 90 -sha256 -extfile tls.ext -out tls-leaf.pem; cat tls-leaf.pem tls-ca.pem > tls-cert.pem
     openssl x509 -in tls-ca.pem -noout -text | grep -A1 "X509v3"; security verify-cert -c tls-leaf.pem -r tls-ca.pem -p ssl -n 127.0.0.1 ) 2>&1 | grep -v "^[.+*-]*$" | tail -12
 fi
-if [ -d probe/builds/live ]; then mkdir -p dist-live; cp -R public/. dist-live/; cp -R probe/builds/live/. dist-live/; fi
+for one in live prev; do if [ -d "probe/builds/$one" ]; then mkdir -p "dist-$one"; cp -R public/. "dist-$one/"; cp -R "probe/builds/$one/." "dist-$one/"; fi; done
 say "built"
 if [ "$PART" = away ] || [ "$PART" = start ]; then # the site as it is live, beside the new one
   git fetch -q --depth 1 origin cc1394213b4d6dc07f237cace9dde9fd56870341 && git worktree add -q "$RUNNER_TEMP/old" cc1394213b4d6dc07f237cace9dde9fd56870341
