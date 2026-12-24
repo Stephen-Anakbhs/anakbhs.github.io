@@ -1,5 +1,5 @@
 // The cover's first look, which the page itself asks for in its head (index.html): asked for where it should be and nowhere else, and what if nothing comes of it?
-//   node first_look.mjs <dist>[,<dist>…] [--engine=chromium|firefox] [--port=9850] [--latency=80] [--only=reset,hang]
+//   node first_look.mjs <dist>[,<dist>…] [--engine=chromium|firefox] [--port=9850] [--latency=80] [--rate=5000 KB/s] [--until=14 s] [--list] [--only=reset,hang]
 import http from "node:http"; import { createRequire } from "node:module"; import { basename } from "node:path"; import { mkdtempSync } from "node:fs"; import { tmpdir } from "node:os";
 import { serve, TRUST } from "./lines.mjs";
 const pw = createRequire(import.meta.url)("playwright");
@@ -9,7 +9,7 @@ const LIGHT = /hero-background-light\.mp4/, s = (ms) => (ms == null ? "never" : 
 const nets = [];
 for (const [i, dist] of dists.entries()) {
   const line = await serve({ dist, main: port + 20 * i, backup: port + 20 * i + 1, latency, h2: true, inTurn: true, slowStart: true });
-  line.limit(5000, 5000);
+  line.limit(Number(option("rate", 5000)), Number(option("rate", 5000)));
   nets.push([basename(dist), line, `https://127.0.0.1:${port + 20 * i}`]);
 }
 /** A film's first piece may fail in any way that a file can. `after`: bytes of it that come all the same. */
@@ -36,24 +36,27 @@ for (const [name, { path, fault, before, away, how = {}, leave, back }] of Objec
     await page.goto(base + path, { waitUntil: "commit" });
     const early = await page.evaluate(() => performance.now() && "rgLook" in window).catch(() => null);
     if (leave) { await page.waitForTimeout(leave); await page.evaluate(() => { location.hash = "#projects"; }); if (back) { await page.waitForTimeout(900); await page.evaluate(() => { location.hash = "#home"; }); } }
-    const seen = await page.evaluate(async (away) => {
-      let moves = null, frame = null;
-      while (performance.now() < (away ? 3500 : 14000) && moves === null) {
+    const seen = await page.evaluate(async ([away, until]) => {
+      let moves = null, frame = null, hand = null;
+      while (performance.now() < (away ? 3500 : until) && moves === null && hand === null) {
         await new Promise((r) => setTimeout(r, 30));
+        if (Number(document.querySelector("canvas.hero-fallback")?.dataset.frame) > 0) hand = performance.now();
         const v = document.querySelector(".hero-video"); if (!v) continue;
         if (v.readyState >= 2) frame ??= performance.now();
         if (v.currentTime > 0.05) moves ??= performance.now();
       }
       await new Promise((r) => setTimeout(r, 1500));
+      while (performance.now() < 9000 && document.querySelector('link[rel="icon"][href^="data:"]')) await new Promise((r) => setTimeout(r, 100)); // five seconds at most
       const v = document.querySelector(".hero-video"), at = v?.currentTime; await new Promise((r) => setTimeout(r, 1000));
-      return { moves, frame, goes: v ? v.currentTime !== at : null, src: v?.currentSrc.replace(/.*hero-background-/, "").slice(0, 12) ?? "", left: Boolean(window.rgLook), poster: document.querySelector(".hero-photo")?.naturalWidth ?? 0,
+      return { moves, frame, hand, goes: v ? v.currentTime !== at : null, src: v?.currentSrc.replace(/.*hero-background-/, "").slice(0, 12) ?? "", left: Boolean(window.rgLook), poster: document.querySelector(".hero-photo")?.naturalWidth ?? 0,
         icons: [...document.querySelectorAll('link[rel="icon"]')].map((l) => l.getAttribute("href").replace(/^.*\/\/[^/]+/, "").slice(0, 22)).join(" "), broken: [...document.images].filter((i) => i.currentSrc && i.complete && !i.naturalWidth).length };
-    }, Boolean(away || (leave && !back)));
+    }, [Boolean(away || (leave && !back)), Number(option("until", 14)) * 1000]);
+    if (flags.includes("--list")) line.log.filter((e) => /hero-background-(light|1080)/.test(e.path)).forEach((e) => console.log(`     ${s(e.at - line.log[0].at)} ${e.server} ${e.path.replace(/.*hero-background-/, "").slice(0, 10)} ${e.range} ${e.status ?? ""}`));
     const looks = line.log.filter((e) => LIGHT.test(e.path) && /^bytes=0-\d+$/.test(e.range) && e.server === "main").length;
     const first = line.log.find((e) => LIGHT.test(e.path)), program = line.log.find((e) => /assets\/index-.*js/.test(e.path)), ahead = first && program ? program.at - first.at : null;
-    const ok = !wrong.length && !seen.broken && /^\/favicon-32/.test(seen.icons) && (away ? !early && !(seen.moves > 0) && !looks : leave && !back ? true : seen.moves !== null && seen.goes);
+    const ok = !wrong.length && !seen.broken && /^\/favicon-32/.test(seen.icons) && (away ? !early && !(seen.moves > 0) && !looks : leave && !back ? true : (seen.moves !== null && seen.goes) || seen.hand !== null);
     if (!ok) bad.push(`${name} ${dist}`);
-    console.log(`${ok ? "ok " : "BAD"} ${name.padEnd(14)} ${dist.padEnd(11)} look in the head ${early ? "yes" : "no "}  looks ${looks}${ahead === null ? "" : ` ${ahead >= 0 ? "before" : "after"} the program`}  first frame ${s(seen.frame)}  moves ${s(seen.moves)}  ${seen.goes ? "goes on" : "stands"}  ${seen.src}  poster ${seen.poster}  icons ${seen.icons}${seen.left ? "  LOOK LEFT OVER" : ""}${wrong.length ? `  ERRORS ${wrong.join(" | ")}` : ""}`);
+    console.log(`${ok ? "ok " : "BAD"} ${name.padEnd(14)} ${dist.padEnd(11)} look in the head ${early ? "yes" : "no "}  looks ${looks}${ahead === null ? "" : ` ${ahead >= 0 ? "before" : "after"} the program`}  first frame ${s(seen.frame)}  moves ${s(seen.moves)}  ${seen.hand !== null ? `drawn by hand from ${s(seen.hand)}` : seen.goes ? "goes on" : "stands"}  ${seen.src}  poster ${seen.poster}  icons ${seen.icons}${seen.left ? "  LOOK LEFT OVER" : ""}${wrong.length ? `  ERRORS ${wrong.join(" | ")}` : ""}`);
     await page.goto("about:blank").catch(() => {}); await context.close();
   }
 }
