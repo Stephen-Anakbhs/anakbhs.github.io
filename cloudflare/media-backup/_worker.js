@@ -80,11 +80,18 @@ export default {
 
     const lasting = file.headers.get("Cache-Control") !== NOT_AT_ALL;
     const headers = new Headers({ ...common, "Content-Type": file.headers.get("Content-Type") ?? "application/octet-stream", "Cache-Control": lasting ? FOR_GOOD : NOT_AT_ALL, "Accept-Ranges": "bytes" });
-    // Parts of a film are kept for the next visit only if the server says of which state of the file they are.
-    if (lasting && version !== "a") headers.set("ETag", `"${version}"`);
+    // Parts of a film are kept for the next visit only if the server says of which state of the file they are, and tells
+    // the browser that asks (Chromium 161 does on every visit) that this is still the one.
+    const state = lasting && version !== "a" ? `"${version}"` : null;
+    if (state) headers.set("ETag", state);
+    if (state && request.headers.get("If-None-Match")?.split(",").some((one) => one.trim().replace("W/", "") === state)) {
+      return new Response(null, { status: 304, headers });
+    }
     const size = sizes[url.pathname] ?? Number(file.headers.get("Content-Length"));
-    // Films are read in parts, and an iPhone plays none from a server that does not hand out parts.
-    const asked = size ? /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("Range") ?? "") : null;
+    // Films are read in parts, and an iPhone plays none from a server that does not hand out parts. Whoever holds a part of
+    // another state of the file (If-Range) gets all of this one.
+    const ranged = size && [null, state].includes(request.headers.get("If-Range"));
+    const asked = ranged ? /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("Range") ?? "") : null;
     if (!asked || (!asked[1] && !asked[2])) {
       if (size) headers.set("Content-Length", String(size));
       return new Response(request.method === "HEAD" ? null : file.body, { headers });
