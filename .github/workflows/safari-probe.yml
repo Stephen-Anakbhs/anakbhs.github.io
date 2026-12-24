@@ -9,26 +9,36 @@ permissions:
   contents: read
 
 jobs:
-  # The site as it is, on two iPhones: behind a proxy with deep buffers, and with connections to the second server that die.
-  ios:
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+  # When the animated figures of the papers are asked for: the version that is live and one that waits until the page has come to rest, by turns;
+  # and why the project films begin with their light version on a line of 4 MB a second. The second server is a stand-in on the same machine.
+  road:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 12
       matrix:
         include:
-          - { name: deep-ios18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: cable, only: "deep-650,deep-1000,deep-2000,cable-1,cable-0,cable-b-1,cable-twice-1,cable-twice-b-1,program-dies-3" }
-          - { name: deep-ios26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: cable, only: "deep-650,deep-1000,deep-2000,cable-1,cable-0,cable-twice-1" }
+          - { name: s1000-papers, engine: chromium, rate: 1000, way: papers, rounds: 6, builds: "live47 p8", far: 150, more: "--stand-in --seconds=15" }
+          - { name: s650-papers, engine: chromium, rate: 650, way: papers, rounds: 5, builds: "live47 p8", far: 150, more: "--stand-in --seconds=15" }
+          - { name: s2000-papers, engine: chromium, rate: 2000, way: papers, rounds: 5, builds: "live47 p8", far: 150, more: "--stand-in --seconds=12" }
+          - { name: s4000-stay, engine: chromium, rate: 4000, way: papers, rounds: 5, builds: "live47 p8", far: 150, more: "--stand-in --seconds=12 --stay=9000" }
+          - { name: s4000-papers, engine: chromium, rate: 4000, way: papers, rounds: 5, builds: "live47 p8", far: 150, more: "--stand-in --seconds=12" }
+          - { name: s12000-stay, engine: chromium, rate: 12000, way: papers, rounds: 5, builds: "live47 p8", far: 60, more: "--stand-in --seconds=10 --stay=7000" }
+          - { name: d4000-straight, engine: chromium, rate: 4000, way: straight, rounds: 7, builds: "dbg", far: 150, more: "--stand-in --seconds=10" }
+          - { name: d4000-cover6, engine: chromium, rate: 4000, way: straight, rounds: 6, builds: "dbg", far: 150, more: "--stand-in --seconds=10 --cover=6000" }
+          - { name: d2000-cover6, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "dbg", far: 150, more: "--stand-in --seconds=12 --cover=6000" }
+          - { name: d1000-papers, engine: chromium, rate: 1000, way: papers, rounds: 6, builds: "dbg", far: 150, more: "--stand-in --seconds=15" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/run-ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "${{ matrix.part }}" "${{ matrix.only }}"
-        timeout-minutes: 55
+      - run: bash probe/road.sh "${{ matrix.engine }}" "${{ matrix.rate }}" "${{ matrix.way }}" "${{ matrix.rounds }}" ${{ matrix.builds }}
+        timeout-minutes: 35
         env:
-          BUILD: live47
+          FAR: ${{ matrix.far }}
+          MORE: ${{ matrix.more }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -70,7 +70,7 @@ for (let round = 1; round <= rounds; round += 1) for (const dist of round % 2 ? 
     if (way === "papers") { await page.evaluate(() => { location.hash = "#publications"; const from = performance.now(), figures = window.labFigures = {}; setInterval(() => { for (const image of document.querySelectorAll("img[data-arrived]")) { const file = image.dataset.file?.split("/").pop().replace(/\.\w+$/, ""); if (/anim|rotation|sequence|high-order/.test(file) && !(file in figures) && !/still/.test(file)) figures[file] = [Math.round(performance.now() - from) / 1000, Math.round(image.getBoundingClientRect().top / innerHeight * 10) / 10]; } }, 100); }); await page.waitForTimeout(Number(option("stay", 2500))); }
     const spy = engine === "chromium" && on("why") ? await context.newCDPSession(page) : undefined;
     if (spy) { await spy.send("Profiler.enable"); await spy.send("Profiler.setSamplingInterval", { interval: 1000 }); await spy.send("Profiler.start"); }
-    const zero = Date.now(); await page.evaluate(() => { location.hash = "#projects"; });
+    const zero = Date.now(), zeroThere = await page.evaluate(() => { location.hash = "#projects"; return performance.now(); });
     const seen = await page.evaluate(async ([ms, needs]) => {
       const from = performance.now(), rows = [], films = [0, 1, 2].map(() => ({ moved: null, last: -1, stops: 0, now: 0, still: 0, dry: 0, src: "", asked: [] })); let before = from;
       const at = () => ((performance.now() - from) / 1000).toFixed(1), whose = (v) => { const src = v.getAttribute("src"); return !src ? "-" : `${/127\.0\.0\.1/.test(v.src) ? "site" : `second${/dev(:\d+)/.exec(v.src)?.[1] ?? ""}`}${v.crossOrigin === "use-credentials" ? "+" : ""}${/light/.test(src) ? " light" : ""}`; };
@@ -85,7 +85,7 @@ for (let round = 1; round <= rounds; round += 1) for (const dist of round % 2 ? 
           return `${src} ${t.toFixed(1)}${v.paused ? "‖" : ""} r${v.readyState} n${v.networkState} ${v.buffered.length ? Math.round(v.buffered.end(v.buffered.length - 1) / v.duration * 100) : 0}%`;
         }), `aside ${window.rgAside ?? "-"} better ${window.rgBetter ?? "-"}`]);
       }
-      return { rows, films: films.map((f) => ({ ...f, still: f.still + (f.now > 350 ? f.now : 0) })), slow: window.rgSlowLine, bytes: window.rgBytes };
+      return { rows, films: films.map((f) => ({ ...f, still: f.still + (f.now > 350 ? f.now : 0) })), slow: window.rgSlowLine, bytes: window.rgBytes, diary: window.rgDiary };
     }, [seconds * 1000, needs]).catch((e) => { wrong.push(e.message.slice(0, 200)); return { rows: [], films: [] }; });
     clearInterval(meter);
     const gaps = seen.rows.map(([at], i) => [at, at - (seen.rows[i - 1]?.[0] ?? 0)]).filter(([, gap]) => gap > 700), still = gaps.map(([at, gap]) => `${((at - gap) / 1000).toFixed(1)}-${(at / 1000).toFixed(1)}`).join(" ");
@@ -96,6 +96,7 @@ for (let round = 1; round <= rounds; round += 1) for (const dist of round % 2 ? 
     console.log(line); say(line); sums.set(`${basename(dist)}`, [...(sums.get(basename(dist)) ?? []), seen.films.map((f) => f.moved)]);
     say("\nms    bus / wheel / hand"); for (const row of seen.rows.filter((_, i) => i % 5 === 0)) say(String(row[0]).padStart(6), row.slice(1).map((x) => x.padEnd(38)).join(" "));
     say("\nrequests (ms from the way to Projects: asked, first byte, last byte; KB)"); for (const e of list) say(`  ${String(e.at - zero).padStart(6)} ${String(e.first ? e.first - zero : "-").padStart(6)} ${String(e.last ? e.last - zero : e.end ? e.end - zero : "-").padStart(6)}  ${short(e.url).padEnd(46)} ${(e.range || "all").padEnd(24)} ${String(Math.round(e.kb)).padStart(6)} KB ${e.status ?? "no answer"} ${e.over ?? ""}${e.kept ? " (kept)" : ""} ${e.off ?? ""}`);
+    if (seen.diary) { let before = ""; say(`\nwhat it decided (slow: ${seen.slow ?? "-"})`); for (const [at, ...what] of seen.diary) { const text = what.join(" | "); if (text !== before) say(`  ${String(Math.round(at - zeroThere)).padStart(6)}  ${text}`); before = text; } }
     say("\nconnections to the second server"); for (const w of ways.values()) say(`  ${w.number}: :${w.port} opened ${w.opened - zero}, there ${w.there ? w.there - zero : "-"}, last ${w.last ? w.last - zero : "-"}, closed ${w.closed ? w.closed - zero : "open"}, ${Math.round(w.bytes / 1000)} KB ${w.error ?? ""}`);
     say("\nKB that came in each half second"); say(pace.map(([t, n]) => `${((t - zero) / 1000).toFixed(1)}:${Math.round(n / 1000)}`).join(" ")); say(`\nother names asked for: ${[...new Set(turned)].join(" ")}`);
     await page.screenshot({ path: join(out, `${name}${visit > 1 ? "-again" : ""}.png`), timeout: 20000 }).catch(() => {});
