@@ -45,27 +45,20 @@ async function fetched(version, path, url, context) {
   return file;
 }
 
-/** `length` bytes of a body, from `from` on. */
-function piece(body, from, length) {
-  const { readable, writable } = new FixedLengthStream(length);
-  (async () => {
-    const reader = body.getReader(), writer = writable.getWriter();
-    try {
-      for (let at = 0; at < from + length;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const start = Math.max(0, from - at), end = Math.min(value.length, from + length - at);
-        if (end > start) await writer.write(value.subarray(start, end));
-        at += value.length;
-      }
-      await writer.close();
-      await reader.cancel();
-    } catch (error) {
-      await writer.abort(error).catch(() => {});
-      await reader.cancel(error).catch(() => {});
-    }
-  })();
-  return readable;
+/** The bytes `from` to `to` of a file. The copy hands out whole files only; the cache hands out parts as well, by itself.
+ * This program must not carry them over piece by piece: it is granted ten milliseconds of work for a request, a film took
+ * it fifty, and every second film was cut off half way for that (12-24). */
+async function part(file, key, from, to, size, context) {
+  if (!from && to === size - 1) return file.body;
+  const range = `bytes ${from}-${to}/${size}`;
+  const kept = key && await caches.default.match(new Request(key, { headers: { Range: `bytes=${from}-${to}` } })).catch(() => null);
+  if (kept?.status === 206 && kept.headers.get("Content-Range") === range) {
+    context.waitUntil(file.body.cancel().catch(() => {}));
+    return kept.body;
+  }
+  const whole = await file.arrayBuffer();
+  if (key) context.waitUntil(caches.default.put(key, new Response(whole, { headers: { "Content-Type": file.headers.get("Content-Type") ?? "", "Content-Length": String(size), "Cache-Control": FOR_GOOD } })).catch(() => {}));
+  return new Uint8Array(whole, from, to - from + 1);
 }
 
 export default {
@@ -104,6 +97,8 @@ export default {
     }
     headers.set("Content-Range", `bytes ${from}-${to}/${size}`);
     headers.set("Content-Length", String(to - from + 1));
-    return new Response(request.method === "HEAD" ? null : piece(file.body, from, to - from + 1), { status: 206, headers });
+    // By its version only: what lies at an address that begins with /a is not always the same.
+    const key = version === "a" ? null : new Request(new URL(url.pathname, url));
+    return new Response(request.method === "HEAD" ? null : await part(file, key, from, to, size, context), { status: 206, headers });
   },
 };
