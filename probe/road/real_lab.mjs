@@ -1,6 +1,6 @@
 // The project films from the real second server, over a line of a given pace behind a proxy that has long fetched whatever has been asked for: HTTP/2, one queue for
 // each connection, all of them sharing the line. The site itself is a stand-in on this machine at 25 KB a second. The versions take turns, each round with a new, empty browser.
-//   node real_lab.mjs <dist>[,<dist>…] [--rate=650] [--way=straight|papers] [--rounds=3] [--engine=chromium|firefox] [--seconds=30] [--cover=1500] [--stay=2500] [--port=9800] [--out=logs/real] [--again] [--main-first] [--gpu] [--hiccup=2000,5000 (the line gives nothing for so many ms, every so many)]
+//   node real_lab.mjs <dist>[,<dist>…] [--rate=650] [--way=straight|papers] [--rounds=3] [--engine=chromium|firefox] [--seconds=30] [--cover=1500] [--stay=2500] [--port=9800] [--out=logs/real] [--again] [--main-first] [--gpu] [--hiccup=2000,5000 (the line gives nothing for so many ms, every so many)] [--gone (--again: on the second visit the second server never answers)] [--cleared (--again: the browser's cache has been emptied before the second visit, what the page has written down is still there)]
 import http from "node:http"; import net from "node:net"; import { createRequire } from "node:module"; import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from "node:fs"; import { tmpdir } from "node:os"; import { basename, join } from "node:path";
 import { serve, TRUST } from "./lines.mjs";
 const pw = createRequire(import.meta.url)("playwright");
@@ -11,7 +11,7 @@ const needs = Object.fromEntries(Object.entries(JSON.parse(readFileSync(new URL(
 const html = readFileSync(join(dists[0], "index.html"), "utf8"), second = /https:\/\/([a-z-]*\.?renjun-media\.pages\.dev)/.exec(html)[1];
 
 // The line. DEEP: the proxy takes what the second server sends as fast as it comes, and it all goes through, wanted or not. FAR: ms there and back.
-let budget = 0, last = performance.now(), came = 0, turn = 0; const flows = new Set(), ways = new Map(); let number = 0, turned = [];
+let budget = 0, last = performance.now(), came = 0, turn = 0; const flows = new Set(), ways = new Map(); let number = 0, turned = [], gone = false;
 const [PAUSE, EVERY] = option("hiccup", "0,5000").split(",").map(Number); let visitBegan = 0;
 const DEEP = on("deep"), FAR = Number(option("far", 0)), STANDIN = on("stand-in"); // stand-in: the second server is one on this machine too, one file after the other on each connection, as the real one
 setInterval(() => {
@@ -29,6 +29,7 @@ const gate = http.createServer((q, a) => { a.statusCode = 403; a.end(); });
 gate.on("connect", (request, socket, head) => {
   const [name, to] = request.url.split(":"); socket.on("error", () => {});
   if (name === "127.0.0.1" && Number(to) === port) { const near = net.connect(port, "127.0.0.1", () => { socket.write("HTTP/1.1 200 Connection Established\r\n\r\n"); near.write(head); socket.pipe(near); near.pipe(socket); }); near.on("error", () => socket.destroy()); socket.on("close", () => near.destroy()); return; }
+  if (gone && name === second) return; // nobody there
   if (name !== second) { turned.push(name); return socket.end("HTTP/1.1 403 Forbidden\r\n\r\n"); }
   const entry = { number: number += 1, port: to, opened: Date.now(), bytes: 0 }; ways.set(entry.number, entry);
   const far = net.connect({ port: STANDIN ? port + 1 : Number(to) || 443, host: STANDIN ? "127.0.0.1" : name, ...(DEEP ? {} : { readableHighWaterMark: 16384 }) }, () => setTimeout(() => {
@@ -46,13 +47,13 @@ for (let round = 1; round <= rounds; round += 1) for (const dist of round % 2 ? 
   const site = await serve({ dist, main: port, backup: port + 1, latency: Number(option("latency", 60)), h2: true, inTurn: !on("even"), slowStart: true, realBackup: true, cut: (path) => (/\.(mp4|webm)$/.test(path) ? (/light/.test(path) ? 1000 : 3000) * Number(/cut(\d+)$/.exec(basename(dist))?.[1] ?? option("cut", 0)) : 0) }); site.limit(Number(option("main", 25)), STANDIN ? 20000 : 0);
   const profile = mkdtempSync(join(tmpdir(), "real-lab-"));
   for (let visit = 1; visit <= (on("again") ? 2 : 1); visit += 1) {
-    ways.clear(); turned = []; came = 0;
+    ways.clear(); turned = []; came = 0; gone = visit > 1 && on("gone");
     const options = { headless: true, ignoreHTTPSErrors: true, viewport: { width: 1536, height: 791 }, proxy: { server: `http://127.0.0.1:${port + 2}` } };
     const context = await pw[engine].launchPersistentContext(profile, engine === "chromium" ? { ...options, channel: "chromium", args: [TRUST, "--disable-quic", ...(process.env.ARGS ?? "").split(" ").filter(Boolean), ...(on("gpu") ? ["--enable-gpu", "--ignore-gpu-blocklist", "--force_low_power_gpu"] : ["--disable-gpu"])] } : { ...options, headless: !process.env.DISPLAY, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: "1" }, firefoxUserPrefs: { "network.http.http3.enable": false, "network.http.http3.enabled": false, "webgl.force-enabled": true } });
     const page = context.pages()[0] ?? await context.newPage(), wrong = [], asked = new Map(), clock = new Date().toTimeString().slice(0, 8), began = Date.now();
     page.on("pageerror", (e) => wrong.push(e.message.slice(0, 160)));
     if (engine === "chromium") {
-      const cdp = await context.newCDPSession(page); await cdp.send("Network.enable");
+      const cdp = await context.newCDPSession(page); await cdp.send("Network.enable"); if (visit > 1 && on("cleared")) await cdp.send("Network.clearBrowserCache");
       cdp.on("Network.requestWillBeSent", ({ requestId, request, type }) => { if (request.url.startsWith("http")) asked.set(requestId, { url: request.url, type, at: Date.now(), range: request.headers.Range ?? request.headers.range ?? "", kb: 0 }); });
       cdp.on("Network.responseReceived", ({ requestId, response }) => { const e = asked.get(requestId); if (e) { e.first = Date.now(); e.status = response.status; e.over = response.protocol; e.kept = response.fromDiskCache; } });
       cdp.on("Network.dataReceived", ({ requestId, dataLength }) => { const e = asked.get(requestId); if (e) { e.kb += dataLength / 1000; e.last = Date.now(); } });
