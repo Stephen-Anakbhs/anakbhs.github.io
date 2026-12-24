@@ -15,13 +15,21 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 12
       matrix:
         include:
-          - { name: k560-5700-cover1, engine: chromium, rate: 5700, way: straight, rounds: 5, builds: "live47 try18 t22", far: 150, more: "--stand-in --click --tour --main-first --main=560 --latency=300 --seconds=12 --cover=1500" }
-          - { name: k560-5700-cover5, engine: chromium, rate: 5700, way: straight, rounds: 5, builds: "live47 try18 t22", far: 150, more: "--stand-in --click --tour --main-first --main=560 --latency=300 --seconds=12 --cover=5000" }
-          - { name: k1000-cover1, engine: chromium, rate: 1000, way: straight, rounds: 5, builds: "live47 try18 t22", far: 100, more: "--stand-in --click --tour --main-first --main=1000 --latency=200 --seconds=12 --cover=1500" }
-          - { name: k5000-cover1, engine: chromium, rate: 5000, way: straight, rounds: 6, builds: "live47 try18 t22", far: 50, more: "--stand-in --click --tour --main-first --main=5000 --latency=100 --seconds=6 --cover=1500" }
+          - { name: k560-5700-300-cover5, engine: chromium, rate: 5700, way: straight, rounds: 6, builds: "try18 t23", far: 150, more: "--stand-in --click --tour --main-first --main=560 --latency=300 --seconds=12 --cover=5000" }
+          - { name: k560-5700-300-cover3, engine: chromium, rate: 5700, way: straight, rounds: 6, builds: "try18 t23", far: 150, more: "--stand-in --click --tour --main-first --main=560 --latency=300 --seconds=12 --cover=3000" }
+          - { name: k560-5700-300-cover1, engine: chromium, rate: 5700, way: straight, rounds: 6, builds: "try18 t23", far: 150, more: "--stand-in --click --tour --main-first --main=560 --latency=300 --seconds=12 --cover=1500" }
+          - { name: k560-5700-100-cover5, engine: chromium, rate: 5700, way: straight, rounds: 6, builds: "try18 t23", far: 50, more: "--stand-in --click --tour --main-first --main=560 --latency=100 --seconds=12 --cover=5000" }
+          - { name: k1000-5700-200-cover5, engine: chromium, rate: 5700, way: straight, rounds: 6, builds: "try18 t23", far: 100, more: "--stand-in --click --tour --main-first --main=1000 --latency=200 --seconds=10 --cover=5000" }
+          - { name: k300-3000-200-cover5, engine: chromium, rate: 3000, way: straight, rounds: 5, builds: "try18 t23", far: 100, more: "--stand-in --click --tour --main-first --main=300 --latency=200 --seconds=14 --cover=5000" }
+          - { name: k650-650-100-cover5, engine: chromium, rate: 650, way: straight, rounds: 6, builds: "try18 t23", far: 50, more: "--stand-in --click --tour --main-first --main=650 --latency=100 --seconds=12 --cover=5000" }
+          - { name: k650-250-200-cover5, engine: chromium, rate: 250, way: straight, rounds: 5, builds: "try18 t23", far: 100, more: "--stand-in --click --tour --main-first --main=650 --latency=200 --seconds=14 --cover=5000" }
+          - { name: k2000-2000-200-cover3, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "try18 t23", far: 100, more: "--stand-in --click --tour --main-first --main=2000 --latency=200 --seconds=8 --cover=3000" }
+          - { name: k12000-12000-40-cover1, engine: chromium, rate: 12000, way: straight, rounds: 6, builds: "try18 t23", far: 20, more: "--stand-in --click --tour --main-first --main=12000 --latency=40 --seconds=6 --cover=1500" }
+          - { name: kf560-5700-300-cover5, engine: firefox, rate: 5700, way: straight, rounds: 5, builds: "try18 t23", far: 150, more: "--stand-in --click --tour --main-first --main=560 --latency=300 --seconds=14 --cover=5000" }
+          - { name: kf1000-1000-200-cover5, engine: firefox, rate: 1000, way: straight, rounds: 5, builds: "try18 t23", far: 100, more: "--stand-in --click --tour --main-first --main=1000 --latency=200 --seconds=14 --cover=5000" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,31 +51,19 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 16
+      max-parallel: 4
       matrix:
         include:
-          - { name: n-c-12000-12000-40, engine: chromium, more: "--main=12000 --second=12000 --latency=40 --seconds=8 --rounds=8 --slow-start --fresh" }
-          - { name: n-c-12000-12000-200, engine: chromium, more: "--main=12000 --second=12000 --latency=200 --seconds=9 --rounds=7 --slow-start --fresh" }
-          - { name: n-c-5000-5000-60, engine: chromium, more: "--main=5000 --second=5000 --latency=60 --seconds=8 --rounds=8 --slow-start --fresh" }
-          - { name: n-c-5000-5000-300, engine: chromium, more: "--main=5000 --second=5000 --latency=300 --seconds=11 --rounds=6 --slow-start --fresh" }
-          - { name: n-c-2000-2000-200, engine: chromium, more: "--main=2000 --second=2000 --latency=200 --seconds=12 --rounds=6 --slow-start --fresh" }
-          - { name: n-c-1500-5700-300, engine: chromium, more: "--main=1500 --second=5700 --latency=300 --seconds=12 --rounds=6 --slow-start --fresh" }
-          - { name: n-c-1000-1000-150, engine: chromium, more: "--main=1000 --second=1000 --latency=150 --seconds=14 --rounds=6 --slow-start --fresh" }
           - { name: n-c-560-5700-300, engine: chromium, more: "--main=560 --second=5700 --latency=300 --seconds=12 --rounds=7 --slow-start --fresh" }
-          - { name: n-c-560-5700-100, engine: chromium, more: "--main=560 --second=5700 --latency=100 --seconds=12 --rounds=6 --slow-start --fresh" }
-          - { name: n-c-300-3000-200, engine: chromium, more: "--main=300 --second=3000 --latency=200 --seconds=16 --rounds=5 --slow-start --fresh" }
-          - { name: n-c-160-160-100, engine: chromium, more: "--main=160 --second=160 --latency=100 --seconds=36 --rounds=3 --slow-start --fresh" }
-          - { name: n-c-25-5700-300, engine: chromium, more: "--main=25 --second=5700 --latency=300 --seconds=14 --rounds=6 --slow-start --fresh" }
-          - { name: n-c-25-2000-200, engine: chromium, more: "--main=25 --second=2000 --latency=200 --seconds=16 --rounds=5 --slow-start --fresh" }
-          - { name: n-f-12000-12000-40, engine: firefox, more: "--main=12000 --second=12000 --latency=40 --seconds=8 --rounds=6 --slow-start --fresh --even" }
-          - { name: n-f-5000-5000-300, engine: firefox, more: "--main=5000 --second=5000 --latency=300 --seconds=12 --rounds=6 --slow-start --fresh --even" }
-          - { name: n-f-560-5700-300, engine: firefox, more: "--main=560 --second=5700 --latency=300 --seconds=14 --rounds=6 --slow-start --fresh --even" }
+          - { name: n-c-12000-12000-40, engine: chromium, more: "--main=12000 --second=12000 --latency=40 --seconds=8 --rounds=8 --slow-start --fresh" }
+          - { name: n-c-1000-1000-150, engine: chromium, more: "--main=1000 --second=1000 --latency=150 --seconds=14 --rounds=6 --slow-start --fresh" }
+          - { name: n-c-5000-5000-60, engine: chromium, more: "--main=5000 --second=5000 --latency=60 --seconds=8 --rounds=8 --slow-start --fresh" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/cover.sh "${{ matrix.engine }}" live47 try18 t22
+      - run: bash probe/cover.sh "${{ matrix.engine }}" try18 t23
         timeout-minutes: 27
         env:
           MORE: ${{ matrix.more }}
