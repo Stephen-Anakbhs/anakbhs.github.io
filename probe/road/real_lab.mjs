@@ -41,7 +41,7 @@ const short = (u) => { const { host, pathname } = new URL(u); return `${host.sta
 const sums = new Map();
 for (let round = 1; round <= rounds; round += 1) for (const dist of round % 2 ? dists : [...dists].reverse()) {
   const name = `${basename(dist)}-${engine}-${rate}-${way}-${round}`, said = [], say = (...x) => said.push(x.join(" "));
-  const site = await serve({ dist, main: port, backup: port + 1, latency: 60, h2: true, inTurn: true, slowStart: true, realBackup: true }); site.limit(Number(option("main", 25)), STANDIN ? 20000 : 0);
+  const site = await serve({ dist, main: port, backup: port + 1, latency: 60, h2: true, inTurn: !on("even"), slowStart: true, realBackup: true }); site.limit(Number(option("main", 25)), STANDIN ? 20000 : 0);
   const profile = mkdtempSync(join(tmpdir(), "real-lab-"));
   for (let visit = 1; visit <= (on("again") ? 2 : 1); visit += 1) {
     ways.clear(); turned = []; came = 0;

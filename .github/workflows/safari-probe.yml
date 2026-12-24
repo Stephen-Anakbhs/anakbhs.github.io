@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  # When the animated figures of the papers are asked for: the version that is live and one that waits until the page has come to rest, by turns;
-  # and why the project films begin with their light version on a line of 4 MB a second. The second server is a stand-in on the same machine.
+  # Firefox behind a proxy with deep buffers: the version that is live and one that looks at the line first, by turns. The second server is a
+  # stand-in on the same machine that sends its files side by side, as the real one does to Firefox.
   road:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -19,16 +19,14 @@ jobs:
       max-parallel: 12
       matrix:
         include:
-          - { name: s1000-papers, engine: chromium, rate: 1000, way: papers, rounds: 6, builds: "live47 p8", far: 150, more: "--stand-in --seconds=15" }
-          - { name: s650-papers, engine: chromium, rate: 650, way: papers, rounds: 5, builds: "live47 p8", far: 150, more: "--stand-in --seconds=15" }
-          - { name: s2000-papers, engine: chromium, rate: 2000, way: papers, rounds: 5, builds: "live47 p8", far: 150, more: "--stand-in --seconds=12" }
-          - { name: s4000-stay, engine: chromium, rate: 4000, way: papers, rounds: 5, builds: "live47 p8", far: 150, more: "--stand-in --seconds=12 --stay=9000" }
-          - { name: s4000-papers, engine: chromium, rate: 4000, way: papers, rounds: 5, builds: "live47 p8", far: 150, more: "--stand-in --seconds=12" }
-          - { name: s12000-stay, engine: chromium, rate: 12000, way: papers, rounds: 5, builds: "live47 p8", far: 60, more: "--stand-in --seconds=10 --stay=7000" }
-          - { name: d4000-straight, engine: chromium, rate: 4000, way: straight, rounds: 7, builds: "dbg", far: 150, more: "--stand-in --seconds=10" }
-          - { name: d4000-cover6, engine: chromium, rate: 4000, way: straight, rounds: 6, builds: "dbg", far: 150, more: "--stand-in --seconds=10 --cover=6000" }
-          - { name: d2000-cover6, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "dbg", far: 150, more: "--stand-in --seconds=12 --cover=6000" }
-          - { name: d1000-papers, engine: chromium, rate: 1000, way: papers, rounds: 6, builds: "dbg", far: 150, more: "--stand-in --seconds=15" }
+          - { name: f1000-papers, engine: firefox, rate: 1000, way: papers, rounds: 4, builds: "live47 p78", far: 150, more: "--stand-in --even --seconds=25" }
+          - { name: f1000-turn, engine: firefox, rate: 1000, way: papers, rounds: 4, builds: "live47 p78", far: 150, more: "--stand-in --seconds=25" }
+          - { name: f650-papers, engine: firefox, rate: 650, way: papers, rounds: 4, builds: "live47 p78", far: 150, more: "--stand-in --even --seconds=25" }
+          - { name: f1000-straight, engine: firefox, rate: 1000, way: straight, rounds: 4, builds: "live47 p78", far: 150, more: "--stand-in --even --seconds=25" }
+          - { name: f2000-papers, engine: firefox, rate: 2000, way: papers, rounds: 4, builds: "live47 p78", far: 150, more: "--stand-in --even --seconds=20" }
+          - { name: f4000-straight, engine: firefox, rate: 4000, way: straight, rounds: 4, builds: "live47 p78", far: 150, more: "--stand-in --even --seconds=15" }
+          - { name: f12000-straight, engine: firefox, rate: 12000, way: straight, rounds: 5, builds: "live47 p78", far: 60, more: "--stand-in --even --seconds=12" }
+          - { name: f12000-stay, engine: firefox, rate: 12000, way: papers, rounds: 4, builds: "live47 p78", far: 60, more: "--stand-in --even --seconds=12 --stay=6000" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
