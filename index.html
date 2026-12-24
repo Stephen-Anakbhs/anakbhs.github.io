@@ -19,7 +19,7 @@
         const urls = ["https://stats.renjun.one/v", "https://renjun-stats.pages.dev/v"];
         const send = (body) => new Promise((done, fail) => {
           let open = 2, second = false;
-          const go = (url) => fetch(url, { method: "POST", body, keepalive: true, credentials: "omit", referrerPolicy: "strict-origin" })
+          const go = (url) => fetch(url, { method: "POST", body, keepalive: true, priority: "low", credentials: "omit", referrerPolicy: "strict-origin" })
             .then((r) => { if (!r.ok) throw 0; clearTimeout(timer); done(url); }).catch(() => { open--; other(); if (!open) fail(); });
           const other = () => { if (!second) { second = true; clearTimeout(timer); go(urls[1]); } };
           const timer = setTimeout(other, 4000);
@@ -40,6 +40,19 @@
             touch: navigator.maxTouchPoints, cores: navigator.hardwareConcurrency }) }));
         first.sent.catch(() => {});
       } catch { /* the page comes first */ } })();
+    </script>
+    <script>
+      // The first look at the cover's film (lib/film.ts takes it from here) goes out before everything else. The rest of this page alone takes the way to
+      // the server and back twice, and what is asked for after the program also comes after it. What is fetched beside it is of low priority: on a line with a
+      // long way Chromium keeps a player's request back as long as three others of a higher one are under way.
+      (() => { try {
+        const { userAgent, connection: line } = navigator, stop = new AbortController(), address = "%COVER_LIGHT%", bytes = 207872;
+        if (document.hidden || document.documentElement.dataset.view !== "cover" || !/Chrom(e|ium)\/|Firefox\//.test(userAgent) || /MicroMessenger/i.test(userAgent) || line?.saveData || line?.downlink > 9 || line?.downlink < 1.4
+          || matchMedia("(prefers-reduced-motion: reduce)").matches || localStorage.getItem("rg-cover") || localStorage.getItem("rg-second-first")) return;
+        const answer = fetch(address, { headers: { Range: `bytes=0-${bytes - 1}` }, signal: stop.signal });
+        answer.catch(() => {});
+        window.rgLook = { address, bytes, answer, stop };
+      } catch { /* the film's own script asks for it */ } })();
     </script>
     <script data-app data-path="%PROGRAM%" data-bytes="%PROGRAM_BYTES%" data-packed="%PROGRAM_PACKED%" data-rest="%REST%" data-length="%REST_LENGTH%">
       // Brings the program (src/main.tsx), from whichever server has it here sooner. To some visitors one of them is a
@@ -100,7 +113,7 @@
           try {
             // After a miss: not what the browser has kept, and on another connection (it keeps those with and without cookies
             // apart, and one can be dead without anyone knowing).
-            const answer = await fetch((run.aside ? `%MEDIA_BACKUP%${port}/a` : servers[server]) + path, { signal: run.stop.signal, ...(misses ? { cache: "reload", credentials: server ? "include" : "omit" } : { cache: "force-cache" }) });
+            const answer = await fetch((run.aside ? `%MEDIA_BACKUP%${port}/a` : servers[server]) + path, { signal: run.stop.signal, priority: window.rgLook ? "low" : "auto", ...(misses ? { cache: "reload", credentials: server ? "include" : "omit" } : { cache: "force-cache" }) });
             if (!answer.ok && !server) compare(); // gone. That the second server has none may be a matter of minutes.
             if (!answer.ok || !/script/.test(answer.headers.get("content-type"))) throw 0; // or a web page of whoever sits on the line
             const reader = answer.body.getReader();

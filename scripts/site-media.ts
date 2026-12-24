@@ -136,6 +136,7 @@ export function siteMedia(): Plugin[] {
           .replace("%PLAIN_PAGE%", plainPage)
           .replaceAll("%MEDIA_BACKUP%", () => BACKUP).replaceAll("%FONT_VERSION%", () => stamp("/fonts/inter-latin.woff2")[0])
           .replaceAll("%COVER_STAND_IN%", () => listed()[POSTER]?.mini ?? "").replaceAll("%COVER_POSTER_VERSION%", () => stamp(POSTER)[0])
+          .replaceAll("%COVER_LIGHT%", () => `/media/hero-background-light.mp4?v=${stamp("/media/hero-background-light.mp4")[0]}`)
           .replaceAll("%COVER_TITLE%", () => title).replaceAll("%COVER_PREFIX%", () => prefix).replaceAll("%COVER_WORD%", () => word);
         const cover = /<script data-cover>(.*?)<\/script>/;
         if (inPlace) return whole.replace(cover, () => `<script type="module" src="${COVER}"></script>`);

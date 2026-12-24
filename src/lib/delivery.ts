@@ -24,8 +24,8 @@ import { report } from "./trouble";
 
 /** `version` is the beginning of its SHA-256, `bytes` the size of the whole file ("" and 0: not known). `spoiled`: so many
  * copies of it have turned out to be no good; the next one is asked of the other server. `yields`: whether something else is
- * short of the line just now; the file stops arriving then, and goes on from there when that is over. */
-export type Wanted = { path: string; version: string; bytes: number; spoiled?: number; yields?: () => boolean };
+ * short of the line just now; the file stops arriving then, and goes on from there when that is over. `low`: it is not to keep anything else back. */
+export type Wanted = { path: string; version: string; bytes: number; spoiled?: number; yields?: () => boolean; low?: boolean };
 export type Delivered = { blob: Blob; /** The file this page was built with, to the byte. */ exact: boolean };
 /** This site, or the second one. */
 export type Server = 0 | 1;
@@ -425,7 +425,7 @@ function round(file: Wanted, holding: () => Held, tries: number, rest: Rest, wai
         if (file.bytes - got > LARGE) note(which, answered);
       };
       const again = tries + (turn >> 1);
-      take(server.address(file, way), file, held, { signal: controller.signal, cache: again || file.spoiled || held.size ? "reload" : "default", credentials: which ? (way ? "include" : "omit") : (again % 2 > 0) !== apart ? "omit" : "same-origin" }, heard, rest, piece).then(async (got) => {
+      take(server.address(file, way), file, held, { signal: controller.signal, priority: file.low ? "low" : "auto", cache: again || file.spoiled || held.size ? "reload" : "default", credentials: which ? (way ? "include" : "omit") : (again % 2 > 0) !== apart ? "omit" : "same-origin" }, heard, rest, piece).then(async (got) => {
         if (!await genuine(file, got)) {
           // Cut short without a word: it is gone on with. Of full length, but put together with what was held: neither half is
           // worth keeping.

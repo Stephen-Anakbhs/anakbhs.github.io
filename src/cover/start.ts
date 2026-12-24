@@ -73,7 +73,7 @@ export function startCover() {
     // By hand: while the browser waits for a picture of its own, its tab goes on turning, for minutes should the server
     // hang. Until it is here its stand-in shows (the element's background), never the browser's broken-picture mark.
     photo.addEventListener("error", () => photo.removeAttribute("src"));
-    void deliver({ path: photo.dataset.file!, version: photo.dataset.version!, bytes: 0 }).then(({ blob }) => { photo.src = URL.createObjectURL(blob); });
+    void deliver({ path: photo.dataset.file!, version: photo.dataset.version!, bytes: 0, low: "rgLook" in window }).then(({ blob }) => { photo.src = URL.createObjectURL(blob); });
   }
 
   function createPlayer(refuse: (reason: string) => void) {
@@ -275,6 +275,14 @@ export function startCover() {
     }
   }
   const open = () => { if (getView() === "cover") prepare(); };
+  // The tab's picture is asked for when the film is there: on a line with a long way Chromium keeps a player's request back for as long as one of a higher
+  // priority is under way, and that is one. (Without any address the browser asks for /favicon.ico.)
+  if ("rgLook" in window) {
+    const icons = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]'), (icon) => [icon, icon.href] as const);
+    icons.forEach(([icon]) => { icon.href = "data:,"; });
+    const back = () => { window.clearTimeout(late); off(); icons.forEach(([icon, address]) => { icon.href = address; }); };
+    const late = window.setTimeout(back, 5000), off = cover.onChange(() => { if (cover.showing || cover.fallback) back(); });
+  }
 
   onViewChange(open);
   still.addEventListener("change", () => {

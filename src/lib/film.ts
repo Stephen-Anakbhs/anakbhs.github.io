@@ -53,6 +53,8 @@ const TURNS = 0.7; // seconds from the visitor's setting out to the page's havin
 const A_LOT = 1_500_000; // bytes that no line brings in one rush, unless it is a quick one
 const AT_FIRST = 1_200_000; // bytes of a whole row that are asked for before anything has come, if the line has not shown its pace just now
 
+const FAR = 120; // ms to the server and back
+
 const agent = navigator.userAgent;
 /** Safari, and every other browser on an iPhone or iPad. */
 const apple = /AppleWebKit/.test(agent) && !/Chrom(e|ium)\/|Android/.test(agent);
@@ -76,6 +78,9 @@ const orphans = /Firefox\//.test(agent);
 const byShare = /Chrom(e|ium)\//.test(agent);
 /** And should the source be taken from a film and given back, it goes on from where it was; the others begin at the first byte. */
 const keepsWhatCame = byShare;
+
+/** Whether it is a long way to the server, as far as the page itself has shown that (one that the browser has kept shows nothing). */
+const far = (() => { const [page] = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[]; return page ? page.responseStart - page.requestStart > FAR : false; })();
 
 export const canPlay = () => Boolean(document.createElement("video").canPlayType('video/mp4; codecs="avc1.640028"'));
 
@@ -127,7 +132,8 @@ type Need = {
 };
 /** Whether this visit has found its line too slow for a film as it is, and who may need the line. Kept on the window: the
  * cover's script and the program each have a copy of this file. */
-const visit = window as Window & { rgSlowLine?: boolean; /** The server whose line has shown to do for the films as they are (looksFirst). */ rgGood?: Server; rgLine?: Set<Need> };
+const visit = window as Window & { rgSlowLine?: boolean; /** The server whose line has shown to do for the films as they are (looksFirst). */ rgGood?: Server; rgLine?: Set<Need>;
+  /** The first piece of the cover's film, asked for by the page itself (index.html). */ rgLook?: { address: string; bytes: number; answer: Promise<Response>; stop: AbortController } };
 const line = (visit.rgLine ??= new Set());
 /** A film left behind stops arriving while `needy` says that something else is short of the line. */
 export const makeWay = (needy: () => boolean) => { line.add({ away: () => Infinity, needy }); };
@@ -223,6 +229,8 @@ type Opening = {
   versions: Film[]; film: Film;
   /** Whether the visitor is there, or nearly. */
   near: boolean;
+  /** Whether its stones would keep it waiting for longer than they are worth. */
+  bare: boolean;
   /** The bytes of it that are here, those that are on their way, and those that it takes to set off. */
   here: number; coming: number; until: number;
   /** Fetches on, up to there, but no more than `most` bytes at a time: before what the players have asked for, or behind that. And lays the
@@ -362,7 +370,7 @@ function rowFrom(server: Server) {
     const late = all.filter((one) => one.here < (one.here ? 0.9 : 1) * one.until), tired = !drains && now - (flowing || since) > PATIENCE && now - grewAt < LOST;
     paced = judged || (alone ? USUAL : flowing && over(1000));
     // How much its player may ask for at a time: a film by itself, the cover's above all, is soon left again.
-    const gap = paced && (!rising || (alone && all[0].here > FIRST)) && !atOnce && (alone ? paced <= QUICK : paced < GOOD) ? Math.max(500_000, (alone ? 0.7 : 1.5) * paced) : 0;
+    const gap = paced && !(alone && all[0].bare) && (!rising || (alone && all[0].here > FIRST)) && !atOnce && (alone ? paced <= QUICK : paced < GOOD) ? Math.max(500_000, (alone ? 0.7 : 1.5) * paced) : 0;
     // The beginning of this one is here, while others are still coming.
     if (settled && gap) all.forEach((one) => { if (!one.coming && !late.includes(one)) one.lay(gap); });
     if ((late.length || all.some(({ coming }) => coming)) && !tired) { // what has been asked for comes before anything else, wanted or not
@@ -685,10 +693,13 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
       line.forEach((one) => { if (one !== me && one.away() < away() + NEARER) one.join?.(); });
     } else {
       sure = again !== undefined;
+      unasked();
       ask();
     }
     look();
   };
+  /** What the page has asked for by itself is no good: another version, or another server. */
+  const unasked = () => { if (!ahead) { visit.rgLook?.stop.abort(); visit.rgLook = undefined; } };
   const cut = () => {
     if (stop) calledOff(which, way, due - opened, rows[which].pace());
     stop?.abort();
@@ -702,17 +713,20 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     versions: [itself, lightest],
     get film() { return film.path === itself.path ? itself : film.path === lightest.path ? lightest : film; },
     get near() { return comes(); },
+    bare: far && !ahead,
     get here() { return opened; },
     get coming() { return stop ? Math.max(1, due - opened) : 0; },
     until: 0,
     on(before, most, gap) {
       if (stop || opened >= mine.until || leaving?.()) return;
-      const own = stop = new AbortController();
+      const early = !opened && visit.rgLook?.address === address ? visit.rgLook : undefined;
+      if (early) visit.rgLook = undefined; else unasked();
+      const own = stop = early?.stop ?? new AbortController();
       // A little more than it takes: the pace of the line is never quite the same.
-      due = Math.min(film.bytes, Math.ceil(Math.min(Math.max(mine.until * 1.06, opened + 100_000), opened + most) / BLOCK) * BLOCK);
-      void fetch(address, {
+      due = early?.bytes ?? Math.min(film.bytes, Math.ceil(Math.min(Math.max(mine.until * 1.06, opened + 100_000), opened + most) / BLOCK) * BLOCK);
+      void (early?.answer ?? fetch(address, {
         headers: { Range: `bytes=${opened}-${due - 1}` }, credentials: which && way ? "include" : "same-origin", priority: before ? "auto" : "low", signal: own.signal,
-      }).then(async ({ status, body }) => {
+      })).then(async ({ status, body }) => {
         const reader = status === 206 ? body?.getReader() : undefined;
         if (!reader) { misses = 2; throw new Error(`${address}: ${status}`); }
         for (let part = await reader.read(); !part.done; part = await reader.read()) {
