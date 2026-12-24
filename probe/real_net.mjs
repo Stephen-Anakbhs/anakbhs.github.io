@@ -1,7 +1,7 @@
 // The whole site with its real second server over the line this machine has been given (real_net.sh narrows it); this site itself is
 // slower still, so everything comes from there. When does each project film move after the visitor has come to Projects, how
 // often does it stop, and which server is it taken from?
-//   node probe/real_net.mjs <dist> <straight|down|back|quick|papers> <name for the line> [--main 25] [--engine chromium] [--port 4600] [--times 2] [--stay 24]
+//   node probe/real_net.mjs <dist> <straight|direct|down|back|quick|papers> <name for the line> [--main 25] [--engine chromium] [--port 4600] [--times 2] [--stay 24]
 // CABLE=<seconds>: so long after Projects has been opened, the system drops whatever travels on the connections that are open to the
 // second server by then, in both directions; new ones work.
 import { execSync } from "node:child_process";
@@ -16,7 +16,7 @@ const main = Number(option("main", 25)), engine = option("engine", "chromium"), 
 const [folder, way = "down", label = ""] = argv, dist = resolve(folder);
 const net = await serve({ dist, main: port, backup: port + 1, latency: 40, realBackup: true });
 net.limit(main, main);
-const browser = await playwright[engine].launch(engine === "chromium" ? { args: ["--disable-gpu", ...(process.env.H3 ? [process.env.H3 === "no" ? "--disable-quic" : `--origin-to-force-quic-on=${process.env.H3}`] : []), "--host-resolver-rules=MAP stats.renjun.one 127.0.0.1:9, MAP renjun-stats.pages.dev 127.0.0.1:9"] } : { headless: !process.env.DISPLAY, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: "1" }, firefoxUserPrefs: { "network.dns.localDomains": "stats.renjun.one,renjun-stats.pages.dev", "webgl.force-enabled": true, "webgl.disabled": false } });
+const browser = await playwright[engine].launch(engine === "chromium" ? { args: ["--disable-gpu", ...(process.env.H3 ? [process.env.H3 === "no" ? "--disable-quic" : `--origin-to-force-quic-on=${process.env.H3}`] : []), "--host-resolver-rules=MAP stats.renjun.one 127.0.0.1:9, MAP renjun-stats.pages.dev 127.0.0.1:9"] } : { headless: !process.env.DISPLAY, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: "1" }, firefoxUserPrefs: { "network.dns.localDomains": "stats.renjun.one,renjun-stats.pages.dev", "webgl.force-enabled": true, "webgl.disabled": false, ...(process.env.FOX2 ? { "network.http.http3.enable": false, "network.http.http3.enabled": false } : {}) } });
 // AGAIN=1: the same visitor comes a second time, with what the browser has kept. How much comes over the line then?
 const came = () => { try { return Number(readFileSync("/sys/class/net/inside/statistics/rx_bytes", "utf8")); } catch { return NaN; } };
 const cable = process.env.CABLE ? Number(process.env.CABLE) * 1000 : -1;
@@ -26,7 +26,7 @@ const cable = process.env.CABLE ? Number(process.env.CABLE) * 1000 : -1;
 const outside = (rules) => execSync(rules.map((rule) => `sudo nsenter -t 1 -n iptables ${rule}`).join(" && "));
 const cut = () => {
   const rows = (what) => execSync(`ss -Hn${what} || true`).toString().split("\n").filter(Boolean).map((row) => row.trim().split(/\s+/)), portOf = (address) => address.split(":").at(-1);
-  const list = rows("ta").filter((row) => /:(443|8443)$/.test(row[4] ?? "")).map((row) => ["tcp", portOf(row[3])]);
+  const list = rows("ta").filter((row) => /:(443|8443|2053|2083|2087|2096)$/.test(row[4] ?? "")).map((row) => ["tcp", portOf(row[3])]);
   for (const row of rows("ua")) if (!/:(53|5353)$/.test(row[3]) && !/:(53|5353)$/.test(row[4] ?? "")) list.push(["udp", portOf(row[3])]);
   if (list.length) outside(list.flatMap(([kind, port]) => [`-A DEAD -s 10.77.0.2 -p ${kind} --sport ${port} -j DROP`, `-A DEAD -d 10.77.0.2 -p ${kind} --dport ${port} -j DROP`]));
   return list.map((one) => one.join(" ")).join(", ");
@@ -50,7 +50,7 @@ for (let i = 0; i < times; i++) {
         if (video.currentTime !== film.at && film.at !== undefined && !video.seeking) { if (run && now - run[1] < 300 + gap) { run[1] = now; run[3] = video.currentTime; } else film.runs.push([now, now, video.currentTime, video.currentTime]); }
         film.at = video.currentTime;
       }
-      const state = `better ${window.rgServer ?? "-"}/${window.rgBetter ?? "-"}${window.rgAside ? " ASIDE" : ""}` + videos.map((video) => (nameOf(video) ? ` ${nameOf(video)}${/-light/.test(video.currentSrc || video.src) ? "~" : ""}@${serverOf(video)}` : " –")).join("");
+      const state = `better ${window.rgServer ?? "-"}/${window.rgBetter ?? "-"}${window.rgAside ? " ASIDE" : ""}${window.rgAsides?.some(Boolean) ? ` ASIDE:${window.rgAsides.map((on, road) => (on ? road : "")).join("")}` : ""}` + videos.map((video) => (nameOf(video) ? ` ${nameOf(video)}${/-light/.test(video.currentSrc || video.src) ? "~" : ""}@${serverOf(video)}${new URL(video.currentSrc || video.src).port && serverOf(video) ? `:${new URL(video.currentSrc || video.src).port}` : ""}` : " –")).join("");
       if (state !== before) { before = state; told.push([now, state]); }
       requestAnimationFrame(look);
     };
@@ -58,14 +58,14 @@ for (let i = 0; i < times; i++) {
   });
   const goTo = (name) => page.evaluate((name) => { const link = [...document.querySelectorAll("nav a, .nav-links a, .mobile-menu a")].find((a) => a.textContent.trim() === name); link.click(); return performance.now(); }, name);
   const opened = Date.now();
-  await page.goto(`http://127.0.0.1:${port}/?scene=stone`, { waitUntil: "commit", timeout: 60_000 });
+  await page.goto(`http://127.0.0.1:${port}/?scene=stone${way === "direct" ? "#projects" : ""}`, { waitUntil: "commit", timeout: 60_000 });
   await page.waitForFunction(() => window.rgApp && document.getElementById("root")?.firstChild, null, { timeout: 120_000 });
   const app = Date.now() - opened;
-  await wait(way === "quick" ? 500 : 1500);
+  if (way !== "direct") await wait(way === "quick" ? 500 : 1500);
   if (way === "papers") { await goTo("Publications"); await wait(2500); }
   if (way === "down") { await goTo("About"); await wait(1500); await goTo("Publications"); await wait(3000); }
   if (way === "back") { await goTo("Projects"); await wait(2500); await goTo("Publications"); await wait(3000); }
-  const from = await goTo("Projects");
+  const from = way === "direct" ? 0 : await goTo("Projects");
   let dead = "";
   if (cable >= 0) setTimeout(() => { try { dead = cut(); } catch (error) { dead = `could not cut: ${error.message}`; } }, cable);
   await wait(stay);
@@ -75,7 +75,7 @@ for (let i = 0; i < times; i++) {
     const runs = films[name]?.runs ?? [], after = runs.filter(([begin, end]) => end > from && end - begin > 100), stops = after.slice(1).map((r, k) => Math.round(r[0] - after[k][1]));
     return { name, gone: after.length && end - after.at(-1)[1] > 1000 ? end - after.at(-1)[1] : 0, first: after.length ? Math.max(after[0][0], from) - from : Infinity, stops: stops.length, still: stops.reduce((a, b) => a + b, 0) };
   });
-  console.log(`     by ${await page.evaluate(() => [...new Set(performance.getEntriesByType("resource").filter((e) => /film-card/.test(e.name)).map((e) => `${/-light/.test(e.name) ? "~" : ""}${/(bus|wheel|hand)-film/.exec(e.name)[1]} ${new URL(e.name).hostname.split(".")[0]} ${e.nextHopProtocol || "?"}`))].join(", "))}`);
+  console.log(`     by ${await page.evaluate(() => [...new Set(performance.getEntriesByType("resource").filter((e) => /film-card/.test(e.name)).map((e) => `${/-light/.test(e.name) ? "~" : ""}${/(bus|wheel|hand)-film/.exec(e.name)[1]} ${new URL(e.name).hostname.split(".")[0]}${new URL(e.name).port ? `:${new URL(e.name).port}` : ""} ${e.nextHopProtocol || "?"}`))].join(", "))}`);
   if (process.env.AGAIN) console.log(`     visit ${turn}: ${Math.round((came() - before) / 1000)} KB came over the line; the films by ${await page.evaluate(() => [...new Set(performance.getEntriesByType("resource").filter((e) => /film-card/.test(e.name)).map((e) => e.nextHopProtocol))].join(", "))}`);
   console.log(`${folder} ${engine} ${turn > 1 ? `${way}-again` : way} ${label}: program ${(app / 1000).toFixed(1)} s | ${parts.map((p) => `${p.name} ${p.first === Infinity ? "NEVER" : (p.first / 1000).toFixed(1)}${p.stops ? ` stops ${p.stops} (${(p.still / 1000).toFixed(1)} s)` : ""}${p.gone ? ` STANDS STILL for the last ${(p.gone / 1000).toFixed(1)} s` : ""}`).join(" | ")}`);
   console.log(`     ${told.filter(([at]) => at > from - 6000).map(([at, what]) => `${((at - from) / 1000).toFixed(1)} ${what}`).join("; ")}`);

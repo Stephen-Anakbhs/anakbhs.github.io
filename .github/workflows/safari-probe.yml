@@ -9,30 +9,53 @@ permissions:
   contents: read
 
 jobs:
-  # Every round of the bug hunt with the browsers people have today (Chromium 161, Firefox 162, WebKit 27.2), the fourth version.
-  rounds:
+  # The whole site with its real second server over narrow lines, and over good ones that are far away. f25 is what is live; s27 the fourth version;
+  # c27 the same, with the films of a row handed out a slice at a time by the server; o27 with a port of its own for each of them.
+  line:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 170
+    timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 8
       matrix:
-        engine: [chromium, firefox, webkit]
-        lane:
-          - { name: a, rounds: "round20 round19 round3 round4" }
-          - { name: b, rounds: "round14 round15 round2 round5" }
-          - { name: c, rounds: "round17 round18 round13 round6 round7" }
-          - { name: d, rounds: "round12 round16 round8 round9 round10 round11" }
-          - { name: e, rounds: "faults films_order reload-1000 reload-300" }
+        include:
+          - { name: h2-quick, way: quick, engine: chromium, rates: "650,1000", times: 3, builds: "s27 o27 c27", h3: "no" }
+          - { name: h2-papers, way: papers, engine: chromium, rates: "650,1000", times: 3, builds: "s27 o27 c27", h3: "no" }
+          - { name: fox-quick, way: quick, engine: firefox, rates: "650,1000", times: 3, builds: "s27 o27 c27" }
+          - { name: fox-papers, way: papers, engine: firefox, rates: "650,1000", times: 3, builds: "s27 o27 c27" }
+          - { name: fox2-quick, way: quick, engine: firefox, rates: "650", times: 3, builds: "s27 o27", fox2: "1" }
+          - { name: far-h2-quick, way: quick, engine: chromium, rates: "3000", held: 300, delay: 190, times: 3, builds: "f25 s27 o27 c27", h3: "no", stay: 14 }
+          - { name: far-h2-direct, way: direct, engine: chromium, rates: "3000", held: 300, delay: 190, times: 3, builds: "f25 s27 o27", h3: "no", stay: 14 }
+          - { name: far-fox-quick, way: quick, engine: firefox, rates: "3000", held: 300, delay: 190, times: 3, builds: "f25 s27 o27 c27", stay: 14 }
+          - { name: again-h2, way: quick, engine: chromium, rates: "1000", times: 2, builds: "s27 o27 c27", h3: "no", again: "1" }
+          - { name: again-fox, way: quick, engine: firefox, rates: "1000", times: 2, builds: "s27 o27 c27", again: "1" }
+          - { name: drop-h2-direct, way: direct, engine: chromium, rates: "1000", times: 3, builds: "o27", h3: "no", closed: drop }
+          - { name: reject-h2-direct, way: direct, engine: chromium, rates: "1000", times: 2, builds: "o27", h3: "no", closed: reject }
+          - { name: drop-fox-direct, way: direct, engine: firefox, rates: "1000", times: 3, builds: "o27", closed: drop }
+          - { name: dead1-h2, way: quick, engine: chromium, rates: "1500", times: 3, builds: "s27 o27", h3: "no", cable: "1" }
+          - { name: dead3-h2, way: quick, engine: chromium, rates: "1500", times: 3, builds: "s27 o27", h3: "no", cable: "3" }
+          - { name: dead2-fox, way: quick, engine: firefox, rates: "1500", times: 3, builds: "s27 o27", cable: "2" }
+          - { name: any-quick, way: quick, engine: chromium, rates: "650,1000", times: 2, builds: "s27 o27" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/rounds.sh next ${{ matrix.engine }} newest ${{ matrix.lane.rounds }}
-        timeout-minutes: 160
+      - run: bash probe/real_net.sh ${{ matrix.way }} ${{ matrix.rates }} ${{ matrix.held || 100 }} ${{ matrix.engine }} ${{ matrix.times }} ${{ matrix.builds }}
+        timeout-minutes: 50
+        env:
+          MEDIA_BACKUP: https://range-six.renjun-media.pages.dev
+          FILES: "1"
+          SHOTS: "1"
+          H3: ${{ matrix.h3 }}
+          FOX2: ${{ matrix.fox2 }}
+          DELAY: ${{ matrix.delay }}
+          CLOSED: ${{ matrix.closed }}
+          CABLE: ${{ matrix.cable }}
+          AGAIN: ${{ matrix.again }}
+          STAY: ${{ matrix.stay || 24 }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rounds-${{ matrix.engine }}-${{ matrix.lane.name }}
+          name: ${{ matrix.name }}
           path: output/probe/

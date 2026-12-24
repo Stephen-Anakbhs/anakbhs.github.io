@@ -2,6 +2,8 @@
 # The site over a line made narrow by the system itself, between this machine and the real second server: a room of its own
 # for the browser (a network namespace), joined to the world by one cable, and that cable lets so much through and holds so much back.
 #   bash probe/real_net.sh <way> <rates in KB/s> <ms the cable may hold back> <engine> <times> <build> [<build> ...]
+# DELAY: how far the world is, in ms there and back, on top of what it is anyway (60). CLOSED=drop|reject: the second server's further ports are
+# not let through, without a word or with one.
 set -u
 way=$1; rates=$2; held=$3; engine=$4; times=$5; shift 5
 OUT="$PWD/output/probe"; mkdir -p "$OUT"
@@ -26,10 +28,11 @@ sudo iptables -t nat -A POSTROUTING -s 10.77.0.0/24 -o "$out" -j MASQUERADE
 sudo iptables -I FORWARD -i cable -j ACCEPT; sudo iptables -I FORWARD -o cable -j ACCEPT
 sudo iptables -N DEAD; sudo iptables -I FORWARD 1 -j DEAD # connections that have died (real_net.mjs, CABLE)
 sudo mkdir -p /etc/netns/room; echo "nameserver 1.1.1.1" | sudo tee /etc/netns/room/resolv.conf >/dev/null
+[ -z "${CLOSED:-}" ] || for kind in tcp udp; do sudo iptables -I FORWARD 1 -i cable -p "$kind" -m multiport --dports 8443,2053,2083,2087,2096 -j "$(echo "$CLOSED" | tr a-z A-Z)" $([ "$CLOSED$kind" = rejecttcp ] && echo --reject-with tcp-reset); done
 # segments as they are on a line, not glued together by the system
 sudo ethtool -K cable tso off gso off gro off >/dev/null 2>&1; sudo ip netns exec room ethtool -K inside tso off gso off gro off >/dev/null 2>&1
-sudo modprobe sch_netem 2>/dev/null; sudo ip netns exec room tc qdisc add dev inside root netem delay 60ms 2>&1 | head -1
-inside() { sudo ip netns exec room sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" "FILES=${FILES:-}" "CABLE=${CABLE:-}" "AGAIN=${AGAIN:-}" "H3=${H3:-}" "SHOTS=${SHOTS:+$round}" "DISPLAY=${DISPLAY:-}" "$@"; }
+sudo modprobe sch_netem 2>/dev/null; sudo ip netns exec room tc qdisc add dev inside root netem delay "${DELAY:-60}ms" 2>&1 | head -1
+inside() { sudo ip netns exec room sudo -u "$USER" env "PATH=$PATH" "HOME=$HOME" "FILES=${FILES:-}" "CABLE=${CABLE:-}" "AGAIN=${AGAIN:-}" "H3=${H3:-}" "FOX2=${FOX2:-}" "SHOTS=${SHOTS:+$round}" "DISPLAY=${DISPLAY:-}" "$@"; }
 
 for rate in ${rates//,/ }; do
   sudo tc qdisc del dev cable root 2>/dev/null
