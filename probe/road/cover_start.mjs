@@ -1,0 +1,62 @@
+// When does the cover's film show its first frame and move, how does it go on, and which version is it? Several builds in turns, each time a new, empty browser.
+//   node cover_start.mjs --dist=dist-a,dist-b --engine=chromium|firefox --main=12000 --second=12000 --latency=40 [--rounds=10] [--seconds=8] [--port=7520] [--fresh (a first visit: the site itself is asked first)]
+//        [--slow-start] [--even] [--pipe] [--list (every large request)]
+import http from "node:http"; import net from "node:net"; import { createRequire } from "node:module"; import { basename } from "node:path";
+import { serve, TRUST } from "./lines.mjs";
+const pw = createRequire(import.meta.url)("playwright");
+const flags = process.argv.slice(2), option = (n, or) => flags.find((f) => f.startsWith(`--${n}=`))?.slice(n.length + 3) ?? or, on = (n) => flags.includes(`--${n}`);
+const engine = option("engine", "chromium"), port = Number(option("port", 7520)), PORTS = [8443, 2053, 2083, 2087, 2096], seconds = Number(option("seconds", 8)), dists = option("dist").split(",");
+const nets = [];
+for (const [i, dist] of dists.entries()) {
+  const p = port + 20 * i, line = await serve({ dist, main: p, backup: p + 1, latency: Number(option("latency", 40)), h2: true, inTurn: !on("even"), slowStart: on("slow-start"), pipe: on("pipe"), realBackup: true, also: PORTS.map((_, n) => p + 10 + n) });
+  line.limit(Number(option("main", 12000)), Number(option("second", 12000)));
+  // Names and ports as they are in the world: this is where they lead.
+  const names = new Map([["renjun.one:443", p], ["renjun-media.pages.dev:443", p + 1], ...PORTS.map((far, n) => [`renjun-media.pages.dev:${far}`, p + 10 + n])]);
+  const gate = http.createServer((q, a) => { a.statusCode = 403; a.end(); });
+  gate.on("connect", (request, socket, head) => {
+    socket.on("error", () => {}); const to = names.get(request.url);
+    if (!to) return socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+    const near = net.connect(to, "127.0.0.1", () => { near.setNoDelay(true); socket.setNoDelay(true); socket.write("HTTP/1.1 200 Connection Established\r\n\r\n"); near.write(head); socket.pipe(near); near.pipe(socket); });
+    near.on("error", () => socket.destroy()); socket.on("close", () => near.destroy());
+  });
+  await new Promise((r) => gate.listen(p + 2, "127.0.0.1", r));
+  nets.push([dist, p, line]);
+}
+const s = (ms) => (ms === null || ms === undefined ? "never" : (ms / 1000).toFixed(2)), sums = new Map(dists.map((dist) => [dist, []]));
+for (let round = 1; round <= Number(option("rounds", 10)); round += 1) for (const [dist, p, line] of round % 2 ? nets : [...nets].reverse()) {
+  line.clear();
+  const options = { proxy: { server: `http://127.0.0.1:${p + 2}` } };
+  const browser = await pw[engine].launch(engine === "chromium" ? { ...options, channel: "chromium", args: [TRUST, "--disable-quic", "--disable-gpu"] }
+    : { ...options, headless: !process.env.DISPLAY, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: "1" }, firefoxUserPrefs: { "network.http.http3.enable": false, "network.http.http3.enabled": false, "webgl.force-enabled": true } });
+  const page = await (await browser.newContext({ viewport: { width: 1536, height: 791 }, ignoreHTTPSErrors: true })).newPage(), wrong = [];
+  page.on("pageerror", (e) => wrong.push(e.message.slice(0, 120)));
+  if (!on("fresh")) await page.addInitScript(() => { try { localStorage.setItem("rg-second-first", Date.now()); } catch { /* the empty page has none */ } });
+  await page.goto("https://renjun.one/", { waitUntil: "commit" }).catch((e) => wrong.push(e.message.slice(0, 90)));
+  const seen = await page.evaluate(async (seconds) => {
+    const out = { program: null, frame: null, moves: null, stops: 0, stood: 0, srcs: [] };
+    let at = -1, since = performance.now(), held = false;
+    while (performance.now() < seconds * 1000) {
+      await new Promise((r) => setTimeout(r, 30));
+      const now = performance.now(), v = document.querySelector(".hero-video");
+      out.program ??= window.rgApp ? performance.getEntriesByName("rg-program")[0]?.startTime ?? now : null;
+      if (!v) continue;
+      if (v.readyState >= 2) out.frame ??= now;
+      if (v.currentTime > 0.05) out.moves ??= now;
+      if (v.currentTime !== at) { if (held) out.stood += now - since; held = false; since = now; } else if (out.moves && !held && now - since > 350) { held = true; out.stops += 1; }
+      at = v.currentTime;
+      const src = v.currentSrc ? `${v.videoHeight || "?"}${/light/.test(v.currentSrc) ? " light" : ""}` : "";
+      if (src && !src.startsWith("?") && src !== out.srcs.at(-1)) out.srcs.push(src);
+    }
+    if (held) out.stood += performance.now() - since;
+    out.at = document.querySelector(".hero-video")?.currentTime;
+    return out;
+  }, seconds).catch((e) => { wrong.push(e.message.slice(0, 160)); return { srcs: [] }; });
+  const film = line.log.filter((e) => /hero-background/.test(e.path) && /mp4|webm/.test(e.path)), first = film.find((e) => e.sent > 1000), zero = line.log.find((e) => e.path === "/")?.at ?? 0;
+  sums.get(dist).push(seen);
+  console.log(`${round}. ${basename(dist).padEnd(12)} program ${s(seen.program)}  first frame ${s(seen.frame)}  moves ${s(seen.moves)}  stops ${seen.stops} (${s(seen.stood)} s)  at ${seen.at?.toFixed(1)} s after ${seconds} s  ${seen.srcs.join(" → ")}  first asked ${first ? s(first.at - zero) : "-"}, ${film.length} requests, ${Math.round(film.reduce((n, e) => n + e.sent, 0) / 1000)} KB from the ${first?.server === "main" ? "site" : "second"}${wrong.length ? ` ERRORS ${wrong.join(" / ")}` : ""}`);
+  if (on("list")) line.log.filter((e) => e.sent > 20000 || /hero/.test(e.path)).forEach((e) => console.log(`     ${s(e.at - zero)} ${e.server} ${e.path.split("/").at(-1).slice(0, 44)} ${e.range} ${Math.round(e.sent / 1000)} KB ${e.status ?? ""}`));
+  await page.goto("about:blank").catch(() => {}); await browser.close();
+}
+const middle = (list) => { const all = list.map((x) => x ?? Infinity).sort((a, b) => a - b); return `${s(all[all.length >> 1] === Infinity ? null : all[all.length >> 1])} (${s(all[0])}–${s(all.at(-1) === Infinity ? null : all.at(-1))})`; };
+for (const [dist, list] of sums) console.log(`SUM ${basename(dist)} ${engine}: program ${middle(list.map((x) => x.program))}  first frame ${middle(list.map((x) => x.frame))}  moves ${middle(list.map((x) => x.moves))}  stood still ${list.filter((x) => x.stops).length} of ${list.length}, ${s(list.reduce((n, x) => n + (x.stood ?? 0), 0))} s in all  light at the end ${list.filter((x) => /light/.test(x.srcs.at(-1) ?? "")).length}, light at first ${list.filter((x) => /light/.test(x.srcs[0] ?? "")).length}`);
+process.exit(0);
