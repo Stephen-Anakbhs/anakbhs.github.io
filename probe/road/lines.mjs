@@ -96,7 +96,7 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
       if (request.stream?.session?.frozen) return;
       if (fault?.kind === "freeze") { if (request.stream) request.stream.session.frozen = true; return; }
       if (fault?.kind === "hang") return;
-      if (fault?.kind === "drop") { (request.stream?.session ?? request.socket).destroy(); return; }
+      if (fault?.kind === "drop") { sever(request); return; }
       if (fault?.kind === "reset") { if (request.stream) request.stream.close(2); else request.socket.destroy(); return; }
       if (fault?.kind === "status") { response.writeHead(fault.status ?? 503, base); response.end("no"); return; }
       if (fault?.kind === "html") { response.writeHead(200, { ...base, "content-type": "text/html" }); response.end("<!doctype html><title>Sign in to this network</title>"); return; }
@@ -153,7 +153,7 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
       const send = () => {
         if (!open || request.stream?.session?.frozen) return 0;
         if (at >= end) {
-          if (end < body.length) { if (fault.kind !== "stall") { if (request.stream) request.stream.close(2); else request.socket.destroy(); } } else response.end();
+          if (end < body.length) { if (fault.kind !== "stall") setTimeout(() => { if (request.stream && !fault.whole) request.stream.close(2); else sever(request); }, fault.pause ?? 0); } else response.end();
           return 0;
         }
         const way = send.way, now = performance.now(), held = response.stream?.writableLength ?? response.writableLength;
@@ -183,11 +183,14 @@ export async function serve({ dist, main = 4394, backup = 4395, latency = 0, h2 
     way.greeted = true;
     if (wait) setTimeout(answer, wait); else answer();
   };
-  const sessions = new Set();
+  const sessions = new Set(), sockets = new Map(); // by the browser's port
+  // The connection goes as it does when a network goes: without a word. (A session that node destroys says goodbye to each stream first, as if all were well, and Chromium then takes what it has of a page for the whole of it.)
+  const sever = (request) => (sockets.get(request.stream?.session?.socket?.remotePort) ?? request.socket).destroy();
   const open = (server, port, address = "127.0.0.1") => new Promise((done, fail) => {
     const made = h2
       ? createSecureServer({ key: readFileSync(new URL("./tls-key.pem", import.meta.url)), cert: readFileSync(new URL("./tls-cert.pem", import.meta.url)), allowHTTP1: true }, handler(server))
       : tls ? createTls({ key: readFileSync(new URL("./tls-key.pem", import.meta.url)), cert: readFileSync(new URL("./tls-cert.pem", import.meta.url)) }, handler(server)) : createServer(handler(server));
+    if (h2) made.on("secureConnection", (socket) => { const port = socket.remotePort; sockets.set(port, socket); socket.on("close", () => sockets.delete(port)); });
     if (h2) made.on("session", (session) => { sessions.add(session); session.on("close", () => sessions.delete(session)); session.on("error", () => {}); });
     made.keepAliveTimeout = 5000;
     made.on("error", fail);

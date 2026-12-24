@@ -33,7 +33,7 @@ for (const [name, { path, fault, before, away, how = {}, leave, back }] of Objec
     if (fault) line.faults.push({ ...fault });
     const page = await context.newPage();
     page.on("pageerror", (e) => wrong.push(e.message.slice(0, 140)));
-    page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|ERR_|stats/.test(m.text())) wrong.push(m.text().slice(0, 140)); });
+    page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|ERR_|stats|Cross-Origin Request Blocked/.test(m.text())) wrong.push(m.text().slice(0, 140)); });
     await page.goto(base + path, { waitUntil: "commit" });
     const early = await page.evaluate(() => performance.now() && "rgLook" in window).catch(() => null);
     if (leave) { await page.waitForTimeout(leave); await page.evaluate(() => { location.hash = "#projects"; }); if (back) { await page.waitForTimeout(900); await page.evaluate(() => { location.hash = "#home"; }); } }
