@@ -8,7 +8,7 @@
 // draws the film frame by frame (AnimatedHeroFallback.tsx).
 import { deliver } from "../lib/delivery";
 import { canPlay, COVER_FILM, playsInPage, runFilm } from "../lib/film";
-import { getView, isCoverHash, onViewChange, pageTop } from "../lib/siteView";
+import { enlarged, getView, isCoverHash, onViewChange, pageTop } from "../lib/siteView";
 import { fault } from "../lib/trouble";
 
 export type Cover = {
@@ -48,8 +48,13 @@ export function startCover() {
   // The cover is in its final place from the first paint on. Its lettering and chevron go by what is visible now: in
   // iPhone landscape 100dvh leaves out Safari's tab bar (measured on iOS 26.2). And on an iPhone the page rests a little
   // way down the document (--runway in global.css); left at the very top, it would jump when the program puts it there.
+  // Of a page that is drawn larger an iPhone gives the part that is seen: nothing moves until it is small again.
+  let visible = 0;
   function measure() {
-    document.documentElement.style.setProperty("--visible-height", `${window.innerHeight}px`);
+    const { clientWidth, style } = document.documentElement;
+    if (enlarged()) return;
+    const height = Math.round(window.innerHeight * Math.max(1, clientWidth / window.innerWidth));
+    if (height !== visible) style.setProperty("--visible-height", `${visible = height}px`);
   }
   function rest() {
     if ("scrolls" in hero.dataset) return; // the plain cover (PlainCover.tsx) is left that way
@@ -58,6 +63,7 @@ export function startCover() {
   measure();
   rest();
   window.addEventListener("resize", () => { measure(); rest(); });
+  window.visualViewport?.addEventListener("resize", measure);
   window.addEventListener("scroll", rest, { passive: true }); // to "#home", say, by the browser itself
 
   let posterAsked = false;

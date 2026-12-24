@@ -4,7 +4,7 @@ import { afterFirstFrame, cover } from "../../lib/cover";
 import type { FilmSurface } from "../ui/TransparentVideo";
 import { alignHeadings, holdHeadings } from "../ui/liquidHeading";
 import { closeDialogs, closeMotion, openMotion, reducedMotion } from "../ui/glassMorph";
-import { getView, isCoverHash, onViewChange, pageTop, setView } from "../../lib/siteView";
+import { enlarged, getView, isCoverHash, onViewChange, pageTop, setView } from "../../lib/siteView";
 import { leaveSection, stayAt } from "../../lib/stayAt";
 import { fault } from "../../lib/trouble";
 import { coverBox, createCoverRenderer, releaseCoverRenderer, type CoverRenderer, type CoverSource } from "./coverSheetRenderer";
@@ -122,8 +122,6 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
     const free = () => !root.classList.contains("glass-dialog-open");
     const ready = () => getView() === "cover" && free();
     const atPageTop = () => window.scrollY <= pageTop() + 2;
-    // On a page drawn larger with two fingers, one finger (or the trackpad) moves about in it.
-    const enlarged = () => (window.visualViewport?.scale ?? 1) >= 1.05;
     const atTop = () => getView() === "content" && atPageTop() && free() && !enlarged();
     const onEnlarge = () => { hero.toggleAttribute("data-enlarged", enlarged()); };
 

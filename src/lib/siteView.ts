@@ -32,6 +32,13 @@ export const pageTop = () => parseFloat(getComputedStyle(root).getPropertyValue(
 /** How far the document runs on past where its end rests: 0, except on iOS (see --tail in global.css). */
 export const pageTail = () => parseFloat(getComputedStyle(root).getPropertyValue("--tail")) || 0;
 
+/** Whether the visitor has drawn the page larger with two fingers: one finger (or the trackpad) then moves about in it. Told by the
+ * width: of the scale Safari may go on telling what it was in the middle of the gesture (seen on iOS 18 and 27, either way). */
+export const enlarged = () => {
+  const view = window.visualViewport;
+  return view ? root.clientWidth >= 1.05 * view.width : false;
+};
+
 /** On iOS the document may overshoot its resting top or end like a rubber band; it comes back once let go. */
 export function keepPageAtRest() {
   if (!pageTop()) return;
