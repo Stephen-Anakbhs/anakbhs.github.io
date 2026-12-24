@@ -17,4 +17,5 @@ for b in "$@"; do mkdir -p "dist-$b"; cp -r public/. "dist-$b/"; cp -r "probe/bu
 nproc; uptime
 timeout 1500 node probe/road/real_lab.mjs "${list:1}" --rate="$rate" --way="$way" --rounds="$rounds" --engine="$engine" --deep --far="${FAR:-150}" --why --out="$OUT" ${MORE:-} 2>&1 | tee "$OUT/road.txt"
 uptime
+for f in "$OUT"/dist-*.txt; do echo "===== $(basename "$f")"; cat "$f"; done # the records themselves, in the log: an artifact takes minutes to fetch
 exit 0

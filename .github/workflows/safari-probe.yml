@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  # The version that is out (r32) and the fifth one by turns, on narrow lines behind a proxy with deep buffers. Linux only.
+  # Two states of the fifth version by turns, on narrow lines behind a proxy with deep buffers. Linux only.
   road:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -18,14 +18,12 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - { name: c650-straight, engine: chromium, rate: 650, way: straight, rounds: 4, builds: "r43 r32" }
-          - { name: c650-papers, engine: chromium, rate: 650, way: papers, rounds: 4, builds: "r43 r32" }
-          - { name: c1000-straight, engine: chromium, rate: 1000, way: straight, rounds: 4, builds: "r43 r32" }
-          - { name: c1000-papers, engine: chromium, rate: 1000, way: papers, rounds: 4, builds: "r43 r32" }
-          - { name: c2000-straight, engine: chromium, rate: 2000, way: straight, rounds: 3, builds: "r43 r32" }
-          - { name: c4000-straight, engine: chromium, rate: 4000, way: straight, rounds: 3, builds: "r43 r32" }
-          - { name: f650-straight, engine: firefox, rate: 650, way: straight, rounds: 2, builds: "r43 r32" }
-          - { name: f1000-papers, engine: firefox, rate: 1000, way: papers, rounds: 2, builds: "r43 r32" }
+          - { name: c650-straight, engine: chromium, rate: 650, way: straight, rounds: 3, builds: "r44 r43" }
+          - { name: c1000-straight, engine: chromium, rate: 1000, way: straight, rounds: 3, builds: "r44 r43" }
+          - { name: c650-papers, engine: chromium, rate: 650, way: papers, rounds: 2, builds: "r44 r43" }
+          - { name: c4000-straight, engine: chromium, rate: 4000, way: straight, rounds: 2, builds: "r44 r43" }
+          - { name: c2000-straight, engine: chromium, rate: 2000, way: straight, rounds: 2, builds: "r44 r43" }
+          - { name: f1000-straight, engine: firefox, rate: 1000, way: straight, rounds: 2, builds: "r44 r43" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
