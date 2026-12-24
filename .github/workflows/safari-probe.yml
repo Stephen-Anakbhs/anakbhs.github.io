@@ -9,22 +9,24 @@ permissions:
   contents: read
 
 jobs:
-  # The final candidate on iPhones: from one end of the site to the other, a second opening, and one on a slow line behind a proxy.
+  # The three project films on iPhones over a narrow line and a good one: the released version and the final candidate by turns.
   ios:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 4
       matrix:
         include:
-          - { name: walk26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: fourth, only: "walk,second,second-650" }
-          - { name: walk18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: fourth, only: "walk,second,second-650" }
+          - { name: cards26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: cards, only: "walk,cards-warm,cards-650-a,cards-live-650-a,cards-2000-a,cards-live-2000-a,cards-live-650-b,cards-650-b,cards-live-2000-b,cards-2000-b,cards-650-c,cards-live-650-c,cards-live-650-d,cards-650-d" }
+          - { name: cards18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: cards, only: "walk,cards-warm,cards-650-a,cards-live-650-a,cards-2000-a,cards-live-2000-a,cards-live-650-b,cards-650-b,cards-live-2000-b,cards-2000-b,cards-650-c,cards-live-650-c,cards-live-650-d,cards-650-d" }
+          - { name: cards26-again, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: cards, only: "walk,cards-warm,cards-650-a,cards-live-650-a,cards-2000-a,cards-live-2000-a,cards-live-650-b,cards-650-b,cards-live-2000-b,cards-2000-b,cards-650-c,cards-live-650-c,cards-live-650-d,cards-650-d" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - run: cp -R probe/builds/try18 probe/builds/live
       - run: bash probe/run-ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "${{ matrix.part }}" "${{ matrix.only }}"
         timeout-minutes: 55
         env:

@@ -46,6 +46,9 @@ export const cases = {
   // The same page opened four times in turn: this site slow and the second server quick, and both slow; as it is live, and as it will be.
   // (Twice, and in changing order: a phone's first cases are its slowest.)
   ...Object.fromEntries([["", ["", "live-"]], ["-b", ["live-", ""]]].flatMap(([turn, order]) => [["quick", [560, 5700]], ["slow", [560, 560]], ["even", [2000, 2000]]].flatMap(([what, rates]) => order.map((which) => [`again-${which}${what}${turn}`, { path: "/?scene=glacier", ms: 12000, rates, dist: which ? "dist-live" : undefined, film: true, program: true }])))),
+  // Projects opened over a narrow line and a good one, as the site is live and as it will be, by turns and in changing order; the first only warms the phone up.
+  "cards-warm": { path: "/?scene=glacier", ms: 12000, rates: [25, 650], film: true, program: true },
+  ...Object.fromEntries([["a", ["", "live-"]], ["b", ["live-", ""]], ["c", ["", "live-"]], ["d", ["live-", ""]]].flatMap(([turn, order]) => [["650", [25, 650]], ...(turn < "c" ? [["2000", [25, 2000]]] : [])].flatMap(([what, rates]) => order.map((which) => [`cards-${which}${what}-${turn}`, { path: "/?scene=glacier", ms: 12000, rates, dist: which ? "dist-live" : undefined, film: true, program: true }])))),
   // The same with the second server itself, as the build names it (MEDIA_BACKUP).
   "real": { path: "/?scene=glacier", ms: 12000, rates: [25, 2000], real: true, film: true, program: true },
   // The second server sends one file after the other, and figures are on their way when Projects is opened: as it is live, and as it will be.

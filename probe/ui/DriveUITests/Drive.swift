@@ -206,6 +206,20 @@ final class Drive: XCTestCase {
         }
     }
 
+    /// Projects opened twelve seconds after the page (net.mjs, cards-…): when does each film move, in which version and from which server?
+    func cards(_ one: Case) {
+        let films = "'FILMS server ' + window.rgServer + ' better ' + window.rgBetter + ' pace ' + JSON.stringify(window.rgPace) + ' ' + [...document.querySelectorAll('.showcase-card .transparent-video')].map((e) => { const v = e.querySelector('video'); return (v.currentSrc.match(/:([0-9]+)[/]/) || [])[1] + ' ' + v.currentSrc.split('/').pop().replace('-film-card', '').split('?')[0] + ' playing ' + e.dataset.playing + ' t ' + v.currentTime.toFixed(1) + ' r' + v.readyState; }).join(' | ')"
+        note("CASE \(one.name)")
+        open(one.url); sleep(12)
+        run("location.hash = '#projects'", wait: 1)
+        for index in 0..<3 {
+            for _ in 0..<(index == 0 ? 6 : 4) { run(films, wait: 2) }
+            shot("\(one.name)-film-\(index)")
+            if index < 2 { run("document.querySelectorAll('.showcase-card .transparent-video')[\(index + 1)].scrollIntoView({ block: 'center', behavior: 'instant' })", wait: 1) }
+        }
+        run(films, wait: 1)
+    }
+
     /// The page's own connection dies half way (net.mjs, dies-…): does it come to life by itself, and is it whole then?
     func dies(_ cases: [Case]) {
         let look = "'PAGE ' + document.readyState + ' completed ' + Boolean(window.rgWhole) + ' view ' + document.documentElement.dataset.view + ' scenes ' + document.documentElement.dataset.scene + ' text ' + document.getElementById('root').innerText.length + ' plain ' + (document.getElementById('plain')?.textContent.length ?? 'none') + ' cover ' + (document.querySelector('.hero-video')?.currentTime ?? -1).toFixed(1) + ' playing ' + [...document.querySelectorAll('.showcase-card .transparent-video')].map((e) => e.dataset.playing + ' ' + e.querySelector('video').currentTime.toFixed(1)).join(', ')"
@@ -286,6 +300,14 @@ final class Drive: XCTestCase {
             open(first.url); sleep(12); safari.activate(); sleep(2)
             open(first.url + "?scene=glacier#projects"); sleep(45); run("location.hash = '#publications'", wait: 8) // the first picture through WebGL
             for one in cases where one.name.hasPrefix("again") { again(one) }
+            get("/requests"); note("end"); return
+        }
+        if part == "cards" { // the three films alone, two builds by turns
+            guard let data = get("/cases"), let cases = try? JSONDecoder().decode([Case].self, from: data), let first = cases.first else { note("no cases"); return }
+            open(first.url); sleep(12); safari.activate(); sleep(2)
+            open(first.url + "?scene=glacier#projects"); sleep(45); run("location.hash = '#publications'", wait: 8) // the first picture through WebGL
+            settle("the first case")
+            for one in cases where one.name.hasPrefix("cards") { cards(one); settle("the next") }
             get("/requests"); note("end"); return
         }
         if part == "fourth" { // the films with their lighter versions, over a narrow line and a good one; then the walk, and two fingers
