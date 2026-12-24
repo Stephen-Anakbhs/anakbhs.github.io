@@ -18,13 +18,9 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - { name: c650-straight, engine: chromium, rate: 650, way: straight, rounds: 3, builds: "live47" }
-          - { name: c650-papers, engine: chromium, rate: 650, way: papers, rounds: 3, builds: "live47" }
-          - { name: c1000-straight, engine: chromium, rate: 1000, way: straight, rounds: 3, builds: "live47" }
-          - { name: c1000-papers, engine: chromium, rate: 1000, way: papers, rounds: 3, builds: "live47" }
-          - { name: c2000-straight, engine: chromium, rate: 2000, way: straight, rounds: 2, builds: "live47" }
-          - { name: c4000-straight, engine: chromium, rate: 4000, way: straight, rounds: 2, builds: "live47" }
-          - { name: f1000-papers, engine: firefox, rate: 1000, way: papers, rounds: 2, builds: "live47" }
+          - { name: good-straight, engine: chromium, rate: 12000, way: straight, rounds: 2, far: 30, builds: "live47" }
+          - { name: good-papers, engine: chromium, rate: 12000, way: papers, rounds: 1, far: 30, builds: "live47" }
+          - { name: good-firefox, engine: firefox, rate: 12000, way: straight, rounds: 1, far: 30, builds: "live47" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,6 +28,8 @@ jobs:
           node-version: 24
       - run: bash probe/road.sh "${{ matrix.engine }}" "${{ matrix.rate }}" "${{ matrix.way }}" "${{ matrix.rounds }}" ${{ matrix.builds }}
         timeout-minutes: 35
+        env:
+          FAR: ${{ matrix.far }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
