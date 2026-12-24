@@ -78,10 +78,10 @@ export function note(server: Server, since: number) {
   notes[server].unshift([now, brought(server), since]);
   notes[server].length = Math.min(notes[server].length, 20);
 }
-/** Bytes a second that this one can send, as far as that has shown (note): in the best spell of the last ten seconds or so.
- * 0: not known. */
-export function pace(server: Server) {
-  const seen = notes[server];
+/** Bytes a second that this one can send, as far as that has shown (note): in the best spell of the last ten seconds or so, or
+ * `since` then. 0: not known. */
+export function pace(server: Server, since = 0) {
+  const seen = notes[server].filter(([at]) => at >= since);
   return Math.max(0, ...seen.map(([to, after], i) => {
     let first = i;
     while (to - seen[first][0] < SPELL && seen[first + 1]) first += 1;

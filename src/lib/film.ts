@@ -293,11 +293,14 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     const films = versions.map(filmAt), waits = films.map((one) => waitFor(one, speed)), first = waits.findIndex((wait) => wait < TOO_LONG);
     return films[first < 0 ? waits.lastIndexOf(Math.min(...waits)) : first];
   };
-  /** Bytes a second to count on from this server, as far as its pace has shown: films that need the line as much get as much of it. */
-  const share = (server: Server) => (pace(server) * CAUTION)
+  /** Bytes a second to count on from this server, as far as its pace has shown (`since` then): films that need the line as much get
+   * as much of it. */
+  const share = (server: Server, since?: number) => (pace(server, since) * CAUTION)
     / (1 + Array.from(line).filter((one) => one !== me && one.count && one.away() < away() + NEARER && one.needy()).length);
   /** Whether that connection has been given up for the other one. */
   const givenUp = () => which > 0 && way !== aside();
+  /** Whether that would do for it to play through soon, whatever has come of itself: it has only just been asked for, or waits for its turn. */
+  const inTurn = (since?: number) => { const speed = share(which, since); return speed > 0 && outlook(speed).wait < TOO_LONG; };
   /** Whether anything else needs the line; anything nearer to the visitor than `than`, if that is given. */
   const rivals = (than = Infinity) => Array.from(line).some((one) => one !== me && (than === Infinity || one.away() < than) && one.needy());
   const later = () => rivals(away() - NEARER);
@@ -429,7 +432,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
       if (place < 0.1) film = filmAt(firstFilm(paths)); // what the browser said of the line was said of the other server
       most = 0;
       load();
-    } else if (lighter.length && grewAt > openedAt && now - grewAt < DOUBT && judged(pace(which) ? DOUBT : JUDGE)) { // slow, not silent
+    } else if (lighter.length && grewAt > openedAt && now - grewAt < DOUBT && judged(pace(which) && !inTurn() ? DOUBT : JUDGE) && !inTurn(openedAt)) { // slow, not silent
       const next = fitting(lighter, speed);
       if (waitFor(next, speed) >= wait) return; // most of what this one needs is here
       remember(plain(film), false); // it would be here
