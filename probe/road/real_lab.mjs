@@ -12,7 +12,7 @@ const html = readFileSync(join(dists[0], "index.html"), "utf8"), second = /https
 
 // The line. DEEP: the proxy takes what the second server sends as fast as it comes, and it all goes through, wanted or not. FAR: ms there and back.
 let budget = 0, last = performance.now(), came = 0, turn = 0; const flows = new Set(), ways = new Map(); let number = 0, turned = [];
-const DEEP = on("deep"), FAR = Number(option("far", 0));
+const DEEP = on("deep"), FAR = Number(option("far", 0)), STANDIN = on("stand-in"); // stand-in: the second server is one on this machine too, one file after the other on each connection, as the real one
 setInterval(() => {
   const now = performance.now(); budget = Math.min(rate * 60, budget + rate * (now - last)); last = now;
   let ready = [...flows].filter(({ parts }) => parts[0]?.at <= now);
@@ -29,7 +29,7 @@ gate.on("connect", (request, socket, head) => {
   if (name === "127.0.0.1" && Number(to) === port) { const near = net.connect(port, "127.0.0.1", () => { socket.write("HTTP/1.1 200 Connection Established\r\n\r\n"); near.write(head); socket.pipe(near); near.pipe(socket); }); near.on("error", () => socket.destroy()); socket.on("close", () => near.destroy()); return; }
   if (name !== second) { turned.push(name); return socket.end("HTTP/1.1 403 Forbidden\r\n\r\n"); }
   const entry = { number: number += 1, port: to, opened: Date.now(), bytes: 0 }; ways.set(entry.number, entry);
-  const far = net.connect({ port: Number(to) || 443, host: name, ...(DEEP ? {} : { readableHighWaterMark: 16384 }) }, () => setTimeout(() => {
+  const far = net.connect({ port: STANDIN ? port + 1 : Number(to) || 443, host: STANDIN ? "127.0.0.1" : name, ...(DEEP ? {} : { readableHighWaterMark: 16384 }) }, () => setTimeout(() => {
     entry.there = Date.now(); socket.write("HTTP/1.1 200 Connection Established\r\n\r\n"); far.write(head); socket.pipe(far);
     const flow = { socket, far, entry, parts: [] }; flows.add(flow); far.on("data", (data) => { if (!DEEP) far.pause(); flow.parts.push({ at: performance.now() + FAR, data }); }); socket.on("close", () => flows.delete(flow));
   }, FAR));
@@ -41,7 +41,7 @@ const short = (u) => { const { host, pathname } = new URL(u); return `${host.sta
 const sums = new Map();
 for (let round = 1; round <= rounds; round += 1) for (const dist of round % 2 ? dists : [...dists].reverse()) {
   const name = `${basename(dist)}-${engine}-${rate}-${way}-${round}`, said = [], say = (...x) => said.push(x.join(" "));
-  const site = await serve({ dist, main: port, backup: port + 1, latency: 60, h2: true, inTurn: true, slowStart: true, realBackup: true }); site.limit(25, 0);
+  const site = await serve({ dist, main: port, backup: port + 1, latency: 60, h2: true, inTurn: true, slowStart: true, realBackup: true }); site.limit(Number(option("main", 25)), STANDIN ? 20000 : 0);
   const profile = mkdtempSync(join(tmpdir(), "real-lab-"));
   for (let visit = 1; visit <= (on("again") ? 2 : 1); visit += 1) {
     ways.clear(); turned = []; came = 0;
@@ -67,7 +67,7 @@ for (let round = 1; round <= rounds; round += 1) for (const dist of round % 2 ? 
     await page.goto(site.base, { waitUntil: "commit" }).catch((e) => wrong.push(e.message.slice(0, 90)));
     await page.waitForFunction(() => window.rgApp, null, { timeout: 90000 }).catch(() => wrong.push("no program in 90 s")); const up = (Date.now() - began) / 1000;
     await page.waitForTimeout(Number(option("cover", 1500)));
-    if (way === "papers") { await page.evaluate(() => { location.hash = "#publications"; }); await page.waitForTimeout(Number(option("stay", 2500))); }
+    if (way === "papers") { await page.evaluate(() => { location.hash = "#publications"; const from = performance.now(), figures = window.labFigures = {}; setInterval(() => { for (const image of document.querySelectorAll("img[data-arrived]")) { const file = image.dataset.file?.split("/").pop().replace(/\.\w+$/, ""); if (/anim|rotation|sequence|high-order/.test(file) && !(file in figures) && !/still/.test(file)) figures[file] = [Math.round(performance.now() - from) / 1000, Math.round(image.getBoundingClientRect().top / innerHeight * 10) / 10]; } }, 100); }); await page.waitForTimeout(Number(option("stay", 2500))); }
     const spy = engine === "chromium" && on("why") ? await context.newCDPSession(page) : undefined;
     if (spy) { await spy.send("Profiler.enable"); await spy.send("Profiler.setSamplingInterval", { interval: 1000 }); await spy.send("Profiler.start"); }
     const zero = Date.now(); await page.evaluate(() => { location.hash = "#projects"; });
@@ -91,7 +91,8 @@ for (let round = 1; round <= rounds; round += 1) for (const dist of round % 2 ? 
     const gaps = seen.rows.map(([at], i) => [at, at - (seen.rows[i - 1]?.[0] ?? 0)]).filter(([, gap]) => gap > 700), still = gaps.map(([at, gap]) => `${((at - gap) / 1000).toFixed(1)}-${(at / 1000).toFixed(1)}`).join(" ");
     if (spy) { const { profile: p } = await spy.send("Profiler.stop"); if (gaps.length) writeFileSync(join(out, `${name}.cpuprofile`), JSON.stringify(p)); }
     const got = seen.films.map((f) => `${f.moved?.toFixed(1) ?? "never"}${f.still ? `(${(f.still / 1000).toFixed(1)}${f.dry > 150 ? `, short of data ${(f.dry / 1000).toFixed(1)}` : ""})` : ""}`), list = [...asked.values()], films = list.filter((e) => /-film-card/.test(e.url) && !/poster/.test(e.url));
-    const line = `${clock} ${name}${visit > 1 ? " again" : ""}: program ${up.toFixed(1)} s; bus/wheel/hand ${got.join(" / ")}; ${seen.films.map((f) => f.asked.join(" → ")).join(" | ")}; films ${Math.round(films.reduce((n, e) => n + (e.kept ? 0 : e.kb), 0))} KB, ways ${ways.size}${still ? `; the page stood still ${still}` : ""}${wrong.length ? ` ERRORS ${wrong.join(" / ")}` : ""}`;
+    const figures = await page.evaluate(() => window.labFigures).catch(() => undefined);
+    const line = `${clock} ${name}${visit > 1 ? " again" : ""}: program ${up.toFixed(1)} s; bus/wheel/hand ${got.join(" / ")}; ${seen.films.map((f) => f.asked.join(" → ")).join(" | ")}; films ${Math.round(films.reduce((n, e) => n + (e.kept ? 0 : e.kb), 0))} KB, ways ${ways.size}${still ? `; the page stood still ${still}` : ""}${figures ? `; figures ${Object.entries(figures).map(([file, [at, away]]) => `${file.replace(/^pub-|\.thumb$/g, "")} ${at.toFixed(1)}@${away}`).join(", ")}` : ""}${wrong.length ? ` ERRORS ${wrong.join(" / ")}` : ""}`;
     console.log(line); say(line); sums.set(`${basename(dist)}`, [...(sums.get(basename(dist)) ?? []), seen.films.map((f) => f.moved)]);
     say("\nms    bus / wheel / hand"); for (const row of seen.rows.filter((_, i) => i % 5 === 0)) say(String(row[0]).padStart(6), row.slice(1).map((x) => x.padEnd(38)).join(" "));
     say("\nrequests (ms from the way to Projects: asked, first byte, last byte; KB)"); for (const e of list) say(`  ${String(e.at - zero).padStart(6)} ${String(e.first ? e.first - zero : "-").padStart(6)} ${String(e.last ? e.last - zero : e.end ? e.end - zero : "-").padStart(6)}  ${short(e.url).padEnd(46)} ${(e.range || "all").padEnd(24)} ${String(Math.round(e.kb)).padStart(6)} KB ${e.status ?? "no answer"} ${e.over ?? ""}${e.kept ? " (kept)" : ""} ${e.off ?? ""}`);
