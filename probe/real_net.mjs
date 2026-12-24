@@ -17,20 +17,22 @@ const net = await serve({ dist, main: port, backup: port + 1, latency: 40, realB
 net.limit(main, main);
 const browser = await playwright[engine].launch(engine === "chromium" ? { args: ["--disable-gpu", "--host-resolver-rules=MAP stats.renjun.one 127.0.0.1:9, MAP renjun-stats.pages.dev 127.0.0.1:9"] } : { headless: !process.env.DISPLAY, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: "1" }, firefoxUserPrefs: { "network.dns.localDomains": "stats.renjun.one,renjun-stats.pages.dev", "webgl.force-enabled": true, "webgl.disabled": false } });
 const cable = process.env.CABLE ? Number(process.env.CABLE) * 1000 : -1;
-/** Drops both directions of what is open to anyone's port 443 or 8443 by now. Firefox leaves its HTTP/3 sockets unconnected, so of those the
- *  system knows only the port on this side: every one that has nothing to do with looking up names. */
+/** Whatever is open to anyone's port 443 or 8443 by now goes dead without a word: this machine still sends, and nothing arrives any more, either way
+ *  (dropped outside the browser's room, real_net.sh; dropped inside, the browser is told at once that it may not send). Firefox leaves its HTTP/3
+ *  sockets unconnected, so of those the system knows only the port on this side: every one that has nothing to do with looking up names. */
+const outside = (rules) => execSync(rules.map((rule) => `sudo nsenter -t 1 -n iptables ${rule}`).join(" && "));
 const cut = () => {
   const rows = (what) => execSync(`ss -Hn${what} || true`).toString().split("\n").filter(Boolean).map((row) => row.trim().split(/\s+/)), portOf = (address) => address.split(":").at(-1);
   const list = rows("ta").filter((row) => /:(443|8443)$/.test(row[4] ?? "")).map((row) => ["tcp", portOf(row[3])]);
   for (const row of rows("ua")) if (!/:(53|5353)$/.test(row[3]) && !/:(53|5353)$/.test(row[4] ?? "")) list.push(["udp", portOf(row[3])]);
-  for (const [kind, port] of list) execSync(`sudo iptables -I INPUT -p ${kind} --dport ${port} -j DROP; sudo iptables -I OUTPUT -p ${kind} --sport ${port} -j DROP`);
+  if (list.length) outside(list.flatMap(([kind, port]) => [`-A DEAD -s 10.77.0.2 -p ${kind} --sport ${port} -j DROP`, `-A DEAD -d 10.77.0.2 -p ${kind} --dport ${port} -j DROP`]));
   return list.map((one) => one.join(" ")).join(", ");
 };
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 for (let i = 0; i < times; i++) {
   net.log.length = 0;
   const visit = await browser.newContext({ viewport: { width: 1280, height: 800 } }), page = await visit.newPage();
-  if (cable >= 0) execSync("sudo iptables -F INPUT; sudo iptables -F OUTPUT");
+  if (cable >= 0) outside(["-F DEAD"]);
   await visit.addInitScript(() => {
     const films = window.__films = {}, told = window.__told = []; let last = performance.now(), before = "";
     const nameOf = (video) => /(\w+)-film-card/.exec(video.currentSrc || video.src)?.[1], serverOf = (video) => (/127\.0\.0\.1/.test(video.currentSrc || video.src) ? 0 : 1);

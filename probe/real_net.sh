@@ -24,6 +24,7 @@ sudo ip netns exec room ip link set inside up; sudo ip netns exec room ip link s
 sudo ip netns exec room ip route add default via 10.77.0.1
 sudo iptables -t nat -A POSTROUTING -s 10.77.0.0/24 -o "$out" -j MASQUERADE
 sudo iptables -I FORWARD -i cable -j ACCEPT; sudo iptables -I FORWARD -o cable -j ACCEPT
+sudo iptables -N DEAD; sudo iptables -I FORWARD 1 -j DEAD # connections that have died (real_net.mjs, CABLE)
 sudo mkdir -p /etc/netns/room; echo "nameserver 1.1.1.1" | sudo tee /etc/netns/room/resolv.conf >/dev/null
 # segments as they are on a line, not glued together by the system
 sudo ethtool -K cable tso off gso off gro off >/dev/null 2>&1; sudo ip netns exec room ethtool -K inside tso off gso off gro off >/dev/null 2>&1
