@@ -1,6 +1,6 @@
 // The cover's film as the program sees it: cover/start.ts runs it, inside index.html, from before the program is here.
-// While it is new on the screen, whatever keeps the graphics process busy stops it, so the page's start takes turns
-// with it: the film's first frame, the page itself, the film's movement, the navigation's lens (LiquidNavigation.tsx).
+// It moves as soon as there is enough of it. Whatever keeps the graphics process busy stops it for a moment, so the page's start
+// takes turns: the film's first frame, the page itself, and last the navigation's lens (LiquidNavigation.tsx).
 import { startCover, type Cover } from "../cover/start";
 import { onViewChange } from "./siteView";
 import { fault, report } from "./trouble";

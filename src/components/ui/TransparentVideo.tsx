@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { canPlay, clearFilm, drawingGone, frameAt, mayComeEarly, playsInPage, runFilm, tellsFrames } from "../../lib/film";
-import { giveWay, picturesComing } from "../../lib/pictures";
+import { giveWay, pictureAt, pictureComes, picturesComing } from "../../lib/pictures";
 import { useReducedMotion } from "../../lib/reducedMotion";
-import { getView, onViewChange } from "../../lib/siteView";
+import { boundFor, getView, onSetOut, onViewChange } from "../../lib/siteView";
 import { withoutChip } from "../../lib/withoutChip";
 import { playDecodedFrames } from "../home/canvasHeroPlayback";
 import { apart } from "./Boundary";
@@ -201,8 +201,12 @@ function Film({ files, poster, alt, className = "", active = true, ahead = false
     };
     const onScreen = () => inView && activeNow.current && !document.hidden && getView() === "content";
     const wanted = () => onScreen() && !refused && !unreadable && !bare;
-    const near = () => (close || inView) && activeNow.current && getView() === "content" && !refused && !unreadable && !bare;
-    const comesEarly = () => ahead && activeNow.current && !document.hidden && !refused && !unreadable && !bare && mayComeEarly() && !picturesComing();
+    const able = () => activeNow.current && !refused && !unreadable && !bare;
+    const near = () => (close || inView) && able() && getView() === "content";
+    // The cover is lifting, and what the visitor will see then is the section this film is in.
+    const soon = () => { const section = boundFor(); return Boolean(section && able() && document.getElementById(section)?.contains(box)); };
+    // All of it when the pictures are here; for somebody who is still on the cover its beginning does not wait for them all.
+    const comesEarly = () => (!ahead || !able() || document.hidden || !mayComeEarly() ? 0 : !picturesComing() ? 2 : getView() === "cover" && pictureComes(poster) ? 1 : 0);
     const away = () => { const { top, bottom } = box.getBoundingClientRect(); return Math.abs(top + bottom - window.innerHeight) / 2; };
 
     // A canvas keeps its WebGL context for life and the page may only hold a few at once, so each film gets its
@@ -363,7 +367,7 @@ function Film({ files, poster, alt, className = "", active = true, ahead = false
     };
     const broken = () => { refuse(); if (typeof VideoDecoder === "undefined") unreadable = true; }; // no touch will change that
     const paths = itself ? versions.map((path) => clearFilm(path)!) : versions;
-    const film = runFilm(element, paths, { wanted, near, ahead: comesEarly, away, play: () => start(), leave, broken, replaceable: itself });
+    const film = runFilm(element, paths, { wanted, near, soon, ahead: comesEarly, away, play: () => start(), leave, broken, replaceable: itself });
     const stopGivingWay = giveWay(film.hungry);
 
     const sync = () => {
@@ -390,7 +394,7 @@ function Film({ files, poster, alt, className = "", active = true, ahead = false
     const vicinity = new IntersectionObserver((looks) => { close = looks[looks.length - 1].isIntersecting; sync(); }, { rootMargin: "150% 0px" });
     screen.observe(box);
     vicinity.observe(box);
-    const stopView = onViewChange(sync);
+    const stops = [onViewChange(sync), onSetOut(sync)];
     const gestures = ["touchend", "click", "keydown"]; // what counts as the visitor's own doing
     // Told late, it may be playing again: after a rest that ended at once.
     const onPause = () => { if (element.paused) stopLoop(); };
@@ -403,7 +407,7 @@ function Film({ files, poster, alt, className = "", active = true, ahead = false
       syncRef.current = () => {};
       screen.disconnect();
       vicinity.disconnect();
-      stopView();
+      stops.forEach((stop) => stop());
       stopGivingWay();
       document.removeEventListener("visibilitychange", sync);
       window.removeEventListener("pageshow", sync);
@@ -416,7 +420,7 @@ function Film({ files, poster, alt, className = "", active = true, ahead = false
       surface?.remove();
       setPlaying(false);
     };
-  }, [list, still, itself, ahead]);
+  }, [list, still, itself, ahead, poster]);
 
   useEffect(() => { syncRef.current(); }, [active]);
 

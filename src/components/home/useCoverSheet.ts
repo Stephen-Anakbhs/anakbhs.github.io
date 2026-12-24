@@ -4,7 +4,7 @@ import { afterFirstFrame, cover } from "../../lib/cover";
 import type { FilmSurface } from "../ui/TransparentVideo";
 import { alignHeadings, holdHeadings } from "../ui/liquidHeading";
 import { closeDialogs, closeMotion, openMotion, reducedMotion } from "../ui/glassMorph";
-import { enlarged, getView, isCoverHash, onViewChange, pageTop, setView } from "../../lib/siteView";
+import { enlarged, getView, isCoverHash, onViewChange, pageTop, setOut, setView } from "../../lib/siteView";
 import { leaveSection, stayAt } from "../../lib/stayAt";
 import { fault } from "../../lib/trouble";
 import { coverBox, createCoverRenderer, releaseCoverRenderer, type CoverRenderer, type CoverSource } from "./coverSheetRenderer";
@@ -536,6 +536,7 @@ export function useCoverSheet(heroRef: RefObject<HTMLElement | null>, canvasRef:
 
     const commit = (speed: number, wheel = performance.now() - heardAt < 320 ? wheelSign : 0) => {
       phase = "commit";
+      if (mode === "lift") setOut(target ?? "about");
       velocity = Math.max(0, speed);
       // Swallow the rest of the wheel or trackpad stream that got us here, so its inertia does
       // not scroll on past the target. The stream ends at a pause in the events, a turn the

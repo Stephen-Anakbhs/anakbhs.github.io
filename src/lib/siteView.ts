@@ -8,7 +8,8 @@
 export type SiteView = "cover" | "content";
 
 const root = document.documentElement;
-const EVENT = "rg-view-change";
+const EVENT = "rg-view-change", SET_OUT = "rg-set-out";
+let lifting = 0;
 
 export const isCoverHash = (hash: string) => hash === "" || hash === "#" || hash === "#home";
 export const viewFor = (pathname: string, hash: string): SiteView => (pathname === "/" && isCoverHash(hash) ? "cover" : "content");
@@ -17,6 +18,7 @@ export const getView = (): SiteView => (root.dataset.view === "cover" ? "cover" 
 root.dataset.view ??= viewFor(location.pathname, location.hash); // where scripts inside the page are forbidden
 
 export function setView(view: SiteView) {
+  if (root.dataset.bound) reach(view === "cover" ? 0 : 700); // a moment longer: until the page knows what is on the screen now
   if (root.dataset.view === view) return;
   root.dataset.view = view;
   document.dispatchEvent(new CustomEvent(EVENT, { detail: view }));
@@ -25,6 +27,25 @@ export function setView(view: SiteView) {
 export function onViewChange(listener: () => void) {
   document.addEventListener(EVENT, listener);
   return () => document.removeEventListener(EVENT, listener);
+}
+
+/** The cover lifts, and the page is about to show this section: what the visitor will see there can be fetched meanwhile. */
+export function setOut(section: string) {
+  root.dataset.bound = section;
+  reach(3000); // should it not come to that
+  document.dispatchEvent(new CustomEvent(SET_OUT));
+}
+function reach(ms: number) {
+  window.clearTimeout(lifting);
+  if (ms) lifting = window.setTimeout(reach, ms, 0); else delete root.dataset.bound;
+}
+
+/** That section, until it shows. */
+export const boundFor = () => root.dataset.bound;
+
+export function onSetOut(listener: () => void) {
+  document.addEventListener(SET_OUT, listener);
+  return () => document.removeEventListener(SET_OUT, listener);
 }
 
 /** Where the top of the page rests: 0, except on iOS (see --runway in global.css). */

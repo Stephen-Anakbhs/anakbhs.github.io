@@ -8,7 +8,7 @@
 // draws the film frame by frame (AnimatedHeroFallback.tsx).
 import { deliver } from "../lib/delivery";
 import { canPlay, COVER_FILM, playsInPage, runFilm } from "../lib/film";
-import { enlarged, getView, isCoverHash, onViewChange, pageTop } from "../lib/siteView";
+import { boundFor, enlarged, getView, isCoverHash, onSetOut, onViewChange, pageTop } from "../lib/siteView";
 import { fault } from "../lib/trouble";
 
 export type Cover = {
@@ -160,12 +160,8 @@ export function startCover() {
         } else refuse("autoplay-denied");
       }).finally(() => { if (attempt === attempts) pending = false; });
     };
-    // The page's start keeps the graphics process busy (the glass, above all the navigation's), and a film stands still
-    // each time: this one keeps its first frame until that is over, or for a moment.
-    let ready = 0;
-    const hold = () => !settled && performance.now() - (ready ||= performance.now()) < 1200;
     const away = () => (near() ? -Infinity : Infinity); // before all others, or nowhere
-    const film = runFilm(video, COVER_FILM, { wanted, near, away, hold, play: () => play(), leave, broken: () => refuse("cannot-play") });
+    const film = runFilm(video, COVER_FILM, { wanted, near, away, leaving: () => Boolean(boundFor()), play: () => play(), leave, broken: () => refuse("cannot-play") });
 
     const askBridge = () => {
       if (!wechat || bridgeAsked || !wanted()) return;
@@ -206,7 +202,8 @@ export function startCover() {
     video.addEventListener("playing", () => { window.clearTimeout(bridgeTimer); show(); });
     // Cached playback in WebKit can start before anything hears of it.
     video.addEventListener("timeupdate", () => { if (!video.paused && video.readyState >= 2 && video.currentTime > 0) show(); });
-    const stopView = onViewChange(refresh);
+    // While the page turns, its player may get to where it would ask for the next few megabytes.
+    const stopView = onViewChange(refresh), stopSetOut = onSetOut(() => { film.sync(); window.setTimeout(film.sync, 300); });
     const gestures = ["pointerdown", "touchend"];
     document.addEventListener("visibilitychange", refresh);
     document.addEventListener("WeixinJSBridgeReady", onBridge);
@@ -224,6 +221,7 @@ export function startCover() {
         window.clearTimeout(bridgeTimer);
         if (frame) video.cancelVideoFrameCallback(frame);
         stopView();
+        stopSetOut();
         document.removeEventListener("visibilitychange", refresh);
         document.removeEventListener("WeixinJSBridgeReady", onBridge);
         window.removeEventListener("pageshow", refresh);
@@ -237,14 +235,13 @@ export function startCover() {
   }
 
   let player: ReturnType<typeof createPlayer> | null = null;
-  let settled = false;
   const listeners = new Set<() => void>();
   const tell = () => listeners.forEach((listener) => listener());
   const cover: Cover = {
     fallback: null,
     showing: false,
     due: () => Boolean(player) && !player!.decoded() && getView() === "cover",
-    settle() { settled = true; player?.refresh(); },
+    settle() { player?.refresh(); },
     onChange(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     prepare,
     again() { setFallback(null); prepare(); },

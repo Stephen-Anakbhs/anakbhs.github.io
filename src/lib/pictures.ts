@@ -6,24 +6,26 @@
 // All of them are fetched soon after the page has opened, nearest the screen first, not as they scroll into
 // view: by the time the visitor gets there they are there. Only the animated figures, megabytes each, wait
 // until they are close, one after the other, and a film that is short of its next seconds goes before them all: those
-// already under way stop for it, and go on from there.
+// already under way stop for it, and go on from there. What has been asked for by then comes all the same (delivery.ts): on a line that has
+// shown to be a slow one neither they nor the next background are asked for on the way past, only once the page has come to rest.
 import { pictures, type PictureEntry } from "virtual:site-media";
 import { cover } from "./cover";
-import { deliver, forget, here, keep, kept, pause, tidy, WAITS, type Wanted } from "./delivery";
+import { deliver, forget, here, keep, kept, pause, quick, tidy, WAITS, type Wanted } from "./delivery";
 import { makeWay } from "./film";
 import { getView, onViewChange } from "./siteView";
 import { fault } from "./trouble";
 
 /** The distance of a picture the visitor has just asked for: it waits for nothing. */
 export const ASKED_FOR = -2;
-/** The distance of one that may be asked for next: it waits until nothing else is on its way, and keeps nothing waiting. */
+/** The distance of one that may be asked for next: it waits until nothing else is on its way and the page is at rest, and keeps nothing waiting. */
 export const AHEAD = Infinity;
-const LIGHT_AT_ONCE = 6;
+const LIGHT_AT_ONCE = 7;
 const LIGHT_BESIDE_FILM = 2; // once a film has had the line to itself for so long:
 const FILM_ALONE = 6000; // ms
-const HEAVY_AT_ONCE = 3; // on the screen; one while they are only close
+const HEAVY_AT_ONCE = 3; // on the screen, and on a line that has shown to be quick; one otherwise
 const HEAVY_WITHIN = 2; // screens
 const HEAVY_AFTER = 700; // ms after the page has turned: by then the films there have said whether they need the line
+const STILL = 600; // ms for which the page has been at rest, on a line that has shown not to be quick
 const FRUGAL_WITHIN = 1; // screens, where the visitor has asked for less traffic
 const CLEAR = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 // Two by two pixels, two of them clear.
@@ -72,6 +74,8 @@ export const standIn = (path: string) => pictures[path]?.mini ?? CLEAR;
 const arrived = new Map<string, string>();
 /** Where the picture is, once it is here. A search engine gets its address, whatever the page is doing. */
 export const pictureAt = (path: string) => arrived.get(path) ?? (searchEngine && pictures[path] ? path : undefined);
+/** Whether it is here or has been asked for: whatever is asked for now comes behind it. */
+export const pictureComes = (path: string) => arrived.has(path) || Boolean(errands.get(path)?.begun);
 
 const losses = new Map<string, number>();
 /** The browser cannot read a picture any more that was here (it has cleared away what it was kept in): the next one to
@@ -123,8 +127,8 @@ async function bring(path: string, waiting: () => void, yields?: () => boolean):
 type Place = { /** Screens away from what is on screen; -1: before all others; ASKED_FOR: now. */ distance: () => number; tell: (url: string) => void };
 type Errand = { path: string; heavy: boolean; begun: boolean; places: Set<Place> };
 const errands = new Map<string, Errand>();
-let light = 0, heavy = 0, ahead = 0, timer = 0;
-let contentShown = getView() === "content", turnedAt = 0;
+let light = 0, heavy = 0, ahead = 0, timer = 0, due = 0;
+let contentShown = getView() === "content", turnedAt = 0, movedAt = -Infinity;
 const films = new Set([cover.hungry]);
 let takenSince = 0;
 
@@ -135,6 +139,9 @@ export function giveWay(hungry: () => boolean) {
 }
 
 const filmIsShort = () => Array.from(films).some((hungry) => hungry());
+let watching = 0;
+/** As soon as none is any more, it goes on. */
+const watch = () => { if (filmIsShort()) watching = window.setTimeout(watch, 100); else { watching = 0; schedule(); } };
 
 /** Whether any but the animated ones are on their way. */
 export const picturesComing = () => light + ahead > 0;
@@ -147,8 +154,10 @@ export function screensAway(element: Element) {
 }
 
 function schedule(delay = 0) {
-  if (timer && delay) return;
+  const at = performance.now() + delay;
+  if (timer && at >= due) return;
   window.clearTimeout(timer);
+  due = at;
   timer = window.setTimeout(next, delay);
 }
 
@@ -163,19 +172,20 @@ function next() {
   const most = !taken ? LIGHT_AT_ONCE : now - takenSince > FILM_ALONE ? LIGHT_BESIDE_FILM : 0;
   const onContent = getView() === "content";
   const frugal = Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
+  const wait = Math.max(turnedAt + HEAVY_AFTER, quick() === false ? movedAt + STILL : 0) - now;
   for (const { errand, at } of waiting) {
     if (at <= ASKED_FOR) { run(errand); continue; }
     if (errand.heavy || (frugal && at > FRUGAL_WITHIN)) continue;
-    if (at === AHEAD) { if (!taken && !light && !heavy && !ahead) run(errand, true); continue; }
+    if (at === AHEAD) { if (!taken && !light && !heavy && !ahead && wait <= 0) run(errand, true); continue; }
     // What is on the screen is small and goes even before a film.
     if (light < (onContent && at <= 0 ? LIGHT_AT_ONCE : most)) run(errand);
   }
-  if (contentShown && !taken && !light && now - turnedAt < HEAVY_AFTER) schedule(HEAVY_AFTER);
+  if (!taken && !light && wait > 0) schedule(wait);
   else if (contentShown && !taken && !light) {
     const nearest = waiting.find(({ errand, at }) => errand.heavy && !errand.begun && at <= HEAVY_WITHIN);
-    if (nearest && heavy < (nearest.at <= 0 ? HEAVY_AT_ONCE : 1)) run(nearest.errand);
+    if (nearest && heavy < (nearest.at <= 0 && quick() ? HEAVY_AT_ONCE : 1)) run(nearest.errand);
   }
-  if (taken) schedule(400);
+  if (taken) { schedule(400); watching ||= window.setTimeout(watch, 100); }
 }
 
 function run(errand: Errand, early = false) {
@@ -221,7 +231,7 @@ if (typeof window !== "undefined") {
     if (getView() === "content") contentShown = true; else takenSince = 0; // the cover's film has the line to itself again
     schedule();
   });
-  const moved = () => schedule(150);
+  const moved = () => { movedAt = performance.now(); schedule(150); };
   window.addEventListener("scroll", moved, { passive: true });
   window.addEventListener("resize", moved, { passive: true });
   window.setTimeout(() => later(() => {
