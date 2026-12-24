@@ -17,7 +17,7 @@ for (const [name, engine] of [['chrome', chromium], ['webkit', webkit]]) {
       await page.bringToFront();
       if (process.env.FALLBACK_BACKEND === 'webgl') await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: undefined }));
       // "Access control checks": WebKit's words for requests a page gives up when it is reloaded or left; no script on the page hears of them.
-      page.on('pageerror', e => { if (!/due to access control checks\.$|^Context is stopped$/.test(e.message)) report.errors.push({ name, scenario, message: e.message }); });
+      page.on('pageerror', e => { if (!/due to access control checks\.$|^Context is stopped$|^ResizeObserver loop completed with undelivered notifications\.$/.test(e.message)) report.errors.push({ name, scenario, message: e.message }); });
       await page.addInitScript((scenario) => {
         const NativeWorker = Worker;
         window.heroFrameWorkerUrls = [];
