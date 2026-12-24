@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  # The sixth version against the fifth, by turns, the cover left by a click, then on through the page. The second server is a stand-in on the same machine.
+  # Firefox: a second look at the line where the first one leaves it open, against the version before, by turns. The second server is a stand-in on the same machine.
   road:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -18,26 +18,15 @@ jobs:
       max-parallel: 13
       matrix:
         include:
-          - { name: c650-straight, engine: chromium, rate: 650, way: straight, rounds: 5, builds: "live47 try4", far: 150, more: "--stand-in --click --tour --seconds=14" }
-          - { name: c1000-straight, engine: chromium, rate: 1000, way: straight, rounds: 6, builds: "live47 try4", far: 150, more: "--stand-in --click --tour --seconds=14" }
-          - { name: c2000-straight, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "live47 try4", far: 150, more: "--stand-in --click --tour --seconds=9" }
-          - { name: c4000-straight, engine: chromium, rate: 4000, way: straight, rounds: 7, builds: "live47 try4", far: 150, more: "--stand-in --click --tour --seconds=6" }
-          - { name: c12000-straight, engine: chromium, rate: 12000, way: straight, rounds: 6, builds: "live47 try4", far: 60, more: "--stand-in --click --tour --seconds=5" }
-          - { name: c650-papers, engine: chromium, rate: 650, way: papers, rounds: 5, builds: "live47 try4", far: 150, more: "--stand-in --click --tour --seconds=14" }
-          - { name: c1000-papers, engine: chromium, rate: 1000, way: papers, rounds: 6, builds: "live47 try4", far: 150, more: "--stand-in --click --tour --seconds=14" }
-          - { name: c1000-cover6, engine: chromium, rate: 1000, way: straight, rounds: 6, builds: "live47 try4", far: 150, more: "--stand-in --click --tour --seconds=10 --cover=6000" }
-          - { name: c2000-cover6, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "live47 try4", far: 150, more: "--stand-in --click --tour --seconds=9 --cover=6000" }
-          - { name: c4000-cover6, engine: chromium, rate: 4000, way: straight, rounds: 6, builds: "live47 try4", far: 150, more: "--stand-in --click --tour --seconds=6 --cover=6000" }
-          - { name: c12000-cover6, engine: chromium, rate: 12000, way: straight, rounds: 6, builds: "live47 try4", far: 60, more: "--stand-in --click --tour --seconds=5 --cover=6000" }
-          - { name: c-main-good, engine: chromium, rate: 3000, way: straight, rounds: 7, builds: "live47 try4", far: 150, more: "--stand-in --click --tour --seconds=6 --main=3000 --main-first" }
-          - { name: c-main-500, engine: chromium, rate: 3000, way: straight, rounds: 6, builds: "live47 try4", far: 150, more: "--stand-in --click --tour --seconds=9 --main=500 --main-first" }
-          - { name: c-main-25, engine: chromium, rate: 2000, way: straight, rounds: 6, builds: "live47 try4", far: 150, more: "--stand-in --click --tour --seconds=9 --main=25 --main-first" }
-          - { name: f650-straight, engine: firefox, rate: 650, way: straight, rounds: 4, builds: "live47 try4", far: 150, more: "--stand-in --even --click --tour --seconds=16" }
-          - { name: f1000-straight, engine: firefox, rate: 1000, way: straight, rounds: 5, builds: "live47 try4", far: 150, more: "--stand-in --even --click --tour --seconds=16" }
-          - { name: f1000-papers, engine: firefox, rate: 1000, way: papers, rounds: 5, builds: "live47 try4", far: 150, more: "--stand-in --even --click --tour --seconds=16" }
-          - { name: f2000-straight, engine: firefox, rate: 2000, way: straight, rounds: 6, builds: "live47 try4", far: 150, more: "--stand-in --even --click --tour --seconds=14" }
-          - { name: f4000-straight, engine: firefox, rate: 4000, way: straight, rounds: 6, builds: "live47 try4", far: 150, more: "--stand-in --even --click --tour --seconds=10" }
-          - { name: f12000-straight, engine: firefox, rate: 12000, way: straight, rounds: 6, builds: "live47 try4", far: 60, more: "--stand-in --even --click --tour --seconds=8" }
+          - { name: f650-straight, engine: firefox, rate: 650, way: straight, rounds: 4, builds: "try4 t7", far: 150, more: "--stand-in --even --click --tour --seconds=14" }
+          - { name: f1000-straight, engine: firefox, rate: 1000, way: straight, rounds: 5, builds: "try4 t7", far: 150, more: "--stand-in --even --click --tour --seconds=14" }
+          - { name: f1000-papers, engine: firefox, rate: 1000, way: papers, rounds: 5, builds: "try4 t7", far: 150, more: "--stand-in --even --click --tour --seconds=14" }
+          - { name: f2000-straight, engine: firefox, rate: 2000, way: straight, rounds: 8, builds: "try4 t7", far: 150, more: "--stand-in --even --click --tour --seconds=13" }
+          - { name: f2000-papers, engine: firefox, rate: 2000, way: papers, rounds: 6, builds: "try4 t7", far: 150, more: "--stand-in --even --click --tour --seconds=13" }
+          - { name: f2000-cover6, engine: firefox, rate: 2000, way: straight, rounds: 6, builds: "try4 t7", far: 150, more: "--stand-in --even --click --tour --seconds=13 --cover=6000" }
+          - { name: f3000-straight, engine: firefox, rate: 3000, way: straight, rounds: 6, builds: "try4 t7", far: 150, more: "--stand-in --even --click --tour --seconds=10" }
+          - { name: f4000-straight, engine: firefox, rate: 4000, way: straight, rounds: 7, builds: "try4 t7", far: 150, more: "--stand-in --even --click --tour --seconds=10" }
+          - { name: f12000-straight, engine: firefox, rate: 12000, way: straight, rounds: 7, builds: "try4 t7", far: 60, more: "--stand-in --even --click --tour --seconds=8" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -53,26 +42,3 @@ jobs:
         with:
           name: ${{ matrix.name }}
           path: output/probe/
-  # A connection dies while the project films come.
-  dies:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      max-parallel: 5
-      matrix:
-        include:
-          - { name: d-c-second, engine: chromium, more: "--die=second --after=0,1000,3000 --second=2000 --in-turn --latency=150 --rounds=2 --seconds=25" }
-          - { name: d-c-second-slow, engine: chromium, more: "--die=second --after=0,1000,3000 --second=800 --in-turn --latency=150 --rounds=2 --seconds=25" }
-          - { name: d-c-443, engine: chromium, more: "--die=second --ports=443 --after=0,1000,3000 --second=2000 --in-turn --latency=150 --rounds=2 --seconds=25" }
-          - { name: d-c-both, engine: chromium, more: "--die=both --after=500,2000 --second=2000 --site=1000 --in-turn --latency=150 --rounds=2 --seconds=25" }
-          - { name: d-f-second, engine: firefox, more: "--die=second --after=0,1000,3000 --second=2000 --in-turn --latency=150 --rounds=2 --seconds=25" }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: bash probe/dies.sh "${{ matrix.engine }}" live47 try4
-        timeout-minutes: 35
-        env:
-          MORE: ${{ matrix.more }}
