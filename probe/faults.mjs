@@ -28,7 +28,7 @@ const OTHER = /(?:\$\{([\w$]+)\}|https:\/\/renjun-media\.pages\.dev)\$\{([\w$]+&
 // them, and the rest are wherever there is room.
 const ROADS = /(?:\$\{([\w$]+)\}|https:\/\/renjun-media\.pages\.dev)\$\{([\w$]+\[2\*([\w$]+)\+Number\([\w$]+\(\3\)\)\])\}/g;
 // And since the fifth version one list for the whole page, of which two are in use at a time: `${host}${doors[+!!aside()]}`.
-const DOORS = /\$\{([\w$]+)\}\$\{([\w$]+\[\+!![\w$]+\(\)\])\}/g;
+const DOORS = /\$\{([\w$]+)\}\$\{([\w$]+\[\+!![\w$]+(?:\(\))?\])\}/g; // the sixth version hands the way over: `${host}${doors[+!!way]}`
 const PORTS = [":8443", ":2053", ":2083", ":2087", ":2096"];
 
 export async function serve({ dist, main = 4394, backup = 4395, other = 0, latency = 0, h2 = false, relay = false, deep = 0, far: farAway = 0, realBackup = false, page = (html) => html }) {
