@@ -51,6 +51,7 @@
       //   rgServer    the server to ask first for anything else: 0 is this site, 1 the second one (until then, a guess)
       //   rgPace      the pace of the one and the other as far as it is known, in KB a second
       //   rgBytes     how many bytes have been fetched from each (lib/delivery.ts goes on counting)
+      //   rgHeard     when the last of them came: from here, from there, and from there with credentials (there are none)
       //   rgReady()   the page is there as far as the program needs it
       //   rgBoot()    the program that came does not run: the other server's copy
       //   rgAnew()    loads the page anew, unless that has just been done
@@ -64,7 +65,7 @@
         const clock = () => performance.now();
         const began = performance.getEntriesByType("navigation")[0]?.requestStart || clock();
         const over = () => window.rgApp || document.querySelector(".plain-page");
-        const pace = (window.rgPace = []), bytesOf = (window.rgBytes ??= [0, 0]);
+        const pace = (window.rgPace = []), bytesOf = (window.rgBytes ??= [0, 0]), heard = (window.rgHeard ??= [0, 0, 0]);
         const waits = [0, 0]; // before which neither is asked again
         let runs = []; // the requests under way, the elder first
         let first = 0, misses = 0, odd = 0, timer = 0, near = false, ready = false, program, here;
@@ -90,13 +91,13 @@
         };
         Object.defineProperty(window, "rgServer", { get: () => program?.server ?? [...runs].sort((a, b) => left(a) - left(b) || 0)[0]?.server ?? first });
         const ask = async (server) => {
-          const run = { server, got: 0, parts: [], marks: [], last: clock(), stop: new AbortController() };
+          const run = { server, aside: Boolean(server && misses), got: 0, parts: [], marks: [], last: clock(), stop: new AbortController() };
           runs.push(run);
           try {
             // After a miss: not what the browser has kept, and on another connection (it keeps those with and without cookies
             // apart, and one can be dead without anyone knowing).
             const answer = await fetch(servers[server] + path, { signal: run.stop.signal, ...(misses ? { cache: "reload", credentials: server ? "include" : "omit" } : { cache: "force-cache" }) });
-            if (!answer.ok) compare(); // gone
+            if (!answer.ok && !server) compare(); // gone. That the second server has none may be a matter of minutes.
             if (!answer.ok || !/script/.test(answer.headers.get("content-type"))) throw 0; // or a web page of whoever sits on the line
             const reader = answer.body.getReader();
             for (;;) {
@@ -105,7 +106,7 @@
               run.parts.push(value);
               run.got += value.length;
               bytesOf[server] += value.length * (packed / size);
-              run.last = clock();
+              heard[run.aside ? 2 : server] = run.last = clock();
               if (!run.from) { run.from = run.last; run.head = run.got; }
               run.marks.push([run.last, run.got]);
             }
@@ -146,6 +147,7 @@
         const arrive = (run) => {
           if (program || !runs.includes(run)) return;
           program = run;
+          if (run.aside) window.rgAside = true;
           window.clearInterval(timer);
           runs.forEach(drop);
           remember();
