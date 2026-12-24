@@ -2,7 +2,7 @@
 // window's own edges.   node clipped.mjs <base> [--engine firefox] [--sizes 320x640,…] [--min-font 16] [--shots dir] [--root-font 24]
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
-const playwright = createRequire(import.meta.url)("playwright");
+const playwright = createRequire(import.meta.url)("./playwright.cjs");
 const argv = process.argv.slice(2);
 const value = (name, or) => { const i = argv.indexOf(`--${name}`); return i < 0 ? or : argv[i + 1]; };
 const base = argv[0], engine = value("engine", "chromium"), shots = value("shots", ""), minFont = value("min-font", ""), rootFont = value("root-font", "");

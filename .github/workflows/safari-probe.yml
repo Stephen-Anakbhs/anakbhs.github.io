@@ -9,59 +9,30 @@ permissions:
   contents: read
 
 jobs:
-  # The whole site with its real second server over a narrow line: the server as it is (s26), all films whole and several at once (i26),
-  # the first part of each apart and the smallest first (w26).
-  line:
+  # Every round of the bug hunt with the browsers people have today (Chromium 161, Firefox 162, WebKit 27.2), the fourth version.
+  rounds:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 170
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
-        include:
-          - { name: h3-quick, way: quick, engine: chromium, rates: "650,1000", times: 3, builds: "s26 i26 w26", h3: "range-six.renjun-media.pages.dev:443,range-inc.renjun-media.pages.dev:443,range-own.renjun-media.pages.dev:443" }
-          - { name: h3-papers, way: papers, engine: chromium, rates: "650,1000", times: 3, builds: "s26 i26 w26", h3: "range-six.renjun-media.pages.dev:443,range-inc.renjun-media.pages.dev:443,range-own.renjun-media.pages.dev:443" }
-          - { name: h2-quick, way: quick, engine: chromium, rates: "650,1000", times: 3, builds: "s26 i26 w26", h3: "no" }
-          - { name: h2-papers, way: papers, engine: chromium, rates: "650,1000", times: 3, builds: "s26 i26 w26", h3: "no" }
-          - { name: firefox-quick, way: quick, engine: firefox, rates: "650,1000", times: 3, builds: "s26 i26 w26", h3: "" }
-          - { name: firefox-papers, way: papers, engine: firefox, rates: "650,1000", times: 3, builds: "s26 i26 w26", h3: "" }
+        engine: [chromium, firefox, webkit]
+        lane:
+          - { name: a, rounds: "round20 round19 round3 round4" }
+          - { name: b, rounds: "round14 round15 round2 round5" }
+          - { name: c, rounds: "round17 round18 round13 round6 round7" }
+          - { name: d, rounds: "round12 round16 round8 round9 round10 round11" }
+          - { name: e, rounds: "faults films_order reload-1000 reload-300" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: bash probe/real_net.sh ${{ matrix.way }} ${{ matrix.rates }} 100 ${{ matrix.engine }} ${{ matrix.times }} ${{ matrix.builds }}
-        timeout-minutes: 50
-        env:
-          MEDIA_BACKUP: https://range-six.renjun-media.pages.dev
-          FILES: "1"
-          SHOTS: "1"
-          H3: ${{ matrix.h3 }}
-          STAY: "24"
+      - run: bash probe/rounds.sh next ${{ matrix.engine }} newest ${{ matrix.lane.rounds }}
+        timeout-minutes: 160
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.name }}
-          path: output/probe/
-  ios:
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 80
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        include:
-          - { name: ios18-se, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: fourth, only: "walk,second,second-650" }
-          - { name: ios15-iphone8, runner: macos-15, ios: "15.5", device: "iPhone 8", part: fourth, only: "walk,second,second-650" }
-          - { name: ios26-iphone17pro, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: fourth, only: "walk,second,second-650" }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: bash probe/run-ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "${{ matrix.part }}" "${{ matrix.only }}"
-        timeout-minutes: 75
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ${{ matrix.name }}
+          name: rounds-${{ matrix.engine }}-${{ matrix.lane.name }}
           path: output/probe/

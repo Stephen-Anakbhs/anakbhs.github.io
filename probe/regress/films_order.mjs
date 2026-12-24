@@ -3,7 +3,7 @@
 // direct: the page is opened at #projects. cover: opened at the cover, Projects chosen 5 s later. scroll: opened at #about, scrolled down at a reader's pace.
 import { createRequire } from "node:module";
 import { serve } from "./faults.mjs";
-const playwright = createRequire(import.meta.url)("playwright");
+const playwright = createRequire(import.meta.url)("./playwright.cjs");
 const args = process.argv.slice(2), option = (name, other) => { const at = args.indexOf(`--${name}`); return at < 0 ? other : args[at + 1]; };
 const [dists, rates, how] = args, phone = args.includes("--phone"), engine = option("engine", "chromium"), times = Number(option("times", 1)), latency = Number(option("latency", 40));
 let port = Number(option("port", 4720));

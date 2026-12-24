@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { serve } from "./faults.mjs";
-const playwright = createRequire(import.meta.url)("playwright");
+const playwright = createRequire(import.meta.url)("./playwright.cjs");
 const argv = process.argv.slice(2);
 const option = (name, fallback) => { const at = argv.indexOf(`--${name}`); return at < 0 ? fallback : argv.splice(at, 2)[1]; };
 const only = option("only", "").split(",").filter(Boolean), shots = option("shots", ""), port = Number(option("port", 4960));

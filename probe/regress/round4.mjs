@@ -1,12 +1,12 @@
 // What the third report named (films, cover): node round4.mjs <dist> [engine] [--only a,b]
 import { createRequire } from "node:module";
 import { serve } from "./faults.mjs";
-const playwright = createRequire(import.meta.url)("playwright");
+const playwright = createRequire(import.meta.url)("./playwright.cjs");
 const args = process.argv.slice(2), only = args.includes("--only") ? args[args.indexOf("--only") + 1].split(",") : null;
 const [dist, engine = "chromium"] = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--only");
 const COVER = /hero-background/, chromium = engine === "chromium";
 const browser = await playwright[engine].launch({ headless: true, args: chromium ? ["--enable-gpu", "--ignore-gpu-blocklist", "--force_low_power_gpu"] : [] });
-let port = 4900 + (process.pid % 10) * 10;
+let port = 14800 + (process.argv.includes("firefox") ? 100 : process.argv.includes("webkit") ? 150 : 0);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const refusePlay = () => { HTMLMediaElement.prototype.play = function () { return Promise.reject(new DOMException("no", "NotAllowedError")); }; };
 const film = (page) => page.evaluate(() => { const v = document.querySelector("video.hero-video"); return { t: v?.currentTime ?? -1, paused: v?.paused, src: (v?.currentSrc ?? "").replace(/.*:(\d+)\/.*hero-background-(\w+).*/, "$1 $2"), fallback: window.rgCover?.fallback, ranges: v ? Array.from({ length: v.buffered.length }, (_, i) => [v.buffered.start(i).toFixed(1), v.buffered.end(i).toFixed(1)].join("-")).join(" ") : "" }; });

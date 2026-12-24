@@ -2,13 +2,13 @@
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { serve } from "./faults.mjs";
-const playwright = createRequire(import.meta.url)("playwright");
+const playwright = createRequire(import.meta.url)("./playwright.cjs");
 const args = process.argv.slice(2), only = args.includes("--only") ? args[args.indexOf("--only") + 1].split(",") : null;
 const [dist, engine = "chromium"] = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--only");
 const chromium = engine === "chromium";
 const PICTURE = /\.(webp|avif|png|jpe?g|svg)$/, CONTENT = "/?scene=stone#about";
 const browser = await playwright[engine].launch({ headless: true, args: chromium ? ["--enable-gpu", "--ignore-gpu-blocklist", "--force_low_power_gpu"] : [] });
-let port = 4600 + (process.pid % 9) * 20;
+let port = 15000 + (process.argv.includes("firefox") ? 100 : process.argv.includes("webkit") ? 150 : 0);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Pictures on the page: how many, how many are the real ones, which are not. */
 const pictures = (page) => page.evaluate(() => {

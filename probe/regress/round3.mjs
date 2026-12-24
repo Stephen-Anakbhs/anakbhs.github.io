@@ -2,13 +2,13 @@
 import { createRequire } from "node:module";
 import { readdirSync } from "node:fs";
 import { serve } from "./faults.mjs";
-const playwright = createRequire(import.meta.url)("playwright");
+const playwright = createRequire(import.meta.url)("./playwright.cjs");
 const args = process.argv.slice(2), only = args.includes("--only") ? args[args.indexOf("--only") + 1].split(",") : null;
 const [dist, engine = "chromium"] = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--only");
 const COVER = /hero-background/, FILM = /\.mp4$/, content = "/?scene=stone#about";
 const chromium = engine === "chromium";
 const browser = await playwright[engine].launch({ headless: true, args: chromium ? ["--enable-gpu", "--ignore-gpu-blocklist", "--force_low_power_gpu"] : [] });
-let port = 4700 + (process.pid % 20) * 10;
+let port = 14600 + (process.argv.includes("firefox") ? 100 : process.argv.includes("webkit") ? 150 : 0);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const refusePlay = () => { HTMLMediaElement.prototype.play = function () { return Promise.reject(new DOMException("no", "NotAllowedError")); }; };
 /** The cover's film every 100 ms for `ms`. */

@@ -2,7 +2,7 @@
 // translator does in Chrome, and so is whatever React adds afterward.  node translated.mjs <base> [engine] [shots] [--mobile]
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
-const playwright = createRequire(import.meta.url)("playwright");
+const playwright = createRequire(import.meta.url)("./playwright.cjs");
 const argv = process.argv.slice(2), mobile = argv.includes("--mobile");
 const [base, engine = "chromium", shots = ""] = argv.filter((a) => !a.startsWith("--"));
 if (shots) mkdirSync(shots, { recursive: true });

@@ -1,7 +1,7 @@
 // Does any reading panel touch the window's edge? Every width from 320 to 1400, in every scene and look:
 //   node panel_margins.mjs <base> [engine] [least px] [--shots dir]
 import { createRequire } from "node:module";
-const playwright = createRequire(import.meta.url)("playwright");
+const playwright = createRequire(import.meta.url)("./playwright.cjs");
 const argv = process.argv.slice(2), at = argv.indexOf("--shots"), shots = at < 0 ? "" : argv.splice(at, 2)[1];
 const [base, engine = "chromium", least = "8"] = argv;
 const browser = await playwright[engine].launch(engine === "chromium" ? { args: ["--host-resolver-rules=MAP stats.renjun.one 127.0.0.1:9, MAP renjun-stats.pages.dev 127.0.0.1:9"] } : {});

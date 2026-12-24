@@ -2,14 +2,14 @@
 import { createRequire } from "node:module";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { serve } from "./faults.mjs";
-const playwright = createRequire(import.meta.url)("playwright");
+const playwright = createRequire(import.meta.url)("./playwright.cjs");
 const media = JSON.parse(readFileSync(new URL("../../src/content/media.json", import.meta.url), "utf8"));
 const args = process.argv.slice(2), only = args.includes("--only") ? args[args.indexOf("--only") + 1].split(",") : null;
 const [dist, engine = "chromium"] = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--only");
 const program = `/assets/${readdirSync(`${dist}/assets`).find((f) => /^index-.*\.js$/.test(f))}`;
 const PROGRAM = /\/assets\/index-.*\.js$/, PICTURE = /\/media\/.*\.(avif|webp|png|jpe?g|svg)$/, content = "/?scene=stone#about";
 const browser = await playwright[engine].launch({ headless: true, args: engine === "chromium" ? ["--enable-gpu", "--ignore-gpu-blocklist", "--force_low_power_gpu"] : [] });
-let port = 5200 + (process.pid % 40) * 10; // clear of the previews
+let port = 14400 + (process.argv.includes("firefox") ? 100 : process.argv.includes("webkit") ? 150 : 0); // clear of the previews
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** A fault that strikes each file `times` times. */
 const each = (pattern, times) => { const seen = new Map(); return { test: (path) => { if (!pattern.test(path)) return false; const n = seen.get(path) ?? 0; seen.set(path, n + 1); return n < times; } }; };
