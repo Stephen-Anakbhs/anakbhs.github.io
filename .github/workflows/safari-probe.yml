@@ -9,27 +9,35 @@ permissions:
   contents: read
 
 jobs:
-  # The next candidate on iPhones: a slow line, the same page four times in turn beside the released version, and the site from one end to the other.
-  ios:
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 65
+  # The released version against the final candidate, by turns: the cover left by a click, then on through the page; and the same once more in the same browser. The second server is a stand-in on the same machine.
+  road:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 10
       matrix:
         include:
-          - { name: next26, runner: macos-26, ios: "26.2", device: "iPhone 17 Pro", part: fourth, only: "walk,second,second-650,again-quick,again-live-quick,again-slow,again-live-slow" }
-          - { name: next18, runner: macos-15, ios: "18.6", device: "iPhone SE (3rd generation)", part: fourth, only: "walk,second,second-650,again-quick,again-live-quick,again-slow,again-live-slow" }
+          - { name: k560-5700-300-cover3, engine: chromium, rate: 5700, way: straight, rounds: 5, builds: "try18 t33", far: 150, more: "--stand-in --click --tour --main-first --again --main=560 --latency=300 --seconds=12 --cover=3000" }
+          - { name: k560-5700-300-cover1, engine: chromium, rate: 5700, way: straight, rounds: 5, builds: "try18 t33", far: 150, more: "--stand-in --click --tour --main-first --again --main=560 --latency=300 --seconds=12 --cover=1500" }
+          - { name: k560-5700-90-cover3, engine: chromium, rate: 5700, way: straight, rounds: 5, builds: "try18 t33", far: 45, more: "--stand-in --click --tour --main-first --again --main=560 --latency=90 --seconds=12 --cover=3000" }
+          - { name: k650-650-300-cover5, engine: chromium, rate: 650, way: straight, rounds: 5, builds: "try18 t33", far: 150, more: "--stand-in --click --tour --main-first --again --main=650 --latency=300 --seconds=16 --cover=5000" }
+          - { name: k650-650-100-cover3, engine: chromium, rate: 650, way: straight, rounds: 5, builds: "try18 t33", far: 50, more: "--stand-in --click --tour --main-first --again --main=650 --latency=100 --seconds=14 --cover=3000" }
+          - { name: k1000-1000-200-cover3, engine: chromium, rate: 1000, way: straight, rounds: 5, builds: "try18 t33", far: 100, more: "--stand-in --click --tour --main-first --again --main=1000 --latency=200 --seconds=12 --cover=3000" }
+          - { name: k2000-2000-200-cover3, engine: chromium, rate: 2000, way: straight, rounds: 5, builds: "try18 t33", far: 100, more: "--stand-in --click --tour --main-first --again --main=2000 --latency=200 --seconds=9 --cover=3000" }
+          - { name: k300-3000-200-cover3, engine: chromium, rate: 3000, way: straight, rounds: 4, builds: "try18 t33", far: 100, more: "--stand-in --click --tour --main-first --again --main=300 --latency=200 --seconds=16 --cover=3000" }
+          - { name: k12000-12000-40-cover1, engine: chromium, rate: 12000, way: straight, rounds: 5, builds: "try18 t33", far: 20, more: "--stand-in --click --tour --main-first --again --main=12000 --latency=40 --seconds=6 --cover=1500" }
+          - { name: kf560-5700-300-cover5, engine: firefox, rate: 5700, way: straight, rounds: 4, builds: "try18 t33", far: 150, more: "--stand-in --click --tour --main-first --again --main=560 --latency=300 --seconds=14 --cover=5000" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: cp -R probe/builds/try18 probe/builds/live
-      - run: bash probe/run-ios.sh "${{ matrix.ios }}" "${{ matrix.device }}" "${{ matrix.part }}" "${{ matrix.only }}"
-        timeout-minutes: 60
+      - run: bash probe/road.sh "${{ matrix.engine }}" "${{ matrix.rate }}" "${{ matrix.way }}" "${{ matrix.rounds }}" ${{ matrix.builds }}
+        timeout-minutes: 40
         env:
-          BUILD: t33
+          FAR: ${{ matrix.far }}
+          MORE: ${{ matrix.more }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
