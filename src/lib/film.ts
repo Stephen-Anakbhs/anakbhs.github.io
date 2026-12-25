@@ -633,8 +633,8 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
   /** The seconds that a version asked for now would have to wait, with so many bytes a second. */
   const waitFor = (one: Film, speed: number) => outlook(speed, one, Math.max(place > 0.1 ? needed(one, place) : 0, heldOf(one)), one.bytes).wait;
   /** The best of these versions that will soon play through; if none will, the one that waits the least. */
-  const fitting = (versions: string[], speed: number) => {
-    const films = versions.map(filmAt), waits = films.map((one) => waitFor(one, speed)), first = waits.findIndex((wait) => wait < TOO_LONG);
+  const fitting = (versions: string[], speed: number, limit = TOO_LONG) => {
+    const films = versions.map(filmAt), waits = films.map((one) => waitFor(one, speed)), first = waits.findIndex((wait) => wait < limit);
     return films[first < 0 ? waits.lastIndexOf(Math.min(...waits)) : first];
   };
   /** Bytes a second to count on from this server, as far as its pace has shown (`since` then): the films beside it that need the line
@@ -706,7 +706,10 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     // (looksFirst) What is known of the line, or, while another film keeps it busy and it has not shown its pace, what is to be feared.
     const poor = looksFirst && !sendsAtOnce(which) && (visit.rgSlowLine || (pace(which) ? pace(which) < GOOD : visit.rgGood !== which && busy()));
     if (choose) {
-      const best = found?.[0] ?? (again !== undefined ? itself : poor && heldOf(itself) < itself.bytes ? lightest : speed ? fitting(paths, speed) : heldOf(itself) === itself.bytes ? itself : filmAt(firstFilm(paths)));
+      // A project film whose player gets its source at once (Safari's) has nobody ahead of it, and if it changes to the light version, all that has come of it is
+      // lost: on a line of 650 KB a second most of them did, two seconds after they had begun as they are (iPhone SE, 12-25).
+      const limit = ahead && !goesOn && !looksFirst ? SOON : TOO_LONG;
+      const best = found?.[0] ?? (again !== undefined ? itself : poor && heldOf(itself) < itself.bytes ? lightest : speed ? fitting(paths, speed, limit) : heldOf(itself) === itself.bytes ? itself : filmAt(firstFilm(paths)));
       if (best.path !== film.path) most = 0;
       film = best;
     }
