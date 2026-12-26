@@ -250,11 +250,14 @@ export async function weigh(file: Wanted, from: Server, ahead = false, again?: S
   const lost = from ? !ahead && mendable() && brought(from) === had : known && !began; // nothing has come from the second server
   if (lost) inVain(road);
   weighing = false;
-  if (mendable() && ((from && lost) || way !== aside() || (visit.rgTurned ?? 0) > asked)) return; // it is its connection: the next look tells, on another one
   const told = (performance.getEntriesByName(new URL(address, document.baseURI).href) as PerformanceResourceTiming[]).pop();
   const now = performance.now(), ms = now - began, quick = ms < 300 || (again !== undefined && (told?.encodedBodySize ?? 0) >= ENOUGH); // then there is little to count, but the browser has a clock of its own
   if (told?.responseStart) proves(other, (told.encodedBodySize / (told.responseEnd - told.requestStart)) * 1000);
   const theirs = !quick ? (brought(other) - before[1]) / ms : told?.responseStart ? told.encodedBodySize / (told.responseEnd - told.responseStart || 1) : ENOUGH / (now - asked);
+  // It is its connection: the next look tells, on another one. (But if this site has just brought all of its piece and is good for every film, that settles it. It takes
+  // less than a quarter of a second then, and of a second server that sends 25 KB a second nothing comes in most of them: the same 400 KB were fetched four or five
+  // times, and the cover's film stood there for a second and a half longer, 12-27.)
+  if (mendable() && ((from && lost) || way !== aside() || (visit.rgTurned ?? 0) > asked) && !(from && (told?.encodedBodySize ?? got) >= ENOUGH / 2 && 1000 * theirs > GOOD)) return;
   const ours = ahead ? (pace(from) || shown(from)) / 1000 : quick ? (brought(from) - had) / (now - asked) : (brought(from) - before[0] + BLOCK) / ms;
   const [, drain, first] = draining(from), wins = theirs > (first && drain > SOON_GONE ? 0.7 : 1.5) * ours;
   const blind = ahead && !ours;
@@ -269,7 +272,7 @@ export async function weigh(file: Wanted, from: Server, ahead = false, again?: S
   // it stays as it is.
   const [here, there] = other ? [ours, theirs] : [theirs, ours], best = Math.max(pace(0), shown(0)) / 1000;
   try { if (better()) { if ((best || !other) && Math.min(MOST / 1000, there) > Math.max(SLOW / 1000, 3 * best, 3 * here)) localStorage.setItem("rg-second-first", `${Date.now()}`); } else if (began && here > 1.5 * there) localStorage.removeItem("rg-second-first"); } catch { /* no memory */ }
-  visit.rgWorse = theirs < 0.5 * ours ? other : undefined;
+  visit.rgWorse = theirs < 0.5 * ours ? other : ours < 0.5 * theirs ? from : undefined; // (either may be: sent round by the second server, which had just lost, three films came at 25 KB a second, 12-27)
   if (1000 * (visit.rgBetter === other ? theirs : from ? ours : 0) > SLOW) visit.rgSlowLine = false;
   visit.rgWeighed = now;
   if (theirs) show(other, Math.min(MOST, 1000 * theirs));
