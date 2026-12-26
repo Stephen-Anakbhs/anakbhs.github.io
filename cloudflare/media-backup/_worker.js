@@ -100,8 +100,9 @@ export default {
     }
     headers.set("Content-Range", `bytes ${from}-${to}/${size}`);
     headers.set("Content-Length", String(to - from + 1));
-    // By its version only: what lies at an address that begins with /a is not always the same.
-    const key = version === "a" ? null : new Request(new URL(url.pathname, url));
+    // By its version only: what lies at an address that begins with /a is not always the same. And only if it is that version: the file as it is now, kept at the
+    // address of one that is gone, was taken for that one from the second time on, and handed out in parts to a page that has the other parts of the old one (12-27).
+    const key = version === "a" || !lasting ? null : new Request(new URL(url.pathname, url));
     return new Response(request.method === "HEAD" ? null : await part(file, key, from, to, size, context), { status: 206, headers });
   },
 };
