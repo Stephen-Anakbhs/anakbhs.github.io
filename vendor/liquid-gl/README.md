@@ -398,6 +398,8 @@ upstream refraction and media shaders remain, except for the tint blend below.
   below the lowest lens instead of covering the viewport.
 - A video's frame is placed as `object-fit` and `object-position` place it on
   the page (the upstream mapping stretched the frame to the element's box).
+- The last frame of a video that has left the page is closed, not held until
+  the last renderer goes.
 - `captureSnapshot()` called during a capture is served after it, not dropped.
 - `tint` differs from the text above: it lies over the glass as a veil of its
   color (`mix(glass, tint.rgb, tint.a)`, as the CSS fallback draws it), where

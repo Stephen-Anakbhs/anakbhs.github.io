@@ -152,6 +152,12 @@ const liquidGL = (() => {
   };
   const videoImages = new Map();
   const videoImage = (video) => {
+    // A player that has been taken out of the page (the cover's, after a fault) has left its last frame, and a decoder keeps its pictures for as long as one is held.
+    for (const [gone, { heldSource }] of videoImages) {
+      if (gone.isConnected) continue;
+      heldSource?.close();
+      videoImages.delete(gone);
+    }
     // Animated image/canvas fallback uses the same cropped live-backdrop path and optics.
     if (video instanceof HTMLImageElement || video instanceof HTMLCanvasElement) {
       const width = video instanceof HTMLImageElement ? video.naturalWidth : video.width;
