@@ -143,10 +143,6 @@ export function firstFilm(paths: string[]) {
 }
 const savesData = () => Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
 
-/** Whether the browser has found the line a quick one by now, with whatever it has fetched on it before: 10 megabits are the most that Chromium
- * ever says. */
-const saysQuick = () => ((navigator as Navigator & { connection?: { downlink?: number } }).connection?.downlink ?? 0) > 9;
-
 /** The bytes that must be here for the picture at this second. */
 function needed({ needs, bytes }: Film, second: number) {
   const at = Math.min(Math.max(second, 0), needs.length - 1), low = Math.floor(at);
@@ -198,7 +194,11 @@ function whole(): string[] {
     return Array.isArray(list) && keepsWhatCame ? list : [];
   } catch { return []; }
 }
+/** Those of them that have shown to be there on this visit: a browser clears its cache without a word. Three cards whose films were gone asked the second server for
+ * all of them at once; it sent 25 KB a second by then, and they moved after 6 to 8 seconds, not after one (12-27). */
+const seenHere = new Set<string>();
 function remember(address: string, is: boolean) {
+  if (is) seenHere.add(address); else seenHere.delete(address);
   const known = whole();
   if (!keepsWhatCame || known.includes(address) === is) return;
   try { localStorage.setItem(KEPT, JSON.stringify([...known.filter((one) => one !== address), ...(is ? [address] : [])].slice(-20))); } catch { /* no memory */ }
@@ -264,6 +264,24 @@ function opening(film: Film, speed: number, delay: number) {
 /** What the browser has to say of each time that a file has been asked for; and whether it had that already. */
 const timesOf = (address: string) => performance.getEntriesByName(new URL(address, document.baseURI).href) as PerformanceResourceTiming[];
 const wasHere = ({ transferSize, encodedBodySize }: PerformanceResourceTiming) => transferSize < encodedBodySize;
+const searches = new Map<string, Promise<void>>();
+/** Looks for a film that an earlier visit has left whole, once: a kilobyte from either end. What is there comes in a moment and without the line; else one of them is asked for in vain.
+ * (Two at a time would be in each other's way: the second one goes past the cache.) */
+const lookFor = (one: Film, address: string) => { if (!searches.has(address)) searches.set(address, search(one, address)); return searches.get(address); };
+async function search({ bytes }: Film, address: string) {
+  if (!whole().includes(address)) return;
+  const stop = new AbortController(), timer = window.setTimeout(() => stop.abort(), 500);
+  try {
+    for (const from of [0, blocks(bytes - BLOCK)]) {
+      const asked = performance.now();
+      await (await fetch(address, { headers: { Range: `bytes=${from}-${from + BLOCK - 1}` }, cache: "force-cache", signal: stop.signal })).arrayBuffer();
+      const [time] = timesOf(address).filter(({ startTime }) => startTime >= asked);
+      if (!time) return;
+      if (!wasHere(time)) return remember(address, false);
+    }
+    seenHere.add(address);
+  } catch { /* nobody there */ } finally { window.clearTimeout(timer); }
+}
 /** So many bytes, as far as they fill whole blocks: a piece may have been cut off anywhere. */
 const blocks = (bytes: number) => bytes - (bytes % BLOCK);
 const orders = (list: number[]): number[][] => (list.length < 2 || list.length > 4 ? [list]
@@ -338,8 +356,10 @@ function rowFrom(server: Server) {
     const said = speed || (single && flowing && !all[0].coming ? Math.max(told, told && now - marks[0][0] < 150 ? 0 : over(200)) : 0);
     const judged = single && all[0].here < FIRST ? Math.min(said, QUICK - 1) : said; // so little may have come in one rush: it does not make a quick line
     // That is the beginning of its light version, which will do if the line is a slow one. Should the browser have it already, it tells nothing.
-    // (Not on a line that the browser knows to be a quick one: the way there and back can be spared.)
-    if (single && !judged && !settled && !flowing && !all[0].here && !all[0].coming && !saysQuick()) {
+    // (On a line that the browser calls a quick one, too. Two in three say 10 megabits, the most that Chromium ever says, and it may be the visitor's to somewhere
+    // else: with 560 KB a second from here the cover's film as it is was looked at for .7 s and more before the light one was asked for. And where the line is as good as that,
+    // the light look costs nothing that shows, 12-27.)
+    if (single && !judged && !settled && !flowing && !all[0].here && !all[0].coming) {
       const [one] = all, [whole, light] = one.versions;
       if (one.film === whole) { one.become(light); if (one.here) one.become(whole); }
     }
@@ -466,6 +486,8 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
   let stones: AbortController | undefined, paved = false; // the requests that see to that, and whether they have been made
   let misses = 0; // requests for it that have failed
   let read = 0, least = 0; // the last piece whose pace has been read, and what that says of the line at the very least
+  let recalled = false; // it has been asked for once from where it played last time (load)
+  let searching = Boolean(ahead); // whether what earlier visits have left of it is still there is being looked at
 
   let looked = performance.now();
   /** A page that stood still (a phone put away, a tab asleep, a long piece of work) has not seen what came: that time does not count. */
@@ -577,7 +599,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     const rest = pending();
     return laid.length > 0 && rest > 0 && flowed() + rest < 0.98 * film.bytes && rest < TURNS * Math.max(rate(), rate(700), pace(which));
   };
-  const starts = () => !closed && !moving && place < 0.1 && video.paused;
+  const starts = () => !closed && !moving && !searching && place < 0.1 && video.paused;
   /** (The cover's.) Its beginning is here, and its player about to ask for the rest: only its stones are still to come. */
   const setsOff = () => !ahead && beginning && !rows.some(({ films }) => films.has(mine));
   /** Whether it is about to set off, or on its way and would not play through on a third of the line. */
@@ -616,9 +638,10 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
   /** When something last came on the connection it is asked for on, whatever it was. */
   const heardAt = () => heardFrom(which, way);
   const addressOf = (one: Film) => (which ? there : here)(one);
-  /** What the browser has of a version from an earlier time, in bytes. */
+  /** What the browser has of a version from an earlier time, in bytes. (Of a project film only what has been seen to be there still: as whole, its player gets it at once,
+   * whatever the line is like.) */
   const heldOf = (one: Film, at = addressOf(one)) => {
-    if (whole().includes(at)) return one.bytes;
+    if (whole().includes(at) && (!ahead || seenHere.has(at))) return one.bytes;
     const past = keepsWhatCame ? came.get(at) : undefined;
     return past && past[0] <= place ? past[1] : 0;
   };
@@ -628,8 +651,8 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
    * connection that is busy the answer is long in coming. */
   const atHand = (): [Film, Server] | undefined => {
     if (!ahead || place > 0.1) return undefined;
-    const known = whole(), servers: Server[] = !better() || (brought(0) > 0 && busyWith(0, false)[1] < SOON_GONE && !clogged(0)) ? [1, 0] : [1];
-    return [itself, lightest].flatMap((one) => servers.map((server): [Film, Server] => [one, server])).find(([one, server]) => known.includes((server ? there : here)(one)));
+    const servers: Server[] = !better() || (brought(0) > 0 && busyWith(0, false)[1] < SOON_GONE && !clogged(0)) ? [1, 0] : [1];
+    return [itself, lightest].flatMap((one) => servers.map((server): [Film, Server] => [one, server])).find(([one, server]) => seenHere.has((server ? there : here)(one)));
   };
   /** The seconds that a version asked for now would have to wait, with so many bytes a second. */
   const waitFor = (one: Film, speed: number) => outlook(speed, one, Math.max(place > 0.1 ? needed(one, place) : 0, heldOf(one)), one.bytes).wait;
@@ -695,8 +718,10 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     if (next) { film = next; most = 0; }
     const choose = !chosen && place < 0.1;
     // The cover's film on a later visit: its beginning is here, and the line has done for it. Its player gets it at once, from where it came last time. Whatever is
-    // looked at before that costs the way to the server and back, a third of a second or more through a proxy (12-24).
-    const again = choose && !ahead && !moves && driven === undefined && firstFilm(paths) === paths[0] ? ([0, 1] as Server[]).find((one) => (one ? there : here)(filmAt(paths[0])) === lastTime) : undefined;
+    // looked at before that costs the way to the server and back, a third of a second or more through a proxy (12-24). Once: should the browser have thrown it away
+    // meanwhile, and that server be the slow one by now, it went back there each time that the other one had shown to be the better, and never moved (12-27).
+    const again = choose && !ahead && !recalled && !moves && driven === undefined && firstFilm(paths) === paths[0] ? ([0, 1] as Server[]).find((one) => (one ? there : here)(filmAt(paths[0])) === lastTime) : undefined;
+    recalled ||= again !== undefined;
     const found = choose && driven === undefined ? atHand() : undefined;
     const server = again ?? found?.[1] ?? driven ?? better(), speed = choose ? share(server) : 0;
     leave?.();
@@ -763,8 +788,9 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
       void (early?.answer ?? fetch(address, {
         headers: { Range: `bytes=${opened}-${due - 1}` }, credentials: which && way ? "include" : "same-origin", priority: before ? "auto" : "low", signal: own.signal,
         // The piece that is to show the line has to come over it. Out of the cache, where the visits before have left it, it made any line a quick one: on one of
-        // 560 KB a second the film as it is set off at once, and after two seconds stood still for more than two (each third or fourth visit, 12-25).
-        cache: !opened && !ahead && film.path === itself.path && !saysQuick() ? "reload" : "default",
+        // 560 KB a second the film as it is set off at once, and after two seconds stood still for more than two (each third or fourth visit, 12-25). Whatever the
+        // browser says of the line: that may be the visitor's to somewhere else, and with 10 megabits said it stood still just the same (12-27).
+        cache: !opened && !ahead && film.path === itself.path ? "reload" : "default",
       })).then(async ({ status, body }) => {
         const reader = status === 206 ? body?.getReader() : undefined;
         if (!reader) { misses = 2; throw new Error(`${address}: ${status}`); }
@@ -781,7 +807,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
       if (gap && opened) mine.lay(gap);
     },
     pace() {
-      const now = performance.now(), all = mine.versions.flatMap((one) => timesOf(addressOf(one)).filter((time) => one === itself || looksFirst || !wasHere(time)));
+      const now = performance.now(), all = mine.versions.flatMap((one) => timesOf(addressOf(one)).filter((time) => looksFirst || !wasHere(time)));
       const last = all.filter((one) => one.encodedBodySize > 100 * BLOCK && now - one.responseEnd < 4000).sort((a, b) => a.responseEnd - b.responseEnd).pop(); // no stone, and nothing old
       if (!last?.responseStart) return 0;
       const bytes = last.encodedBodySize, lasts = last.responseEnd - last.responseStart || 1, speed = (bytes / lasts) * 1000;
@@ -853,7 +879,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     > SOON_GONE * Math.max(pace(server), shown(server));
   /** Sets it on its way, if that is where it should be and no nearer film needs the line. */
   const begin = () => {
-    if (closed || moving || open || !comes() || later() || leaving?.()) return;
+    if (closed || moving || open || searching || !comes() || later() || leaving?.()) return;
     if (!near()) {
       // The page is only just turning, and the film that is going still comes: whatever is asked for behind that waits for all of it.
       const server = driven ?? better(), late = clogged(server);
@@ -893,7 +919,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
   };
   /** Nobody is near, and nothing has needed the line for a while: it comes all the same, when the one before it is here. */
   const early = () => {
-    if (closed || moving) return;
+    if (closed || moving || searching) return;
     if (open) {
       if (ahead && loading() && performance.now() - Math.max(grewAt, heardAt()) > 2 * SILENT) {
         if (which) inVain(road);
@@ -936,6 +962,13 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
     const others = (performance.getEntriesByType("resource") as PerformanceResourceTiming[]).filter(({ name }) => name.startsWith(origin));
     return now - Math.max(openedAt, heardAt(), ...others.map(({ responseEnd }) => responseEnd)) > UNANSWERED || now - openedAt > UNANSWERED_BUSY;
   };
+  /** What an earlier visit is to have left of it has not shown: nothing is to be expected there. (Another tab may have written of another one since.) */
+  const forget = () => {
+    kept = 0;
+    remember(address, false);
+    came.delete(address);
+    try { if (localStorage.getItem(LAST)?.startsWith(`${address} `)) localStorage.removeItem(LAST); } catch { /* no memory */ }
+  };
   const look = () => {
     if (closed || moving || !open) return;
     awake();
@@ -956,6 +989,7 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
       if (anew || (now - heardAt() > UNANSWERED && !givenUp())) move(); else { anew = true; driven = undefined; load(); }
       return;
     }
+    if (sure && earlier && !got && now - openedAt > DOUBT && samples.length > 6) { forget(); chosen = false; load(); return; }
     const speed = Math.max(rate(), rate(700)) * CAUTION, wait = beginning ? rows[which].wait() : outlook(speed).wait;
     if (wait < TOO_LONG || (sure && now - openedAt < JUDGE)) return; // or it is about to set off
     // Driven here by the other one, but too slow here, it takes another look at the two.
@@ -1041,6 +1075,8 @@ export function runFilm(video: HTMLVideoElement, paths: string[], { wanted, near
 
   /** Bytes have come, though what there is of the film may not show it yet. */
   const grew = () => { grewAt = performance.now(); look(); };
+
+  if (ahead) void Promise.all([itself, lightest].flatMap((one) => [here(one), there(one)].map((address) => lookFor(one, address)))).then(() => { searching = false; if (comes()) setOff(); });
 
   const events = { waiting: dry, stalled: dry, pause: look, error: failed, progress: grew, suspend: look, loadeddata: look, canplay: look, canplaythrough: look };
   for (const [name, listener] of Object.entries(events)) video.addEventListener(name, listener);

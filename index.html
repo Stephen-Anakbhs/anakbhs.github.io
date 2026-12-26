@@ -52,7 +52,7 @@
         const address = Date.now() - localStorage.getItem("rg-second-first") < 3 * 864e5 ? "%COVER_LIGHT_THERE%" : "%COVER_LIGHT%"; // from whichever will be asked first
         const [page] = performance.getEntriesByType("navigation");
         window.rgFar = (page.connectEnd > page.connectStart ? (page.responseStart - page.connectStart) / 3 : page.responseStart - page.requestStart) > 140;
-        if (!rgFar || document.hidden || document.documentElement.dataset.view !== "cover" || !/Chrom(e|ium)\/|Firefox\//.test(userAgent) || /MicroMessenger/i.test(userAgent) || line?.saveData || line?.downlink > 9 || line?.downlink < 1.4
+        if (!rgFar || document.hidden || document.documentElement.dataset.view !== "cover" || !/Chrom(e|ium)\/|Firefox\//.test(userAgent) || /MicroMessenger/i.test(userAgent) || line?.saveData || line?.downlink < 1.4
           || matchMedia("(prefers-reduced-motion: reduce)").matches || localStorage.getItem("rg-cover") || localStorage.getItem("rg-cover-light")) return;
         const answer = fetch(address, { headers: { Range: `bytes=0-${bytes - 1}` }, signal: stop.signal });
         answer.catch(() => {});
