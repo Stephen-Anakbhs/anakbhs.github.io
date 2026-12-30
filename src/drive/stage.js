@@ -69,8 +69,8 @@ function release(scene){
 }
 
 /** A scene in `mat`, drawn on a canvas in `stage`. `large` says whether the view fills the screen, `margin` how much more than
- * was asked for is to be seen. */
-export function frameScene({mat,stage,large,margin}){
+ * was asked for is to be seen. `home` puts the camera back, `lost` is told when the browser has taken the drawing away. */
+export function frameScene({mat,stage,large,margin,home,lost}){
   const scene=new T.Scene();addLights(scene);
   const canvas=document.createElement("canvas");
   canvas.setAttribute("aria-hidden","true");
@@ -85,6 +85,8 @@ export function frameScene({mat,stage,large,margin}){
   let height=200,width=220,cssW=0,cssH=0,span=1,lastView=null,paint=null;
   const over=new AbortController();
   const listen=(t,name,fn,opts)=>t.addEventListener(name,fn,{...opts,signal:over.signal});
+  let gone=false;
+  listen(canvas,"webglcontextlost",e=>{e.preventDefault();gone=true;lost();});
   function project(point){
     const p=point.clone().project(camera);return [(p.x+1)*cssW/2,(1-p.y)*cssH/2];
   }
@@ -172,7 +174,7 @@ export function frameScene({mat,stage,large,margin}){
     const key=e.key,x=+(key==="ArrowRight")-+(key==="ArrowLeft"),y=+(key==="ArrowDown")-+(key==="ArrowUp");
     if(x||y){
       if(e.shiftKey)scroll(x*20,y*20);else move(-x*10*rad,-y*10*rad);
-    }else if(key==="Home")view();
+    }else if(key==="Home")home();
     else if(key==="+"||key==="="||key==="-")magnify(key==="-"?1/1.2:1.2);
     else return;
     e.preventDefault();e.stopPropagation();
@@ -193,6 +195,7 @@ export function frameScene({mat,stage,large,margin}){
     return {yaw,pitch,zoom,size:[width,height],pan:[panX,panY]};
   }
   return {scene,root,canvas,view,draw,project,renderer,pose,get held(){return pointer.size>0;},
+    get lost(){return gone||context.isContextLost();},
     painter(fn){paint=fn;},
     // Let the browser prepare the materials in the background before the first picture.
     prepare(){return renderer.compileAsync(scene,camera);},

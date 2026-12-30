@@ -31,5 +31,5 @@ declare module "virtual:site-media" {
 declare module "virtual:bus-drive" {
   export type Cockpit = typeof import("../drive/cockpit.js");
   /** Where it is; while the site is being worked on, the way to its sources. */
-  export const cockpit: { path: string; version: ""; bytes: number } | { here: () => Promise<Cockpit> };
+  export const cockpit: { path: string; version: ""; check: string; bytes: number; packed: number } | { here: () => Promise<Cockpit> };
 }

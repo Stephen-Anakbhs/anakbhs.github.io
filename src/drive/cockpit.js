@@ -74,10 +74,11 @@ function slowLine() {
 // the whole bus: there the picture stays until the visitor asks. Without WebGL 2 nothing can be drawn at all.
 let drawn;
 function drawnBy() {
-  if (drawn === undefined) {
+  if (!drawn) {
     const gl = document.createElement("canvas").getContext("webgl2"), info = gl?.getExtension("WEBGL_debug_renderer_info");
-    drawn = !gl ? "nothing" : /swiftshader|llvmpipe|softpipe/i.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) ? "processor" : "chip";
-    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    if (!gl) return "nothing"; // it may be able to the next time
+    drawn = /swiftshader|llvmpipe|softpipe/i.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER))) ? "processor" : "chip";
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
   return drawn;
 }
@@ -114,7 +115,7 @@ export function openCockpit(place, { bring, used }) {
   };
 
   let ready = null, pending = false, seen = 0, settle = 0;
-  const inView = () => large() || seen >= 0.4;
+  const inView = () => el.dataset.state !== "unavailable" && (large() || seen >= 0.4);
   const knows = () => { el.dataset.knows = ""; }; // how to look and to drive: the hint goes
   const controls = driveControls(el, { picture, start: () => void open(), inView, used: (stick) => { knows(); used(stick); }, signal });
 
@@ -136,12 +137,9 @@ export function openCockpit(place, { bring, used }) {
     pending = true;
     say("pending", "Loading the bus…");
     try {
-      const scene = await openScene({ on: { mat, stage, large, margin }, lift, signs, file, controls });
-      if (signal.aborted) { scene.destroy(); return; }
-      ready = scene;
+      ready = await openScene({ on: { mat, stage, large, margin, home, lost }, lift, signs, file, controls, signal });
       say("ready");
       place.dataset.ready = "";
-      scene.canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); if (ready === scene) lost(); }, { signal });
       refresh();
     } catch (error) {
       if (signal.aborted) return;
@@ -149,8 +147,10 @@ export function openCockpit(place, { bring, used }) {
       say("idle", "Try again");
     } finally { pending = false; }
   }
-  /** The browser has taken the drawing away (the graphics driver has begun anew, or the memory is short): the picture is back. */
-  const lost = () => { ready.destroy(); ready = null; delete place.dataset.ready; larger(false); say("idle", "Start the bus"); };
+  const home = () => { controls.p.view += 1; controls.p.wake?.(); };
+  /** The browser has taken the drawing away (the graphics driver has begun anew, or the memory is short): the picture is back.
+   * While the bus is still being put together, open() sees to that. */
+  const lost = () => { if (!ready) return; ready.destroy(); ready = null; delete place.dataset.ready; larger(false); say("idle", "Start the bus"); };
 
   // ---------- The large view: a dialog over the sheet ----------
   let shell, slot;
@@ -188,9 +188,10 @@ export function openCockpit(place, { bring, used }) {
   }
 
   function fit() {
-    const { clientWidth: width, clientHeight: height } = el, flat = large() && height < 520 && width > height;
+    // Where the controls stand in the picture and that is a low one, they have to be smaller.
+    const { clientWidth: width, clientHeight: height } = el, flat = large() ? height < 520 && width > height : width > 820 && mat.clientHeight < 430;
     el.toggleAttribute("data-low", flat);
-    el.dataset.size = flat || width > 820 ? "wide" : width > 600 ? "medium" : "narrow";
+    el.dataset.size = flat || width > 820 ? "wide" : width > 664 ? "medium" : "narrow";
     el.toggleAttribute("data-tight", width < (flat ? 620 : 330));
     controls.fit();
     controls.p.wake?.();
@@ -210,15 +211,19 @@ export function openCockpit(place, { bring, used }) {
     const act = button.dataset.do;
     if (act === "expand") larger(!large());
     else if (act === "start") void open();
-    else if (act === "home") { controls.p.view += 1; controls.p.wake?.(); }
+    else if (act === "home") home();
     else if (act) ready?.control(act);
     else controls.click(button);
   });
 
   // The files come at once: the sheet is open. The bus is put together when the visitor stops at it, not while they scroll past.
-  const unasked = () => !slowLine() && drawnBy() === "chip";
-  if (drawnBy() === "nothing") say("unavailable", "", "This browser can’t show the 3D bus.");
-  else if (unasked()) for (const name of ["bus.bin", "bus-seen.bin", "prints.webp"]) file(name).catch(() => {});
+  const by = drawnBy(), unasked = () => !slowLine() && by === "chip";
+  if (by === "nothing") {
+    say("unavailable", "", "This browser can’t show the 3D bus.");
+    stage.removeAttribute("tabindex");
+    stage.setAttribute("role", "img");
+    stage.setAttribute("aria-label", "The 51A bus");
+  } else if (unasked()) for (const name of ["bus.bin", "bus-seen.bin", "prints.webp"]) file(name).catch(() => {});
   const look = new IntersectionObserver((looks) => {
     seen = looks[looks.length - 1].intersectionRatio;
     window.clearTimeout(settle);

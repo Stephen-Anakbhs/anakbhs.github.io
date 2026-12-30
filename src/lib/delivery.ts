@@ -24,8 +24,10 @@ import { report } from "./trouble";
 
 /** `version` is the beginning of its SHA-256, `bytes` the size of the whole file ("" and 0: not known). `spoiled`: so many
  * copies of it have turned out to be no good; the next one is asked of the other server. `yields`: whether something else is
- * short of the line just now; the file stops arriving then, and goes on from there when that is over. `low`: it is not to keep anything else back. */
-export type Wanted = { path: string; version: string; bytes: number; spoiled?: number; yields?: () => boolean; low?: boolean };
+ * short of the line just now; the file stops arriving then, and goes on from there when that is over. `low`: it is not to keep anything else back.
+ * `check`: the beginning of its SHA-256, where that is not the version in its address. `packed`: so many bytes of it are on the way, for the servers
+ * compress it; a piece of it would come as it is, so it is asked for whole. */
+export type Wanted = { path: string; version: string; bytes: number; spoiled?: number; yields?: () => boolean; low?: boolean; check?: string; packed?: number };
 export type Delivered = { blob: Blob; /** The file this page was built with, to the byte. */ exact: boolean };
 /** This site, or the second one. */
 export type Server = 0 | 1;
@@ -347,11 +349,11 @@ async function take(url: string, file: Wanted, held: Held, how: RequestInit, hea
 }
 
 /** Whether this is, to the byte, the file the page was built with. */
-async function genuine({ version, bytes }: Wanted, { parts, size }: Held) {
+async function genuine({ version, check = version, bytes }: Wanted, { parts, size }: Held) {
   if (bytes && size !== bytes) return false;
-  if (!version || !crypto.subtle) return true;
+  if (!check || !crypto.subtle) return true;
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", await new Blob(parts).arrayBuffer()));
-  return Array.from(digest.subarray(0, 5), (byte) => byte.toString(16).padStart(2, "0")).join("") === version;
+  return Array.from(digest.subarray(0, 5), (byte) => byte.toString(16).padStart(2, "0")).join("") === check;
 }
 
 /** Whether a file that is not the expected one is at least a whole one: each kind says how long it is, or how it ends.
@@ -409,7 +411,7 @@ function round(file: Wanted, holding: () => Held, tries: number, rest: Rest, wai
       const asked = performance.now();
       let last = asked, looked = asked, answered = 0, got = held.size >= RESUME_FROM ? held.size : 0;
       let begun = false; // the piece that it is at
-      const piece = () => { begun = false; return Math.round(pace(which) ? Math.max(PIECE / 3, PIECE_LASTS * pace(which)) : PIECE); };
+      const piece = () => { begun = false; return file.packed ? Infinity : Math.round(pace(which) ? Math.max(PIECE / 3, PIECE_LASTS * pace(which)) : PIECE); };
       const watch = window.setInterval(() => {
         if (file.bytes - got > NEARLY_ALL && file.yields?.()) { end(); reject(gaveWay); return; }
         const now = performance.now();
@@ -432,7 +434,7 @@ function round(file: Wanted, holding: () => Held, tries: number, rest: Rest, wai
       const heard = (bytes = 0) => {
         got += bytes;
         begun = true;
-        count(bytes, which, way);
+        count(file.packed ? bytes * file.packed / file.bytes : bytes, which, way);
         last = lastByte = performance.now();
         if (!answered) { answered = last; server.answers.push(asked); if (server.answers.length > 20) server.answers.shift(); }
         if (file.bytes - got > LARGE) note(which, answered);

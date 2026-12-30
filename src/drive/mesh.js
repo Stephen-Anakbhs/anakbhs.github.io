@@ -34,12 +34,11 @@ export async function readSeen(file){
   return {still:set(still),moving:set(moving),count:[still,moving]};
 }
 
-// Let the page scroll and play while the parts come together.
-let since=0;
-const breathe=()=>performance.now()-since<16?null:(globalThis.scheduler?.yield?scheduler.yield():new Promise(done=>setTimeout(done))).then(()=>{since=performance.now();});
-
-export async function busMesh({meta,typed},seen){
-  since=performance.now();
+/** `check` throws when nobody wants the bus any more. */
+export async function busMesh({meta,typed},seen,check){
+  // Let the page scroll and play while the parts come together.
+  let since=performance.now();
+  const breathe=()=>performance.now()-since<16?null:(globalThis.scheduler?.yield?scheduler.yield():new Promise(done=>setTimeout(done))).then(()=>{check();since=performance.now();});
   const {rig,still,bodies}=busSoup(meta),{m}=rig;
   const inks=[],inkAt=new Map(),ink=(rgb,printed)=>{const k=rgb.map(x=>x.toFixed(4)).join()+printed;if(!inkAt.has(k)){inkAt.set(k,inks.length);inks.push([...rgb,printed]);}return inkAt.get(k);};
   const solid={},plainInk=code=>solid[code]??=ink(new T.Color("#"+m.palette[code]).toArray(),0);

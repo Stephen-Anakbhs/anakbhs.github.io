@@ -266,7 +266,8 @@
 .project-detail .text-link { margin-top: 20px; }
 
 /* The bus to be driven (portfolio/BusDrive.tsx). Its cockpit brings its own styles (drive/cockpit.css) and lies over the
-   still picture. It is wide enough for the controls to stand in the picture above 932px, and else they come below it. */
+   still picture. Above 932px it is wide enough for the controls to stand in the picture; else they come below it, and up to
+   776px the sticks have a row of their own. */
 .bus-drive { margin-top: 36px; scroll-margin: 0 0 28px; }
 .bus-drive:focus { outline: 0; } /* a place to go to, not a thing to press (global.css rings whatever has the focus) */
 .bus-drive h3 { margin: 0; font-family: var(--font-heading); font-size: 22px; font-weight: 600; line-height: 1.3; }
@@ -296,7 +297,7 @@
 /* On a phone on its side the sheet has no room for both: the picture takes it, and has a button for the whole screen. */
 @media (max-height: 480px) { .bus-drive-place { --bus-view: max(230px, 84vh); } }
 /* On a phone the picture leaves room for the sticks: an iPhone has some 660px between its bars. */
-@media (max-width: 712px) and (min-height: 481px) { .bus-drive-place { --bus-view: clamp(236px, 38vh, 420px); min-height: calc(var(--bus-view) + 336px); } }
+@media (max-width: 776px) and (min-height: 481px) { .bus-drive-place { --bus-view: clamp(236px, 38vh, 420px); min-height: calc(var(--bus-view) + 336px); } }
 
 @media (max-width: 640px) {
   .bus-drive-place { margin: 0 -10px; }

@@ -136,10 +136,9 @@ export function siteMedia(): Plugin[] {
       });
       const { output } = (Array.isArray(result) ? result[0] : result) as { output: { type: string; code?: string }[] };
       if (output.length !== 1 || !output[0].code) throw new Error("the cockpit of the bus has to be one script");
-      const code = Buffer.from(output[0].code);
-      const name = `assets/drive-${createHash("sha256").update(code).digest("hex").slice(0, 10)}.js`;
+      const code = Buffer.from(output[0].code), check = createHash("sha256").update(code).digest("hex").slice(0, 10), name = `assets/drive-${check}.js`;
       this.emitFile({ type: "asset", fileName: name, source: code });
-      return `export const cockpit = ${JSON.stringify({ path: `/${name}`, version: "", bytes: code.length })};`;
+      return `export const cockpit = ${JSON.stringify({ path: `/${name}`, version: "", check, bytes: code.length, packed: gzipSync(code).length })};`;
     },
   };
 

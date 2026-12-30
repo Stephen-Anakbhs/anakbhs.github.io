@@ -103,11 +103,24 @@ async function picture(file){
   try{return await new T.TextureLoader().loadAsync(src);}finally{URL.revokeObjectURL(src);}
 }
 /** `on` is where it stands (frameScene), `lift` how far it is moved up in the picture, clear of the controls, `signs` is the box
- * they are changed with, `file` brings a file of the bus, `controls` holds what the visitor wants. */
-export async function openScene({on,lift,signs,file,controls}){
-  const {p}=controls;
-  const [source,seen,texture]=await Promise.all([file("bus.bin").then(readBus),file("bus-seen.bin").then(readSeen),file("prints.webp").then(picture)]);
-  const scene=frameScene(on),{renderer,root}=scene;
+ * they are changed with, `file` brings a file of the bus, `controls` holds what the visitor wants, `signal` says that the
+ * cockpit has gone. The canvas comes last: a browser gives a page only a few to draw on. */
+export async function openScene({on,lift,signs,file,controls,signal}){
+  let scene;
+  const check=x=>{
+    if(signal.aborted)throw Error("The cockpit has gone");
+    if(scene?.lost)throw Error("The browser has taken the drawing away");
+    return x;
+  };
+  const bring=(name,read)=>file(name).then(check).then(read);
+  const [source,seen,texture]=await Promise.all([bring("bus.bin",readBus),bring("bus-seen.bin",readSeen),bring("prints.webp",picture)]);
+  const mesh=await busMesh(source,seen,check);
+  scene=frameScene(on);
+  try{return await furnish({scene,source,mesh,texture,lift,signs,controls,check});}
+  catch(error){scene.destroy();throw error;}
+}
+async function furnish({scene,source,mesh:{rig,body,parts},texture,lift,signs,controls,check}){
+  const {p}=controls,{renderer,root}=scene;
   scene.ease();
   texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=8;
   scene.scene.background=null;renderer.setClearColor(backdrop,1);
@@ -117,7 +130,7 @@ export async function openScene({on,lift,signs,file,controls}){
   const calm=matchMedia("(prefers-reduced-motion: reduce)");
 
   // ---- One still body, and one mesh for each part of a mechanism that moves by itself ----
-  const {rig,body,parts}=await busMesh(source,seen),{m,info,kindOf,steerGear,driveGear,trains}=rig;
+  const {m,info,kindOf,steerGear,driveGear,trains}=rig;
   const paint=plastic(null,true),glaze=opacity=>Object.assign(plastic(null,true),{transparent:true,opacity,depthWrite:false,forceSinglePass:true});
   const glass=glaze(.3),pane=glaze(.34),movers=new Map();
   const hull=new T.Mesh(body.geometry(),paint),haze=new T.Mesh(body.geometry(),paint);
@@ -377,10 +390,8 @@ export async function openScene({on,lift,signs,file,controls}){
     if(busy)frame=requestAnimationFrame(step);
   }
   const wake=()=>{if(alive&&!frame){last=performance.now();frame=requestAnimationFrame(step);}};
-  p.wake=wake;p.halt=()=>{now.speed=0;};
-  p.now=now;
   // Is one of the three signs turned to the reader and clear of the controls?
-  p.sees=()=>{
+  const sees=()=>{
     const turn=scene.pose().yaw-now.heading,{top,width:w,height}=renderer.domElement.getBoundingClientRect();
     const h=Math.min(height,signs.getBoundingClientRect().top-top);
     return [["front",-Math.cos(turn)],["side",-Math.sin(turn)],["rear",Math.cos(turn)]].some(([key,toward])=>{
@@ -391,8 +402,9 @@ export async function openScene({on,lift,signs,file,controls}){
   };
   dress();settle();cover();moveCamera(0);
   const samples=[depthOnly,ghost].map(m=>{const o=new T.Mesh(floor.geometry,m);o.visible=false;scene.scene.add(o);return o;});
-  swap.rehearse(true);await Promise.all([scene.prepare(),swap.begin(p.route)]);swap.rehearse(false);
+  swap.rehearse(true);await Promise.all([scene.prepare(),swap.begin(p.route)]);check();swap.rehearse(false);
   scene.scene.remove(...samples);
+  p.wake=wake;p.halt=()=>{now.speed=0;};p.sees=sees;
   step(performance.now());
   const hello=setTimeout(()=>{if(!calm.matches)controls.hello();},900);
   return {...scene,

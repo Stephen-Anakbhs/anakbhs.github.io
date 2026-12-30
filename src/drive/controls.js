@@ -20,10 +20,21 @@ export function driveControls(el,{picture,start,inView,used,signal}){
   const wake=()=>{p.touched=true;if(p.wake)p.wake();else start();};
   const note=$(el,"[data-system-note]");
   const picker=$(el,"[data-signs]"),opener=$(el,"[data-sign-list]"),list=$(el,".drive-sign-list");
+  // The list opens down where all of it fits there, else to the side that has more room, and what does not fit is scrolled to.
+  function place(){
+    const [frame,seen,at]=[$(el,".drive-screen"),el.closest(".project-detail,.drive-shell"),picker].map(x=>x.getBoundingClientRect());
+    const above=at.top-Math.max(seen.top,frame.top)-16,below=Math.min(seen.bottom,frame.bottom)-at.bottom-14;
+    list.style.maxHeight="";
+    const down=list.offsetHeight<=below||below>above;
+    list.toggleAttribute("data-down",down);list.style.maxHeight=Math.max(90,Math.floor(down?below:above))+"px";
+  }
   function open(on){
     if(on===!list.hidden)return;
     list.hidden=!on;opener.setAttribute("aria-expanded",String(on));picker.toggleAttribute("data-open",on);
-    if(on){p.ahead();$(list,'[aria-pressed="true"]')?.focus({preventScroll:true});}
+    if(!on)return;
+    p.ahead();place();
+    const chosen=$(list,'[aria-pressed="true"]');
+    list.scrollTop=chosen.offsetTop-(list.clientHeight-chosen.offsetHeight)/2;chosen.focus({preventScroll:true});
   }
   document.addEventListener("pointerdown",e=>{if(!list.hidden&&!picker.contains(e.target))open(false);},{signal});
   picker.addEventListener("keydown",e=>{if(e.key==="Escape"&&!list.hidden){e.preventDefault();e.stopPropagation();open(false);opener.focus({preventScroll:true});}});
@@ -60,7 +71,7 @@ export function driveControls(el,{picture,start,inView,used,signal}){
   }
   // Steering springs back when it is let go. Drive stays where it is put, so one hand can set the speed and then steer.
   // Close to the middle it falls into a notch, and the bus stops.
-  const told=new Set();
+  const told=new Set(),ways={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1};
   const sticks=all(el,"[data-stick]").map(stick=>{
     const key=stick.dataset.stick,upright=key==="drive",stays=upright,knob=$(stick,"i");
     let held=null,grip=0,notch=.06,timer;
@@ -91,15 +102,14 @@ export function driveControls(el,{picture,start,inView,used,signal}){
     for(const type of ["pointerup","pointercancel","lostpointercapture"])stick.addEventListener(type,drop);
     if(stays)stick.addEventListener("dblclick",()=>set(0));
     stick.addEventListener("keydown",e=>{
+      if(e.altKey||e.ctrlKey||e.metaKey)return;
       delete stick.dataset.by;
-      const way={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];
+      const way=ways[e.key];
       if(way){e.preventDefault();e.stopPropagation();clearTimeout(timer);notch=.06;set(stays?(Math.round(p[key]*4)+way)/4:way);}
       else if(e.key==="Home"||e.key===" "){e.preventDefault();set(0);}
     });
-    if(!stays){
-      stick.addEventListener("keyup",()=>{timer=setTimeout(()=>{if(p[key])set(0);},60);});
-      stick.addEventListener("blur",()=>{if(held===null&&p[key])set(0);});
-    }
+    if(!stays)stick.addEventListener("keyup",e=>{if(ways[e.key])timer=setTimeout(()=>{if(p[key])set(0);},60);});
+    stick.addEventListener("blur",()=>{delete stick.dataset.by;if(!stays&&held===null&&p[key])set(0);});
     return {key,stays,set,holds:()=>held!==null,place(){if(p[key])set(p[key]);},release(){held=null;holding(false);set(0);}};
   });
   const stick=key=>sticks.find(s=>s.key===key);
@@ -122,8 +132,8 @@ export function driveControls(el,{picture,start,inView,used,signal}){
   return {p,
     /** The bus stops: it has left the screen. */
     pause(){still();p.halt?.();},
-    /** The cockpit has another size: the knobs go where they belong. */
-    fit(){for(const s of sticks)s.place();},
+    /** The cockpit has another size: the knobs go where they belong, and the list. */
+    fit(){for(const s of sticks)s.place();if(!list.hidden)place();},
     /** Open the doors once by itself, so it is plain that this one moves. */
     hello(){if(p.touched)return;p.back=1;show();p.wake?.();},
     click(b){
