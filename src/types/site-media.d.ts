@@ -26,3 +26,10 @@ declare module "virtual:site-media" {
   /** The second server. */
   export const backup: string;
 }
+
+/** The script of the bus to be driven (src/drive), a file of the build by itself. */
+declare module "virtual:bus-drive" {
+  export type Cockpit = typeof import("../drive/cockpit.js");
+  /** Where it is; while the site is being worked on, the way to its sources. */
+  export const cockpit: { path: string; version: ""; bytes: number } | { here: () => Promise<Cockpit> };
+}

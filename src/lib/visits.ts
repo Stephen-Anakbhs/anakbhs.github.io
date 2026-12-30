@@ -81,6 +81,9 @@ function push(event: Omit<Ev, "t"> & { t?: number }) {
   if (current.events.length >= 25) flush();
 }
 
+/** Something a visitor has done that is no click: a stick of the bus moved (components/portfolio/BusDrive.tsx). */
+export function noteUse(label: string, context: string) { push({ type: "click", target: "stick", label, context }); }
+
 // The visitor's path: one event each time they leave a section, with when they got there, how long they stayed
 // (value, seconds) and how much of that with some input (extra, seconds).
 function closeSeg(view: View) {

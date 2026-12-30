@@ -85,8 +85,10 @@ export type ShowcaseItem = {
   title: string;
   summary: string;
   body?: string;
-  /** Bullet points set like the CV; used instead of a body paragraph. */
+  /** Bullet points set like the CV, after the body if there is one, else after the summary. */
   points?: InlineContent[];
+  /** Words over the bus that can be driven below the video (portfolio/BusDrive.tsx). */
+  drive?: { title: string; text: string };
   /** Stacked-alpha film: color above, alpha below (TransparentVideo). `light` is the card's for slow lines. */
   film?: { card: string; light: string; detail: string; poster: string };
   /** The originals, and the page's own versions of them. */
@@ -529,9 +531,18 @@ export const site = {
     {
       id: "lego-bus",
       title: "LEGO Technic Bus",
-      summary: "A motorized 1:20 Macau city bus with three working doors.",
-      body:
-        "I designed this 1:20 model of the bus I rode to school in Macau. It uses more than 4,000 LEGO parts, and seven phone-controlled motors let it drive, steer, kneel at the curb, and open all three doors inward.",
+      summary: "A fully motorized 1:20 Macau city bus with rear-wheel drive, steering, a kneeling suspension, and three inward-swinging doors.",
+      body: "A 1:20 replica of the 51A bus I rode to school in Macau, eight months in the making.",
+      points: [
+        [{ strong: "Independently designed the bus and all its mechanical systems from scratch" }, " using ", { strong: "4,000+ standard LEGO bricks" }, ", motorizing every real-bus function with only LEGO motors and Technic elements under Bluetooth remote control."],
+        [{ strong: "Fit seven motors inside the true-to-scale body" }, ": two L-motors geared to the ", { strong: "rear axle" }, ", a servo for ", { strong: "rack-and-pinion steering" }, ", one motor for the synchronized front-and-rear ", { strong: "kneeling suspension" }, ", and three for the ", { strong: "inward-swinging doors" }, "."],
+        [{ strong: "Modeled the bus in LEGO Studio 2.0" }, " with millimeter-level exterior accuracy and a detailed interior (handrails, passenger seats, driver's seat), and designed custom stickers in Photoshop to enhance authenticity."],
+        [{ strong: "Exhibited at the 5th, 6th, and 8th China AFOL Festivals" }, " (Recognized LEGO Events), featured by local media, with ", { strong: "100,000+ views" }, " and 10,000+ likes across social platforms. ", { label: "Interview", href: "https://www.bilibili.com/video/BV15j411B7bt/" }]
+      ],
+      drive: {
+        title: "Drive it yourself",
+        text: "This is the full assembly I designed in LEGO Studio. Drive, steer, kneel, and open all three doors, or turn the body see-through and watch the gears, racks, shafts, and links move."
+      },
       film: { card: "/media/bus-film-card.mp4", light: "/media/bus-film-card-light.mp4", detail: "/media/bus-film-detail.mp4", poster: "/media/bus-film-poster.webp" },
       image: "/media/hero-bus.jpg",
       imageFiles: ["/media/derived/hero-bus.thumb-640.webp", "/media/derived/hero-bus.thumb-960.webp"],
@@ -543,12 +554,13 @@ export const site = {
     },
     {
       id: "wheel-legged-robot",
-      title: "Wheel-Legged Robot",
-      summary: "Mechanical Design and Motion Control of a Wheel-Legged Robot",
+      title: "LEGO Wheel-Legged Robot",
+      summary: "A self-balancing tabletop robot with five-link legs, a custom PCB, Kalman-filter attitude estimation, and PID posture control.",
+      body: "Mechanical design and motion control of a tabletop wheel-legged robot, developed at Tsinghua University's DISCOVER Lab.",
       points: [
-        [{ strong: "Conceived, designed, and built a 5-link, LEGO®-based wheel-legged robot" }, " (desktop scale), modeling the chassis in LEGO® Studio 2.0 and 3D-printing adapters in SolidWorks/Fusion 360 to mount third-party motors onto LEGO Technic frames."],
-        ["Programmed an ", { strong: "ESP32 microcontroller" }, " in C++ and designed a custom ", { strong: "PCB" }, " for closed-loop motor control and sensor feedback, implementing core locomotion functions (standing balance, leg articulation, forward/backward motion) with ", { strong: "PID-based" }, " posture stabilization."],
-        ["Resolved ", { strong: "CAD/PCB integration" }, " issues when adapting non-LEGO® motors to LEGO® frames and achieved stable self-balancing during leg-height changes, bidirectional locomotion, agile turning, and roll-axis stabilization on a functional tabletop prototype."]
+        [{ strong: "Independently designed a tabletop 5-link LEGO wheel-legged robot" }, ", modeling the full leg-linkage and chassis assembly in Studio 2.0, reinforcing the LEGO structure to carry third-party motors and battery loads without bending or coming apart, and designing 3D-printed adapters in SolidWorks to mount the motors onto the Technic frame."],
+        [{ strong: "Designed a custom PCB and programmed the ESP32 C++ control stack" }, " for closed-loop motor control and IMU sensing, pairing ", { strong: "Kalman-filter attitude estimation" }, " with ", { strong: "PID posture control" }, " across the non-rigid LEGO frame."],
+        ["Achieved ", { strong: "stable self-balancing during active leg-height changes" }, ", bidirectional locomotion, agile turning, and roll-axis stabilization."]
       ],
       film: { card: "/media/wheel-film-card.mp4", light: "/media/wheel-film-card-light.mp4", detail: "/media/wheel-film-detail.mp4", poster: "/media/wheel-film-poster.webp" },
       image: "/media/wheel-film-poster.webp",
@@ -557,8 +569,15 @@ export const site = {
     {
       id: "dexterous-hand",
       title: "LEGO Dexterous Hand",
-      summary: "The world's first human-scale LEGO dexterous hand.",
-      body: "I independently designed and developed Brick But Agile, including its motor control, camera teleoperation, and tendon simulation. Eight motors drive 18 joint axes. The hand reproduces all 33 grasps in the GRASP taxonomy and can pinch a single 1 × 2 brick.",
+      summary: "The world's first human-scale LEGO dexterous hand: 8 motors, 18 joint axes, and all 33 GRASP taxonomy grasps.",
+      body: "Brick But Agile (BBA) won the Award for Best Technic at the 8th China AFOL Festival.",
+      points: [
+        [{ strong: "Independently designed the world's first human-scale LEGO dexterous hand" }, " (18.4 cm), modular and five-fingered, using standard LEGO parts without custom fabrication, glue, or threaded fasteners. An 8-motor tendon–gear–linkage transmission coordinates ", { strong: "18 joint axes" }, ", with 3.30 N mean maximum fingertip force and 2.35 kg static payload."],
+        [{ strong: "Engineered detachable 104 × 16 mm underactuated fingers" }, " within LEGO's fixed part geometry, routing tendons over smooth curved beam surfaces without pulleys for staged, MCP-first closure that adapts to the object on contact."],
+        [{ strong: "Designed a three-motor opposable thumb" }, " and a single-motor palm linkage that spreads the fingers and still lets every one of them flex fully. Demonstrated ", { strong: "all 33 GRASP taxonomy grasps" }, " and ", { strong: "10/10 on the Kapandji test" }, "."],
+        [{ strong: "Independently developed the control, teleoperation, and simulation stack" }, ": calibrated control and demonstration capture, single-camera HaMeR/MANO teleoperation, and MuJoCo simulation of the tendon transmission. Achieved ", { strong: "10/10 successful trials in each of four teleoperated tasks" }, ", including pinching a 1 × 2 LEGO brick."],
+        [{ strong: "Prototyped a sensorless, load-triggered two-speed automatic gearbox" }, " for three-finger flexion: a differential compares input and output speeds to shift from fast closing to a self-locking worm stage on contact, and resets on reversal."]
+      ],
       portfolio: "https://portfolio.renjun.one/projects/brick-but-agile/",
       film: { card: "/media/hand-film-card.mp4", light: "/media/hand-film-card-light.mp4", detail: "/media/hand-film-detail.mp4", poster: "/media/hand-film-poster.webp" },
       image: "/media/project-hand.png",

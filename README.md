@@ -67,6 +67,13 @@ It encodes nothing anew. It lays the pictures out in chunks of half a second, wi
 iPhone on a slow line sits on seconds of film before it plays them. The build warns if this
 was forgotten.
 
+The bus that can be driven, below the video in its project's sheet, is `src/drive`: the bus of the design
+portfolio (portfolio.renjun.one) with the same model, mechanisms and controls, in a cockpit made for the
+sheet. The build puts it into a script of its own (`assets/drive-….js`, three.js with it), which is fetched
+with the files in `public/media/bus` once that sheet is open; nobody else pays for it. Until it is there, and
+wherever WebGL 2 is not, a picture of it is shown. After a change to what the scene shows, take those
+pictures again (`scripts/bus-stills.mjs`).
+
 The second server is a copy of the published files on Cloudflare Pages
 (`renjun-media.pages.dev`, `cloudflare/media-backup/`). **After every release** build the same
 commit and run `npm run backup`: without it the second server still answers, by fetching the

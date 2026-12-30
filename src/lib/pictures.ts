@@ -138,7 +138,8 @@ export function giveWay(hungry: () => boolean) {
   return () => { films.delete(hungry); schedule(); };
 }
 
-const filmIsShort = () => Array.from(films).some((hungry) => hungry());
+/** Whether a film is short of its next seconds: other large files wait meanwhile. */
+export const filmIsShort = () => Array.from(films).some((hungry) => hungry());
 let watching = 0;
 /** As soon as none is any more, it goes on. */
 const watch = () => { if (filmIsShort()) watching = window.setTimeout(watch, 100); else { watching = 0; schedule(); } };

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
-import { ArrowUpRight, X } from "lucide-react";
+import { ArrowDown, ArrowUpRight, X } from "lucide-react";
 import type { ShowcaseItem } from "../../content/site";
 import { GlassSurface } from "../ui/GlassSurface";
 import { boxOf, closeMotion, currentTransform, flip, keepFocus, openMotion, reducedMotion, shrink, useMorphDialog, veils, type Box } from "../ui/glassMorph";
@@ -10,6 +10,7 @@ import { InlineText } from "../ui/InlineText";
 import { Picture } from "../ui/Picture";
 import { TransparentVideo } from "../ui/TransparentVideo";
 import { pictureOf } from "../../lib/pictures";
+import { BusDrive } from "./BusDrive";
 import "../../styles/glass-dialog.css";
 
 type Selection = { project: ShowcaseItem; origin: HTMLElement | null };
@@ -142,6 +143,13 @@ export function ProjectGallery({ items, kind = "projects" }: { items: ShowcaseIt
     });
   };
 
+  /** Down to the bus that can be driven, the keyboard with it: with its heading where the sheet is high enough for both. */
+  const goToDrive = () => {
+    const sheet = contentRef.current!, part = sheet.querySelector<HTMLElement>(".bus-drive")!, fits = part.offsetHeight + 40 < sheet.clientHeight;
+    (fits ? part : part.querySelector(".bus-drive-place")!).scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: fits ? "end" : "start" });
+    part.focus({ preventScroll: true });
+  };
+
   return (
     <>
       <div className={variant.grid} aria-label={variant.label}>
@@ -176,6 +184,9 @@ export function ProjectGallery({ items, kind = "projects" }: { items: ShowcaseIt
                   </div>}
               <header className="project-detail-heading" data-link={project.portfolio ? "" : undefined}>
                 <h2 id={`${variant.track}-${project.id}-title`}>{project.title}</h2>
+                {project.drive && <button className="project-portfolio project-drive" type="button" onClick={goToDrive}>
+                  Drive it in 3D <ArrowDown size={18} aria-hidden="true" />
+                </button>}
                 {/* No noreferrer: the portfolio's own visit log then names this site as the source. */}
                 {project.portfolio && <a className="project-portfolio" href={project.portfolio} target="_blank" rel="noopener">
                   Explore project <ArrowUpRight size={18} aria-hidden="true" />
@@ -186,7 +197,7 @@ export function ProjectGallery({ items, kind = "projects" }: { items: ShowcaseIt
               </header>
               {project.points
                 ? <>
-                    <p className="project-detail-lead">{project.summary}</p>
+                    <p className="project-detail-lead">{project.body ?? project.summary}</p>
                     <ul className="project-detail-points">
                       {project.points.map((point, index) => <li key={index}><InlineText parts={point} /></li>)}
                     </ul>
@@ -196,6 +207,7 @@ export function ProjectGallery({ items, kind = "projects" }: { items: ShowcaseIt
               {project.href && <a className="text-link" href={project.href} target="_blank" rel="noopener noreferrer">
                 Watch on YouTube <ArrowUpRight size={17} aria-hidden="true" />
               </a>}
+              {project.drive && <BusDrive {...project.drive} />}
             </article>
           </div>
         </>}

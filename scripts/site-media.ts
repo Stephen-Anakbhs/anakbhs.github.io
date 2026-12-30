@@ -3,6 +3,8 @@
 //     a whole file from a cut-off or outdated one ("virtual:site-media"). Of a film the page also learns how much
 //     of it has to be there by which second.
 //   - The small icons travel inside the page's script.
+//   - The bus to be driven (src/drive) becomes a script of its own ("virtual:bus-drive"), which alone is told of the
+//     bus's files ("virtual:bus-files").
 //   - index.html carries the page's styles, the cover's player (src/cover/start.ts) and the whole page as plain
 //     text (plain-page.ts) itself, and knows where the second server is and what of the program there has to be.
 //     All of it that comes after the script that fetches the program is also a file of its own (assets/rest-….txt),
@@ -12,7 +14,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { gzipSync } from "node:zlib";
 import { join } from "node:path";
 import { BlobSource, EncodedPacketSink, Input, MP4, WEBM } from "mediabunny";
-import { build, type Plugin } from "vite";
+import { build, type BuildEnvironmentOptions, type Plugin } from "vite";
 import { site } from "../src/content/site";
 // @ts-expect-error -- a plain script, also run by hand
 import { coarse } from "./film-chunks.mjs";
@@ -25,6 +27,7 @@ const MODULE = "virtual:site-media";
 const LIST = "src/content/media.json";
 const COVER = "/src/cover/inline.ts";
 const POSTER = "/media/hero-video-poster.webp";
+const DRIVE = "virtual:bus-drive", BUS = "virtual:bus-files", COCKPIT = "/src/drive/cockpit.js";
 /** The last thing in the page: opens a template around the frame that follows, where scripts inside the page may run. */
 const PUT_AWAY = `<script>window.rgProgram&&document.write("<template>")</script>`;
 
@@ -60,6 +63,7 @@ const bare = (html: string) => html.replace(/[ \t]*<!--[\s\S]*?-->\n?/g, "")
 export function siteMedia(): Plugin[] {
   let root = process.cwd();
   let serving = false;
+  let target: BuildEnvironmentOptions["target"];
   const read = (path: string) => readFileSync(join(root, "public", path));
   const stamp = (path: string): [string, number] => {
     const bytes = read(path);
@@ -73,7 +77,7 @@ export function siteMedia(): Plugin[] {
 
   const lists: Plugin = {
     name: "site-media",
-    configResolved(config) { root = config.root; serving = config.command === "serve"; },
+    configResolved(config) { root = config.root; serving = config.command === "serve"; target = config.build.target; },
     resolveId: (id) => (id === MODULE ? `\0${MODULE}` : undefined),
     async load(id) {
       if (id !== `\0${MODULE}`) return;
@@ -109,6 +113,34 @@ export function siteMedia(): Plugin[] {
     const code = output.output.find((file) => file.type === "chunk")?.code;
     if (!code) throw new Error("the cover's player came out empty");
     return code.trim().replaceAll("</script", "<\\/script");
+  };
+
+  /** Version and size of each file of the bus. */
+  const busFiles: Plugin = {
+    name: "bus-files",
+    resolveId: (id) => (id === BUS ? `\0${BUS}` : undefined),
+    load: (id) => (id !== `\0${BUS}` ? undefined : `export const files = ${JSON.stringify(Object.fromEntries(
+      [...filesIn("media/bus", /\.(bin|webp)$/), ...filesIn("media/bus/signs", /\.webp$/)].map((path) => [path.slice("/media/bus/".length), stamp(path)])))};`),
+  };
+
+  /** The cockpit with all it needs, three.js above all, in one file. The page fetches it by hand (portfolio/BusDrive.tsx). */
+  const busDrive: Plugin = {
+    name: "bus-drive",
+    resolveId: (id) => (id === DRIVE ? `\0${DRIVE}` : undefined),
+    async load(id) {
+      if (id !== `\0${DRIVE}`) return;
+      if (serving) return `export const cockpit = { here: () => import("${COCKPIT}") };`;
+      const result = await build({
+        root, configFile: false, logLevel: "warn", publicDir: false, plugins: [busFiles],
+        build: { write: false, target, rollupOptions: { input: join(root, COCKPIT), preserveEntrySignatures: "strict", output: { format: "es" } } },
+      });
+      const { output } = (Array.isArray(result) ? result[0] : result) as { output: { type: string; code?: string }[] };
+      if (output.length !== 1 || !output[0].code) throw new Error("the cockpit of the bus has to be one script");
+      const code = Buffer.from(output[0].code);
+      const name = `assets/drive-${createHash("sha256").update(code).digest("hex").slice(0, 10)}.js`;
+      this.emitFile({ type: "asset", fileName: name, source: code });
+      return `export const cockpit = ${JSON.stringify({ path: `/${name}`, version: "", bytes: code.length })};`;
+    },
   };
 
   let program = { name: "", bytes: 0 };
@@ -164,5 +196,5 @@ export function siteMedia(): Plugin[] {
     },
   };
 
-  return [lists, page];
+  return [lists, busFiles, busDrive, page];
 }

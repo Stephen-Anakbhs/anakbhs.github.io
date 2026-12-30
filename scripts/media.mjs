@@ -110,6 +110,8 @@ await picture("/media/derived/pub-brick-but-agile.full.webp", { encode: FIGURE, 
 await picture("/media/wheel-film-poster.webp", { encode: PHOTO, mini: BLUR });
 await picture("/media/hand-film-poster.webp", { encode: PHOTO, mini: BLUR });
 await picture("/media/bus-film-poster.webp", { encode: PHOTO, mini: BLUR });
+// The bus to be driven before it is there, in the three shapes it has (scripts/bus-stills.mjs).
+for (const shape of ["wide", "medium", "narrow"]) await picture(`/media/derived/bus-drive.${shape}.webp`, { encode: PHOTO, mini: BLUR });
 
 // ---------- Logos ----------
 // The lab's mark is one large picture inside an SVG: cut to the logo box at two and three times its size.
