@@ -164,6 +164,9 @@ export function frameScene({mat,stage,large,margin,home,lost}){
   for(const event of ["lostpointercapture","pointercancel","pointerup"])
     listen(canvas,event,e=>pointer.delete(e.pointerId));
   listen(canvas,"contextmenu",e=>e.preventDefault());
+  // Two quick taps on the picture enlarge the whole page on an iPhone or iPad, and the view that fills the screen is then cut off.
+  let tapped=0;
+  listen(canvas,"touchend",e=>{if(e.cancelable&&e.timeStamp-tapped<400)e.preventDefault();tapped=e.timeStamp;},{passive:false});
   // Inside the project's sheet the wheel scrolls the sheet, also after the view has been turned.
   listen(canvas,"wheel",e=>{
     if(!large()&&!e.ctrlKey&&!e.metaKey)return;
