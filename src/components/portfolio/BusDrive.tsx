@@ -12,10 +12,11 @@ const ROUNDS = 5; // in which a file of the bus may be tried for: then there is 
 
 /** The sheet's film goes first: nothing of this is asked for while that is short of its next seconds. On a line that is not a quick one, what is asked for
  * here would come before the rest of the film, and that would stand still: there it waits until the film plays and is here, or the visitor has gone past it. */
-async function filmFirst(place: Element, until: number) {
+async function filmFirst(place: Element, until: number, closed: () => boolean) {
   const film = place.closest(".project-detail")?.querySelector<HTMLElement>(".transparent-video"), video = film?.querySelector("video");
   const comes = () => film && !quick() && !screensAway(film) && performance.now() < until && (film.dataset.playing !== "true" || video?.networkState === 2); // 2: NETWORK_LOADING
-  while (filmIsShort() || comes()) await new Promise((go) => { window.setTimeout(go, 200); });
+  while (!closed() && (filmIsShort() || comes())) await new Promise((go) => { window.setTimeout(go, 200); });
+  if (closed()) throw new Error("the sheet has been closed");
 }
 
 let script: Promise<Cockpit> | undefined;
@@ -48,7 +49,7 @@ export function BusDrive({ title, text }: { title: string; text: string }) {
   useEffect(() => {
     let leave: (() => void) | undefined, left = false;
     const element = place.current!, until = performance.now() + FILM_FIRST;
-    const still = async () => { await filmFirst(element, until); if (left) throw new Error("the sheet has been closed"); };
+    const still = () => filmFirst(element, until, () => left);
     const bring = async (file: { path: string; version: string; bytes: number }) => {
       await still();
       const got = await deliver({ ...file, yields: filmIsShort, low: true }, () => {}, async () => false, ROUNDS);
