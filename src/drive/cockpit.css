@@ -69,6 +69,7 @@
   white-space: nowrap;
   transform: translate(-50%, -50%);
 }
+.drive[data-size="wide"] .drive-start { top: min(50%, calc(var(--bus-view, 500px) - 232px)); } /* above the signs */
 .drive[data-state="ready"] .drive-start, .drive[data-state="unavailable"] .drive-start { display: none; }
 .drive[data-state="pending"] .drive-start { background: rgba(255, 255, 255, 0.87); pointer-events: none; }
 .drive .drive-failure { position: absolute; inset: auto 0 0; margin: 0; padding: 44px 20px 16px; background: linear-gradient(transparent, rgba(10, 14, 18, 0.82)); color: #fff; font-size: 15px; line-height: 1.4; text-align: center; }
@@ -230,8 +231,14 @@
 .drive[data-low] .drive-presses { gap: 14px; padding: 8px 14px; border-radius: 20px; background: var(--veil); }
 .drive[data-low] .drive-stick-box { gap: 5px; }
 .drive[data-low] .drive-across { width: clamp(140px, 22vw, 196px); }
-.drive[data-low] .drive-upright { height: 150px; }
-.drive-large[data-low] .drive-upright { height: clamp(90px, calc(100vh - 134px), 150px); }
+.drive[data-low] .drive-upright { height: clamp(90px, calc(var(--bus-view, 500px) - 134px), 150px); } /* below the camera's buttons */
+.drive-large[data-low] .drive-upright { height: clamp(84px, calc(100vh - 134px), 150px); }
+.drive[data-low] .drive-start { top: calc((var(--bus-view, 500px) - 73px) / 2); min-height: 40px; } /* between the switches and the presses */
+/* The smallest windows in which they still stand side by side. */
+.drive[data-low][data-tight] .drive-panel { gap: 8px; padding-right: calc(10px + env(safe-area-inset-right)); padding-left: calc(10px + env(safe-area-inset-left)); }
+.drive[data-low][data-tight] .drive-presses { gap: 8px; padding: 8px; }
+.drive[data-low][data-tight] .drive-across { width: clamp(108px, 22vw, 140px); }
+.drive[data-low][data-tight] .drive-across svg { margin: 9px 4px; }
 
 .drive[data-state="unavailable"] :is(.drive-top, .drive-panel) { display: none; } /* there is nothing to be driven */
 

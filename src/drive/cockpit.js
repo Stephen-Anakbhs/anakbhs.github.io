@@ -172,12 +172,14 @@ export function openCockpit(place, { bring, used }) {
       shell.addEventListener("cancel", (event) => { event.preventDefault(); larger(false); });
       shell.addEventListener("close", () => larger(false));
       shell.showModal();
+      sizes.observe(shell);
     } else {
       const was = shell;
       el.classList.remove("drive-large");
       slot.replaceWith(el);
       shell = slot = undefined;
       place.style.height = "";
+      sizes.unobserve(was);
       if (was.open) was.close();
       was.remove();
     }
@@ -188,8 +190,10 @@ export function openCockpit(place, { bring, used }) {
   }
 
   function fit() {
-    // Where the controls stand in the picture and that is a low one, they have to be smaller.
-    const { clientWidth: width, clientHeight: height } = el, flat = large() ? height < 520 && width > height : width > 820 && mat.clientHeight < 430;
+    // Where the controls stand in the picture and that is a low one, they have to be smaller. Side by side they need 480px.
+    // Enlarged it is the window that counts: one that is too low for the controls below the picture scrolls.
+    const { clientWidth: width } = el, { offsetWidth: wide, offsetHeight: high } = shell ?? el;
+    const flat = large() ? high < 520 && wide > high && wide >= 480 : width > 820 && mat.clientHeight < 430;
     el.toggleAttribute("data-low", flat);
     el.dataset.size = flat || width > 820 ? "wide" : width > 664 ? "medium" : "narrow";
     el.toggleAttribute("data-tight", width < (flat ? 620 : 330));

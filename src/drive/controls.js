@@ -21,12 +21,14 @@ export function driveControls(el,{picture,start,inView,used,signal}){
   const note=$(el,"[data-system-note]");
   const picker=$(el,"[data-signs]"),opener=$(el,"[data-sign-list]"),list=$(el,".drive-sign-list");
   // The list opens down where all of it fits there, else to the side that has more room, and what does not fit is scrolled to.
+  // It keeps some room to the edge of the picture.
   function place(){
     const [frame,seen,at]=[$(el,".drive-screen"),el.closest(".project-detail,.drive-shell"),picker].map(x=>x.getBoundingClientRect());
     const above=at.top-Math.max(seen.top,frame.top)-16,below=Math.min(seen.bottom,frame.bottom)-at.bottom-14;
-    list.style.maxHeight="";
+    list.style.maxHeight=list.style.left="";
     const down=list.offsetHeight<=below||below>above;
     list.toggleAttribute("data-down",down);list.style.maxHeight=Math.max(90,Math.floor(down?below:above))+"px";
+    const over=Math.ceil(list.getBoundingClientRect().right+10-frame.right);if(over>0)list.style.left=`calc(50% - ${over}px)`;
   }
   function open(on){
     if(on===!list.hidden)return;

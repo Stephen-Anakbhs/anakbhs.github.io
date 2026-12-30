@@ -276,20 +276,18 @@
 .bus-drive-place[data-there] { background: none; }
 .bus-drive-still { position: absolute; inset: 0 0 auto; width: 100%; height: var(--bus-view); border-radius: 20px; object-fit: cover; }
 .bus-drive-place[data-ready] .bus-drive-still, .bus-drive-place[data-there] .bus-drive-wait { visibility: hidden; }
-.bus-drive-wait {
-  position: absolute;
-  top: calc(var(--bus-view) / 2);
-  left: 50%;
+.bus-drive-wait { position: absolute; top: calc(var(--bus-view) / 2); left: 50%; transform: translate(-50%, -50%); }
+.bus-drive-wait > * {
+  display: block;
   padding: 12px 20px;
+  border: 0;
   border-radius: 30px;
   background: rgba(255, 255, 255, 0.87);
   color: #12202a;
-  font-size: 14px;
-  font-weight: 560;
-  line-height: 1.5;
+  font: 560 14px/1.5 var(--font-body);
   white-space: nowrap;
-  transform: translate(-50%, -50%);
 }
+.bus-drive-wait > button { background: #fff; cursor: pointer; }
 @media (max-width: 932px) {
   .bus-drive-place { --bus-view: min(440px, 62vh); min-height: calc(var(--bus-view) + 230px); }
   .bus-drive-still { border-radius: 20px 20px 0 0; }

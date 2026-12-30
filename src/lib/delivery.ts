@@ -304,6 +304,9 @@ export function pause(ms: number) {
   });
 }
 
+/** Those who wait go on now. */
+export const goOn = () => Array.from(sleepers).forEach((wake) => wake());
+
 type Held = { parts: BlobPart[]; size: number; /** Whole, but not the expected file: how often by now. */ odd?: number };
 type Rest = (held: Held | null) => void;
 const nothing: Held = { parts: [], size: 0 };
@@ -500,7 +503,7 @@ export async function deliver(file: Wanted, waiting?: () => void, otherwise?: ()
         if (!part) held = nothing; else if (part.size > held.size && part.size < file.bytes) held = part;
       }, waiting);
       if (tries || performance.now() - asked > 20_000) report(file.path, `slow to arrive: ${took(tries + 1)}`);
-      if (tries) Array.from(sleepers).forEach((wake) => wake()); // the line is there again
+      if (tries) goOn(); // the line is there again
       return { blob: new Blob(got.parts, { type }), exact: file.bytes > 0 };
     } catch (reason) {
       if (reason === gaveWay) {
