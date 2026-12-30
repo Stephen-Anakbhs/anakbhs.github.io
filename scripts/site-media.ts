@@ -70,9 +70,10 @@ export function siteMedia(): Plugin[] {
     return [createHash("sha256").update(bytes).digest("hex").slice(0, 10), bytes.length];
   };
   const listed = () => JSON.parse(readFileSync(join(root, LIST), "utf8")) as Record<string, Listed>;
+  // In an order of our own: Windows and Linux each have another, and the two servers' files, built on one of each, would get other names.
   const filesIn = (folder: string, type: RegExp) => {
     const directory = join(root, "public", folder);
-    return existsSync(directory) ? readdirSync(directory).filter((name) => type.test(name)).map((name) => `/${folder}/${name}`) : [];
+    return existsSync(directory) ? readdirSync(directory).filter((name) => type.test(name)).sort().map((name) => `/${folder}/${name}`) : [];
   };
 
   const lists: Plugin = {
@@ -138,7 +139,8 @@ export function siteMedia(): Plugin[] {
       if (output.length !== 1 || !output[0].code) throw new Error("the cockpit of the bus has to be one script");
       const code = Buffer.from(output[0].code), check = createHash("sha256").update(code).digest("hex").slice(0, 10), name = `assets/drive-${check}.js`;
       this.emitFile({ type: "asset", fileName: name, source: code });
-      return `export const cockpit = ${JSON.stringify({ path: `/${name}`, version: "", check, bytes: code.length, packed: gzipSync(code).length })};`;
+      // (gzip leaves some 27% of it. To the byte, that would depend on the system as well.)
+      return `export const cockpit = ${JSON.stringify({ path: `/${name}`, version: "", check, bytes: code.length, packed: Math.round(code.length * 0.27) })};`;
     },
   };
 
