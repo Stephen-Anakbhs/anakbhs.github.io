@@ -125,6 +125,24 @@ export function ProjectGallery({ items, kind = "projects" }: { items: ShowcaseIt
     return cleanup;
   }, [selection]);
 
+  // When another app is opened, an iPhone takes pictures of the page for its app switcher, upright and on its side. A sheet near its
+  // end is moved for that in the page but not on the screen (WebKit tells its scroll view nothing meanwhile), and afterwards a
+  // finger meets what stands elsewhere, until the sheet is scrolled: it is put back where it was.
+  useEffect(() => {
+    const sheet = contentRef.current;
+    if (!project || !sheet || !CSS.supports("-webkit-touch-callout", "none")) return;
+    let now = 0, kept = 0;
+    const moved = () => { if (!document.hidden) now = sheet.scrollTop; };
+    const away = () => {
+      if (document.hidden) { kept = now; return; }
+      sheet.scrollTop = kept - 1; // where it already is, it would not be told anything
+      sheet.scrollTop = kept;
+    };
+    sheet.addEventListener("scroll", moved, { passive: true });
+    document.addEventListener("visibilitychange", away);
+    return () => { sheet.removeEventListener("scroll", moved); document.removeEventListener("visibilitychange", away); };
+  }, [project]);
+
   const requestClose = () => {
     const sheet = sheetRef.current;
     const dialog = dialogRef.current;
@@ -143,10 +161,12 @@ export function ProjectGallery({ items, kind = "projects" }: { items: ShowcaseIt
     });
   };
 
-  /** Down to the bus that can be driven, the keyboard with it: with its heading where the sheet is high enough for both. */
+  /** Down to the bus that can be driven, the keyboard with it: with its heading where the sheet is high enough for both. On a small
+   * phone, where little is missing for the bus and its controls, the levers are to be seen and the switches at the top are not. */
   const goToDrive = () => {
-    const sheet = contentRef.current!, part = sheet.querySelector<HTMLElement>(".bus-drive")!, fits = part.offsetHeight + 40 < sheet.clientHeight;
-    (fits ? part : part.querySelector(".bus-drive-place")!).scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: fits ? "end" : "start" });
+    const sheet = contentRef.current!, part = sheet.querySelector<HTMLElement>(".bus-drive")!, screen = part.querySelector<HTMLElement>(".drive-screen");
+    const fits = part.offsetHeight + 40 < sheet.clientHeight, over = screen ? screen.offsetHeight + 10 - sheet.clientHeight : 0, low = over > 0 && over < 100;
+    (fits ? part : low ? screen! : part.querySelector(".bus-drive-place")!).scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: fits || low ? "end" : "start" });
     part.focus({ preventScroll: true });
   };
 

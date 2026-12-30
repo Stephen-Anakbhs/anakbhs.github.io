@@ -197,6 +197,7 @@ export function openCockpit(place, { bring, used }) {
     el.toggleAttribute("data-low", flat);
     el.dataset.size = flat || width > 820 ? "wide" : width > 664 ? "medium" : "narrow";
     el.toggleAttribute("data-tight", width < (flat ? 620 : 330));
+    shell?.toggleAttribute("data-scrolls", shell.scrollHeight > shell.clientHeight + 1);
     controls.fit();
     controls.p.wake?.();
   }

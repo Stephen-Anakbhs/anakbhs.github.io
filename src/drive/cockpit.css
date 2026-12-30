@@ -204,6 +204,7 @@
 /* ---------- Over the whole screen ---------- */
 .drive-shell { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; overflow: auto; overscroll-behavior: contain; border: 0; background: #12171c; font-family: inherit; }
 .drive-shell::backdrop { background: #12171c; }
+.drive-shell:not([data-scrolls]) { touch-action: pinch-zoom; } /* a finger beside the controls would scroll the page behind it (iPhone) */
 .drive-large .drive-screen { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; border-radius: 0; }
 .drive-large .drive-mat { flex: 1; min-height: 180px; height: auto; }
 .drive-large .drive-stage canvas { touch-action: none; }
