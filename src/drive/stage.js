@@ -165,8 +165,12 @@ export function frameScene({mat,stage,large,margin,home,lost}){
     listen(canvas,event,e=>pointer.delete(e.pointerId));
   listen(canvas,"contextmenu",e=>e.preventDefault());
   // Two quick taps on the picture enlarge the whole page on an iPhone or iPad, and the view that fills the screen is then cut off.
-  let tapped=0;
-  listen(canvas,"touchend",e=>{if(e.cancelable&&e.timeStamp-tapped<400)e.preventDefault();tapped=e.timeStamp;},{passive:false});
+  // The first is held back already: of a second one that follows closely Safari does not always tell. A page that is enlarged may
+  // still be made small again that way.
+  listen(canvas,"touchend",e=>{
+    const seen=window.visualViewport;
+    if(e.cancelable&&!(seen&&document.documentElement.clientWidth>=1.05*seen.width))e.preventDefault();
+  },{passive:false});
   // Inside the project's sheet the wheel scrolls the sheet, also after the view has been turned.
   listen(canvas,"wheel",e=>{
     if(!large()&&!e.ctrlKey&&!e.metaKey)return;
