@@ -164,21 +164,6 @@ export function frameScene({mat,stage,large,margin,home,lost}){
   for(const event of ["lostpointercapture","pointercancel","pointerup"])
     listen(canvas,event,e=>pointer.delete(e.pointerId));
   listen(canvas,"contextmenu",e=>e.preventDefault());
-  // Two quick taps on the picture enlarge the whole page on an iPhone or iPad. From a finger's touch until a moment after it has
-  // gone, the next touch belongs to the picture alone; a finger that moves on scrolls the sheet as ever. (To hold touchend back
-  // stops it too, but then Safari 18 is late with the second of two taps on a lever as well, since the levers lie over the picture.)
-  if(CSS.supports("-webkit-touch-callout","none")){
-    let from=null,later;
-    const free=()=>{from=null;clearTimeout(later);canvas.style.touchAction="";};
-    listen(canvas,"pointerdown",e=>{
-      const seen=window.visualViewport;clearTimeout(later);
-      if(e.pointerType!=="touch"||seen&&document.documentElement.clientWidth>=1.05*seen.width)return; // enlarged: two taps make it small
-      from=[e.clientX,e.clientY];canvas.style.touchAction="none";
-    });
-    listen(canvas,"pointermove",e=>{if(from&&Math.hypot(e.clientX-from[0],e.clientY-from[1])>8)free();});
-    listen(canvas,"pointercancel",free);
-    listen(canvas,"pointerup",()=>{clearTimeout(later);later=setTimeout(free,400);});
-  }
   // Inside the project's sheet the wheel scrolls the sheet, also after the view has been turned.
   listen(canvas,"wheel",e=>{
     if(!large()&&!e.ctrlKey&&!e.metaKey)return;
